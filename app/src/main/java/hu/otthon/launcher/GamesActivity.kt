@@ -133,7 +133,7 @@ class GamesActivity : PanelActivity() {
             setPadding(dp(2f), dp(7f), dp(2f), 0)
         }, 1)
         box.addView(name)
-        box.clickable({ DosActivity.start(this, g) }, { more(g) })
+        box.clickable({ play(g) }, { more(g) })
         val app = applicationContext
         val w = dp(200f)
         try {
@@ -158,11 +158,73 @@ class GamesActivity : PanelActivity() {
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
     } catch (e: Exception) { null }
 
+    /** Built in, or the fast way (RetroArch) for the heavy games. */
+    private fun play(g: Games.Game) {
+        if (RetroArch.engine(this, g) == "retroarch" && RetroArch.installed(this)) playFast(g) else DosActivity.start(this, g)
+    }
+
+    private var busy = false
+
+    private fun playFast(g: Games.Game) {
+        if (!RetroArch.coreReady(this)) {
+            coreSetup(g)
+            return
+        }
+        if (busy) return
+        busy = true
+        showMessage(Lang.tr("Preparing the game…") + "  " + g.title)
+        val app = applicationContext
+        Bg.slow({
+            try {
+                val z = Games.prepare(app, g) { msg -> runOnUiThread { message.text = g.title + "  ·  " + msg } }
+                RetroArch.stage(app, g, z)
+            } catch (e: Exception) { e }
+        }) { r ->
+            busy = false
+            val f = r as? File
+            if (f == null) {
+                showMessage(Lang.tr("The game could not be read from the NAS") + ": " + ((r as? Exception)?.message?.let { Lang.tr(it) } ?: ""))
+                return@slow
+            }
+            message.visibility = View.GONE
+            if (!RetroArch.launch(this, f)) showMessage("RetroArch would not start")
+        }
+    }
+
+    /** Once: RetroArch's DOSBox Pure core must be downloaded in RetroArch itself. */
+    private fun coreSetup(g: Games.Game?) {
+        val items = listOf("I have it: play", "Open RetroArch to download it", "Play with the built-in DOS instead")
+        Popup.menu(this, Lang.tr("Once: in RetroArch, Online Updater › Core Downloader › DOS (DOSBox-Pure)"), items.map { Lang.tr(it) }) { i ->
+            when (i) {
+                0 -> {
+                    RetroArch.setCoreReady(this, true)
+                    if (g != null) playFast(g)
+                }
+                1 -> if (!RetroArch.openApp(this)) showMessage("RetroArch would not start")
+                2 -> if (g != null) {
+                    RetroArch.setEngine(this, g, "builtin")
+                    DosActivity.start(this, g)
+                }
+            }
+        }
+    }
+
     private fun more(g: Games.Game) {
-        val items = listOf("Play", "Which program starts the game", "Forget the saves", "Copy again from the NAS")
+        val fast = RetroArch.installed(this)
+        val engine = RetroArch.engine(this, g)
+        val items = ArrayList(listOf("Play", "Which program starts the game", "Forget the saves", "Copy again from the NAS"))
+        if (fast) {
+            items.add(if (engine == "retroarch") "Run with: fast (RetroArch)" else "Run with: built-in DOS")
+            items.add("RetroArch's DOSBox Pure core")
+        }
         Popup.menu(this, g.title, items.map { Lang.tr(it) }) { i ->
             when (i) {
-                0 -> DosActivity.start(this, g)
+                4 -> {
+                    RetroArch.setEngine(this, g, if (engine == "retroarch") "builtin" else "retroarch")
+                    more(g)
+                }
+                5 -> coreSetup(null)
+                0 -> play(g)
                 1 -> {
                     val app = applicationContext
                     Bg.slow({ try { Games.programs(Games.prepare(app, g) { }) } catch (e: Exception) { null } }) { programs ->

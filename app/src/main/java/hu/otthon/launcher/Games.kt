@@ -309,12 +309,16 @@ object Games {
     }
 
     /** DOSBox's settings for a game: a fast machine with Sound Blaster, the game started, and the end marked. */
-    fun dosboxConf(run: String): String {
+    fun frameskip(ctx: Context, g: Game) = Prefs.of(ctx).getInt("game_frameskip_" + g.id, 0)
+    fun setFrameskip(ctx: Context, g: Game, n: Int) = Prefs.of(ctx).edit().putInt("game_frameskip_" + g.id, n).apply()
+
+    fun dosboxConf(run: String, frameskip: Int = 0): String {
         val dir = run.substringBeforeLast('/', "").replace('/', '\\')
         val prog = run.substringAfterLast('/')
         return buildString {
             append("[sdl]\nautolock=false\n\n")
             append("[dosbox]\nmachine=svga_s3\nmemsize=16\n\n")
+            append("[render]\nframeskip=$frameskip\n\n")
             append("[cpu]\ncore=auto\ncputype=auto\ncycles=auto\n\n")
             append("[mixer]\nrate=44100\nblocksize=1024\nprebuffer=40\n\n")
             append("[sblaster]\nsbtype=sb16\nsbbase=220\nirq=7\ndma=1\nhdma=5\noplmode=auto\n\n")

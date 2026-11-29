@@ -48,6 +48,7 @@ class DosActivity : PanelActivity() {
 
     private var zip: File? = null
     private var conf: String? = null
+    private var currentRun: String? = null
     private var ready = false
     private var leaving = false
     private var paused = false
@@ -135,7 +136,8 @@ class DosActivity : PanelActivity() {
             val programs = got.third
             val run = Games.chosenProgram(this, g)?.takeIf { it in programs } ?: Games.guess(g, programs)
             if (run != null) {
-                conf = Games.dosboxConf(run)
+                currentRun = run
+                conf = Games.dosboxConf(run, Games.frameskip(this, g))
                 boot()
             } else if (programs.isEmpty()) {
                 status.text = Lang.tr("There is no program in this game to start (.exe, .com or .bat)")
@@ -144,7 +146,8 @@ class DosActivity : PanelActivity() {
                     if (conf == null) main.postDelayed({ if (conf == null && !isFinishing) finish() }, 200)
                 }) { i ->
                     Games.setProgram(this, g, programs[i])
-                    conf = Games.dosboxConf(programs[i])
+                    currentRun = programs[i]
+                    conf = Games.dosboxConf(programs[i], Games.frameskip(this, g))
                     boot()
                 }
             }
@@ -308,8 +311,11 @@ class DosActivity : PanelActivity() {
             if (!ready) leaveNow()
             return
         }
+        val skip = Games.frameskip(this, game)
         val items = listOf(Lang.tr("Continue"), Lang.tr("Controller buttons"), Lang.tr(if (muted) "Sound on" else "Sound off"),
-            Lang.tr("Which program starts the game"), Lang.tr("Save and quit"))
+            Lang.tr("Which program starts the game"),
+            Lang.tr("Smoother when it lags: ") + Lang.tr(when (skip) { 0 -> "off"; 1 -> "every 2nd frame"; else -> "every 3rd frame" }),
+            Lang.tr("Save and quit"))
         menu(game.title, items) { i ->
             when (i) {
                 1 -> buttonsMenu()
@@ -318,7 +324,12 @@ class DosActivity : PanelActivity() {
                     js("dosMute($muted)")
                 }
                 3 -> programMenu()
-                4 -> saveAndLeave()
+                4 -> {
+                    // fewer pictures drawn, more time for the game; DOSBox takes it at start, so the game starts again
+                    Games.setFrameskip(this, game, (skip + 1) % 3)
+                    restartWith(Games.chosenProgram(this, game) ?: currentRun ?: return@menu)
+                }
+                5 -> saveAndLeave()
             }
         }
     }
@@ -349,14 +360,22 @@ class DosActivity : PanelActivity() {
         val cur = programs.indexOf(Games.chosenProgram(this, game) ?: "")
         menu(Lang.tr("Which program starts the game"), programs, cur) { i ->
             Games.setProgram(this, game, programs[i])
-            conf = Games.dosboxConf(programs[i])
-            releaseAll()
-            ready = false
-            veil.alpha = 1f
-            veil.visibility = View.VISIBLE
-            js("dosSave('restart')")
-            main.postDelayed({ boot() }, 1500)
+            restartWith(programs[i])
         }
+    }
+
+    /** Starts the game again (after its writes are kept) with [run] and the current settings. */
+    private fun restartWith(run: String) {
+        if (conf == null) return   // a js-dos bundle brings its own settings
+        currentRun = run
+        conf = Games.dosboxConf(run, Games.frameskip(this, game))
+        releaseAll()
+        ready = false
+        veil.alpha = 1f
+        veil.visibility = View.VISIBLE
+        status.text = Lang.tr("Starting DOS…")
+        js("dosSave('restart')")
+        main.postDelayed({ boot() }, 1500)
     }
 
     // ---------- keys ----------

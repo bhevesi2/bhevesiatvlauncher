@@ -267,6 +267,17 @@ program to start is the only one, or the one named like the game; otherwise the 
 remembers. What the game writes (saves, settings) is kept on the TV (`files/games/<id>/changes.zip`),
 on leaving and every five minutes; Hold OK › Forget the saves starts it fresh.
 
+DOSBox runs on a thread of its own and draws straight onto the screen (an OffscreenCanvas; on the
+page's thread where the web view cannot); in its menu, "Smoother when it lags" skips every 2nd or
+3rd picture. WebAssembly has no dynamic recompiler, so the built-in DOS is about a fast 486: enough
+for the 1990–94 games, not for GTA or Quake. Those (known heavy titles, or more than 60 MB) run in
+RetroArch with its DOSBox Pure core when RetroArch is installed: it recompiles to ARM and emulates
+3dfx Voodoo cards. The launcher copies the game to RetroArch's own media folder
+(`Android/media/<retroarch>/RetroArch/games`; RetroArch Plus asks for no storage access) and starts
+it with the core directly; the core is downloaded once in RetroArch (Online Updater › Core
+Downloader › DOS (DOSBox-Pure)), which the launcher explains the first time. Hold OK › Run with
+switches a game between the two. In RetroArch, holding Select (View) opens its menu.
+
 Controls: the stick and the cross are the arrows; A Space, B Ctrl, X Alt, Y Enter, LB Y, RB N,
 LT F1, RT F2, Start Enter, View Esc (held: the menu). Each game's buttons can be changed in its
 menu (Back on the remote, the Xbox button, or holding View): continue, controller buttons, sound,
