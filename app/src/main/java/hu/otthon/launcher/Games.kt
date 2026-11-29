@@ -61,9 +61,12 @@ object Games {
         Bg.slow({ scan(app) }) { }
     }
 
-    private fun cleanTitle(name: String): String {
-        var t = name.substringBeforeLast('.').let { if (name.contains('.') && name.substringAfterLast('.').length <= 5) it else name }
-        t = t.replace('_', ' ').replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+    /** "GRAND.THEFT.AUTO", "Prehistorik_2 (1993).zip" → "GRAND THEFT AUTO", "Prehistorik 2". */
+    internal fun cleanTitle(name: String, isDir: Boolean): String {
+        var t = if (!isDir && name.contains('.')) name.substringBeforeLast('.') else name
+        t = t.replace('_', ' ')
+        if (!t.contains(' ')) t = t.replace('.', ' ')
+        t = t.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").replace(Regex("\\s+"), " ").trim()
         return t.ifBlank { name }
     }
 
@@ -191,9 +194,9 @@ object Games {
                         cover = pick?.let { "$path\\${it.fileName}" }
                     }
                 } catch (e: Exception) { }
-                out.add(Game(idOf(source, path), cleanTitle(name), source, path, "dir", 0L, newest, cover))
+                out.add(Game(idOf(source, path), cleanTitle(name, true), source, path, "dir", 0L, newest, cover))
             } else if (ext == "zip" || ext == "jsdos") {
-                out.add(Game(idOf(source, path), cleanTitle(name), source, path, "zip", f.endOfFile,
+                out.add(Game(idOf(source, path), cleanTitle(name, false), source, path, "zip", f.endOfFile,
                     f.lastWriteTime.toEpochMillis(), pictures[base]?.let { join(folder, it.fileName) }))
             }
         }

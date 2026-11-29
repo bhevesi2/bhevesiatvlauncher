@@ -67,7 +67,7 @@ object RetroArch {
 
     // ---------- which way a game runs ----------
 
-    private val HEAVY = Regex("gta|grand theft|quake|duke nukem 3d|carmageddon|tomb raider|need for speed|nfs|blood|shadow warrior|redneck|" +
+    private val HEAVY = Regex("gta|grand\\s*theft|quake|duke nukem 3d|carmageddon|tomb raider|need for speed|nfs|blood|shadow warrior|redneck|" +
         "descent|screamer|fifa|nba live|nhl 9|3dfx|voodoo|glide|tie fighter|x-wing|diablo|fallout|syndicate wars|magic carpet|" +
         "destruction derby|interstate|mechwarrior|terminal velocity|hexen|heretic|rise of the triad|dark forces|outlaws|" +
         "settlers ii|warcraft ii|command & conquer|command and conquer|red alert|theme hospital|dungeon keeper|sim city 2000|simcity 2000",
@@ -77,7 +77,8 @@ object RetroArch {
     fun engine(ctx: Context, g: Games.Game): String {
         Prefs.of(ctx).getString("game_engine_" + g.id, null)?.let { return it }
         if (!installed(ctx)) return "builtin"
-        return if (HEAVY.containsMatchIn(g.title) || g.size > 60L * 1024 * 1024) "retroarch" else "builtin"
+        val name = g.title.replace(Regex("[._-]+"), " ") + " " + g.path.substringAfterLast('\\').replace(Regex("[._-]+"), " ")
+        return if (HEAVY.containsMatchIn(name) || g.size > 60L * 1024 * 1024) "retroarch" else "builtin"
     }
 
     fun setEngine(ctx: Context, g: Games.Game, engine: String) {
