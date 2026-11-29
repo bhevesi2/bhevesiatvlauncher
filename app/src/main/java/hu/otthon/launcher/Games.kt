@@ -55,7 +55,7 @@ object Games {
         // daily once games were found; until then every half hour, so a new folder shows up soon
         val every = if (found(ctx)) 24 * 3600_000L else 30 * 60_000L
         if (now - p.getLong("games_scanned", 0L) < every) return
-        if (MediaLib.sources(ctx).none { it.kind == "smb" }) return
+        if (place(ctx) == null && MediaLib.sources(ctx).none { it.kind == "smb" }) return
         p.edit().putLong("games_scanned", now).apply()
         val app = ctx.applicationContext
         Bg.slow({ scan(app) }) { }
@@ -72,54 +72,91 @@ object Games {
         return base + "-" + Integer.toHexString((source + "|" + path.lowercase()).hashCode())
     }
 
-    /** Looks through every share of the library for its games folder. Background thread. */
+    // ---------- where the games are ----------
+
+    private const val SOURCE = "games_source"
+    const val SOURCE_ID = "games"
+
+    /** The games folder set by hand in Settings (its own network path and sign-in), or null: found by itself. */
+    fun place(ctx: Context): MediaLib.Source? = try {
+        Prefs.of(ctx).getString(SOURCE, null)?.let { MediaLib.Source.from(JSONObject(it)) }
+    } catch (e: Exception) { null }
+
+    fun setPlace(ctx: Context, src: MediaLib.Source?, password: String?) {
+        val p = Prefs.of(ctx).edit()
+        if (src == null) {
+            p.remove(SOURCE)
+            MediaLib.setPassword(ctx, SOURCE_ID, "")
+        } else {
+            p.putString(SOURCE, src.copy(id = SOURCE_ID).toJson().toString())
+            if (password != null) MediaLib.setPassword(ctx, SOURCE_ID, password)
+        }
+        p.putLong("games_scanned", 0L).apply()
+    }
+
+    /** Where a game's files are read from: the folder set by hand, or the library's share it was found on. */
+    private fun sourceOf(ctx: Context, g: Game): MediaLib.Source? {
+        if (g.source == SOURCE_ID) return place(ctx)
+        val (id, share) = g.source.split('|').let { Pair(it[0], it.getOrNull(1)) }
+        val src = MediaLib.sources(ctx).firstOrNull { it.id == id } ?: return null
+        return if (share != null) src.copy(share = share, path = "") else src
+    }
+
+    /** In words, for Settings: where the games are looked for. */
+    fun placeLabel(ctx: Context): String = place(ctx)?.label ?: Lang.tr("Found by itself: a Games share or folder on the library's NAS")
+
+    /**
+     * Looks for the games: in the folder set in Settings, or else in a share named Games on the
+     * library's NAS, or a Games folder at the top of a share the library reads. Background thread.
+     */
     fun scan(ctx: Context): List<Game> {
         val out = ArrayList<Game>()
-        val seen = HashSet<String>()
         var reached = false
-        for (src in MediaLib.sources(ctx)) {
-            if (src.kind != "smb") continue
-            if (!seen.add(src.host.lowercase() + "/" + src.share.lowercase())) continue
+        val set = place(ctx)
+        if (set != null) {
             try {
-                MediaLib.openShare(ctx, src).use { s ->
+                MediaLib.openShare(ctx, set).use { s ->
                     reached = true
-                    val root = s.share.list("").firstOrNull { f ->
-                        (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L && f.fileName.lowercase() in FOLDERS
-                    } ?: return@use
-                    val folder = root.fileName
-                    val entries = s.share.list(folder)
-                    val pictures = entries.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
-                        .associateBy { it.fileName.substringBeforeLast('.').lowercase() }
-                    for (f in entries) {
-                        val name = f.fileName
-                        if (name == "." || name == ".." || name.startsWith(".") || name.startsWith("@") || name.startsWith("#")) continue
-                        val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
-                        val ext = name.substringAfterLast('.', "").lowercase()
-                        val path = "$folder\\$name"
-                        val base = (if (isDir) name else name.substringBeforeLast('.')).lowercase()
-                        if (isDir) {
-                            var cover = pictures[base]?.let { "$folder\\${it.fileName}" }
-                            var newest = f.lastWriteTime.toEpochMillis()
-                            run {
-                                try {
-                                    val inside = s.share.list(path)
-                                    for (x in inside) newest = maxOf(newest, x.lastWriteTime.toEpochMillis())
-                                    if (cover == null) {
-                                        val pics = inside.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
-                                        val pick = pics.firstOrNull { it.fileName.lowercase().startsWith("cover") } ?: pics.firstOrNull()
-                                        cover = pick?.let { "$path\\${it.fileName}" }
-                                    }
-                                } catch (e: Exception) { }
-                            }
-                            out.add(Game(idOf(src.id, path), cleanTitle(name), src.id, path, "dir", 0L, newest, cover))
-                        } else if (ext == "zip" || ext == "jsdos") {
-                            out.add(Game(idOf(src.id, path), cleanTitle(name), src.id, path, "zip", f.endOfFile,
-                                f.lastWriteTime.toEpochMillis(), pictures[base]?.let { "$folder\\${it.fileName}" }))
-                        }
-                    }
+                    games(s, set.path.replace('/', '\\'), SOURCE_ID, out)
                 }
             } catch (e: Exception) {
-                android.util.Log.w("OtthonGames", "can't look in ${src.label}: $e")
+                android.util.Log.w("OtthonGames", "can't look in ${set.label}: $e")
+            }
+        } else {
+            val seenShares = HashSet<String>()
+            val seenHosts = HashSet<String>()
+            for (src in MediaLib.sources(ctx)) {
+                if (src.kind != "smb") continue
+                // a share of its own: \\NAS\Games
+                if (seenHosts.add(src.host.lowercase() + "|" + src.user)) {
+                    for (name in listOf("Games", "Jatekok", "Játékok")) {
+                        if (name.equals(src.share, true)) continue
+                        try {
+                            MediaLib.openShare(ctx, src.copy(share = name, path = "")).use { s ->
+                                reached = true
+                                games(s, "", src.id + "|" + name, out)
+                            }
+                            break
+                        } catch (e: Exception) { }
+                    }
+                }
+                // a folder at the top of a library share: \\NAS\share\Games
+                if (!seenShares.add(src.host.lowercase() + "/" + src.share.lowercase())) continue
+                try {
+                    MediaLib.openShare(ctx, src).use { s ->
+                        reached = true
+                        if (FOLDERS.any { it.equals(src.share, true) }) {
+                            games(s, "", src.id + "|" + src.share, out)
+                            return@use
+                        }
+                        val root = s.share.list("").firstOrNull { f ->
+                            (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L && f.fileName.lowercase() in FOLDERS
+                        } ?: return@use
+                        games(s, root.fileName, src.id, out)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.w("OtthonGames", "can't look in ${src.label}: $e")
+                }
             }
         }
         if (!reached) return list(ctx)
@@ -129,6 +166,39 @@ object Games {
         return out
     }
 
+    /** The games in [folder] of an open share ("" for its top): folders, .zip and .jsdos files. */
+    private fun games(s: MediaLib.SmbShare, folder: String, source: String, out: MutableList<Game>) {
+        fun join(a: String, b: String) = if (a.isEmpty()) b else "$a\\$b"
+        val entries = s.share.list(folder)
+        val pictures = entries.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
+            .associateBy { it.fileName.substringBeforeLast('.').lowercase() }
+        for (f in entries) {
+            val name = f.fileName
+            if (name == "." || name == ".." || name.startsWith(".") || name.startsWith("@") || name.startsWith("#") || name.startsWith("$")) continue
+            val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+            val ext = name.substringAfterLast('.', "").lowercase()
+            val path = join(folder, name)
+            val base = (if (isDir) name else name.substringBeforeLast('.')).lowercase()
+            if (isDir) {
+                var cover = pictures[base]?.let { join(folder, it.fileName) }
+                var newest = f.lastWriteTime.toEpochMillis()
+                try {
+                    val inside = s.share.list(path)
+                    for (x in inside) newest = maxOf(newest, x.lastWriteTime.toEpochMillis())
+                    if (cover == null) {
+                        val pics = inside.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
+                        val pick = pics.firstOrNull { it.fileName.lowercase().startsWith("cover") } ?: pics.firstOrNull()
+                        cover = pick?.let { "$path\\${it.fileName}" }
+                    }
+                } catch (e: Exception) { }
+                out.add(Game(idOf(source, path), cleanTitle(name), source, path, "dir", 0L, newest, cover))
+            } else if (ext == "zip" || ext == "jsdos") {
+                out.add(Game(idOf(source, path), cleanTitle(name), source, path, "zip", f.endOfFile,
+                    f.lastWriteTime.toEpochMillis(), pictures[base]?.let { join(folder, it.fileName) }))
+            }
+        }
+    }
+
     /** The game on the TV, as one zip: copied from the NAS the first time and when it changed there. Background thread. */
     fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File {
         val d = gameDir(ctx, g)
@@ -136,7 +206,7 @@ object Games {
         val stamp = File(d, "stamp")
         val want = "${g.kind}|${g.size}|${g.modified}"
         if (zip.exists() && zip.length() > 0 && (try { stamp.readText() } catch (e: Exception) { "" }) == want) return zip
-        val src = MediaLib.sources(ctx).firstOrNull { it.id == g.source } ?: throw IllegalStateException("The NAS of this game is not set up")
+        val src = sourceOf(ctx, g) ?: throw IllegalStateException("The NAS of this game is not set up")
         val tmp = File(d, "game.zip.part")
         MediaLib.openShare(ctx, src).use { s ->
             if (g.kind == "zip") {
@@ -312,7 +382,7 @@ object Games {
         if (none.exists() && System.currentTimeMillis() - none.lastModified() < 7 * 24 * 3600_000L) return null
         try {
             if (g.cover != null) {
-                val src = MediaLib.sources(ctx).firstOrNull { it.id == g.source }
+                val src = sourceOf(ctx, g)
                 if (src != null) MediaLib.openShare(ctx, src).use { s ->
                     s.share.openFile(g.cover, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { rf ->
                         rf.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }

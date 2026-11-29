@@ -88,10 +88,10 @@ class GamesActivity : PanelActivity() {
     }
 
     private fun empty() {
-        val shares = MediaLib.sources(this).filter { it.kind == "smb" }.map { "\\\\${it.host}\\${it.share}\\Games" }.distinct()
-        showMessage(if (shares.isEmpty()) Lang.tr("The games are read from the film library's NAS: set up a network folder in Settings › Library first.")
+        val shares = listOf(Games.placeLabel(this))
+        showMessage(if (Games.place(this) == null && MediaLib.sources(this).none { it.kind == "smb" }) Lang.tr("Set the games folder in Settings › Library › Games folder.")
             else Lang.tr("No games yet. Put them into the Games folder: one folder or .zip file per game, a picture beside it as its cover.") +
-                "\n\n" + shares.joinToString("\n"))
+                "\n\n" + shares.joinToString("\n") + "\n" + Lang.tr("Settings › Library › Games folder"))
     }
 
     private fun fill(list: List<Games.Game>) {

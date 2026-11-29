@@ -829,10 +829,10 @@ class HomeActivity : Activity() {
         // the film and series library, once it has somewhere to look
         if (MediaLib.sources(this).isNotEmpty()) {
             addIcon(icons, iconButton(R.drawable.ic_clapper, "Library", true) { open(MediaActivity::class.java) })
-            // DOS games, once the NAS has a Games folder with something in it
-            if (Games.found(this)) addIcon(icons, iconButton(R.drawable.ic_gamepad, "Games", true) { open(GamesActivity::class.java) })
-            Games.refreshDaily(this)
         }
+        // DOS games, once the games folder has something in it
+        if (Games.found(this)) addIcon(icons, iconButton(R.drawable.ic_gamepad, "Games", true) { open(GamesActivity::class.java) })
+        Games.refreshDaily(this)
         // the dashboard is opened from the status capsule at the top (a button here only when there is no capsule)
         if (cfg.haEnabled) {
             if (cfg.cameras.isNotEmpty()) {

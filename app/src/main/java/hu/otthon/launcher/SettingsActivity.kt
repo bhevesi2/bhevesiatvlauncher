@@ -1304,6 +1304,18 @@ class SettingsActivity : PanelActivity() {
                 render(focusedRow() ?: 0)
             }
         }
+        section("Games")
+        row("Games folder", Games.placeLabel(this)) {
+            val items = listOf("Set the network path", "Find it by itself")
+            Popup.menu(this, Lang.tr("Games folder"), items.map { Lang.tr(it) }, if (Games.place(this) == null) 1 else 0) { i ->
+                if (i == 0) setGamesFolder(Games.place(this)?.label ?: "\\\\NAS\\Games") else {
+                    Games.setPlace(this, null, null)
+                    lookForGames()
+                }
+            }
+        }
+        row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { lookForGames() }
+        note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
         note("This product uses the TMDB API but is not endorsed or certified by TMDB.")
         // without a key (or where TMDB has nothing) the library still gets its stories
         note("Without a key, or where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA), no key needed.")
@@ -1342,6 +1354,47 @@ class SettingsActivity : PanelActivity() {
                         toast("Added. Looking through it…")
                         render(focusedRow() ?: 0)
                         Bg.slow({ MediaLib.scan(app) }) { r -> toast(r ?: "Could not read the folder"); render(focusedRow() ?: 0) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun lookForGames() {
+        toast("Looking for games…")
+        val app = applicationContext
+        Bg.slow({ Games.scan(app) }) { list ->
+            toast(if (list.isNullOrEmpty()) Lang.tr("No games found") else Lang.tr("Games found: ") + list.size)
+            render(focusedRow() ?: 0)
+        }
+    }
+
+    /** The games folder by hand: its network path, then the sign-in (the library's, when it is the same NAS). */
+    private fun setGamesFolder(path0: String) {
+        Popup.text(this, "Network path", path0, "As in Windows, e.g. \\\\NAS\\Games or \\\\192.168.2.2\\Media\\Games") { input ->
+            if (input.isBlank()) return@text
+            val parsed = MediaLib.parsePath(input)
+            if (parsed == null) {
+                toast("Write the NAS and the share too, e.g. \\\\NAS\\Games")
+                setGamesFolder(input)
+                return@text
+            }
+            val (host, share, folder) = parsed
+            val same = MediaLib.sources(this).firstOrNull { it.kind == "smb" && it.host.equals(host, true) }
+            Popup.text(this, "User name", same?.user ?: cfg.nas?.user ?: "", "Empty: guest") { user ->
+                Popup.text(this, "Password", "", if (same != null && same.user == user.trim()) "Empty: the same as the film library's" else "Kept on this TV only") { pw0 ->
+                    val pw = if (pw0.isEmpty() && same != null && same.user == user.trim()) MediaLib.password(this, same.id) else pw0
+                    val src = MediaLib.Source(Games.SOURCE_ID, "Games", "smb", host, share, folder, user.trim())
+                    toast("Trying the folder…")
+                    val app = applicationContext
+                    Bg.slow({ MediaLib.test(app, src, pw) ?: "" }) { problem ->
+                        if (!problem.isNullOrEmpty()) {
+                            toast(problem)
+                            setGamesFolder(input)
+                            return@slow
+                        }
+                        Games.setPlace(this, src, pw)
+                        lookForGames()
                     }
                 }
             }
