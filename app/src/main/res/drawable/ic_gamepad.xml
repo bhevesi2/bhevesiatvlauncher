@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A game controller: the rounded body with its two grips, a cross on the left, two buttons on the right. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M7 7h10a4.5 4.5 0 0 1 4.4 3.6l0.9 4.6a2.6 2.6 0 0 1-4.6 2.1L16 15H8l-1.7 2.3a2.6 2.6 0 0 1-4.6-2.1l0.9-4.6A4.5 4.5 0 0 1 7 7z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M8 9.5v3.5M6.25 11.25h3.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M15.2 12.4a1 1 0 1 0 0.01 0zM17.6 10a1 1 0 1 0 0.01 0z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:fillColor="#FFFFFFFF" />
+</vector>

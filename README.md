@@ -250,6 +250,27 @@ The home screen's music card also shows music played on this TV itself (its own 
 player, found by the TV's address in the entity id or by its room), whichever player the card is
 set to.
 
+## DOS games
+
+A "Games" folder at the top of a share the film library reads (`\\NAS\share\Games`) holds DOS
+games: one folder or one `.zip` per game (a js-dos `.jsdos` bundle works too). A picture beside it
+with the same name, or `cover.jpg` inside the folder, is its cover; without one the game's English
+Wikipedia picture is used. The home screen shows a Games button once the folder has something in
+it (looked for every half hour until then, daily after).
+
+OK starts a game (`DosActivity`): it is copied to the TV once as a zip (again when it changes on the
+NAS) and runs in DOSBox compiled to WebAssembly (`assets/dos`, the js-dos `emulators` package,
+GPL-2.0), on a page the launcher serves to its own web view; nothing comes from the internet. The
+program to start is the only one, or the one named like the game; otherwise the TV asks once and
+remembers. What the game writes (saves, settings) is kept on the TV (`files/games/<id>/changes.zip`),
+on leaving and every five minutes; Hold OK › Forget the saves starts it fresh.
+
+Controls: the stick and the cross are the arrows; A Space, B Ctrl, X Alt, Y Enter, LB Y, RB N,
+LT F1, RT F2, Start Enter, View Esc (held: the menu). Each game's buttons can be changed in its
+menu (Back on the remote, the Xbox button, or holding View): continue, controller buttons, sound,
+which program starts, save and quit. The remote's arrows and OK work too, and a keyboard is a
+keyboard. When the game ends, the TV goes back to the list.
+
 ## Répakaland (easter egg)
 
 Settings › About: press OK on the version number seven times. A small platform game of the

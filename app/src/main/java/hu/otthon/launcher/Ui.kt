@@ -451,8 +451,9 @@ object Popup {
         return Triple(d, panel, root)
     }
 
-    fun menu(act: Activity, title: String, items: List<String>, selected: Int = -1, onPick: (Int) -> Unit) {
+    fun menu(act: Activity, title: String, items: List<String>, selected: Int = -1, onClose: (() -> Unit)? = null, onPick: (Int) -> Unit) {
         val (d, panel, _) = shell(act, title, 340f)
+        if (onClose != null) d.setOnDismissListener { onClose() }
         val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         var first: View? = null
         items.forEachIndexed { i, s ->

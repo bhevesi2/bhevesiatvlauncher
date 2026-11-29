@@ -1,0 +1,360 @@
+package hu.otthon.launcher
+
+import android.content.Context
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.EnumSet
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/**
+ * DOS games from the NAS: a "Games" folder at the top of a share the film library already reads
+ * (\\NAS\share\Games). One game per folder, or per .zip / .jsdos file; a picture beside it or
+ * in it (cover.jpg) is its cover. A game is copied to the TV once (as one zip) and runs in
+ * [DosActivity]; what the game writes (saves, settings) is kept on the TV, apart from the game.
+ */
+object Games {
+    data class Game(val id: String, val title: String, val source: String, val path: String, val kind: String,
+                    val size: Long, val modified: Long, val cover: String?) {
+        fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("source", source).put("path", path)
+            .put("kind", kind).put("size", size).put("modified", modified).put("cover", cover ?: "")
+
+        companion object {
+            fun from(o: JSONObject): Game? {
+                val id = o.optString("id").ifBlank { return null }
+                return Game(id, o.optString("title"), o.optString("source"), o.optString("path"), o.optString("kind", "dir"),
+                    o.optLong("size"), o.optLong("modified"), o.optString("cover").ifBlank { null })
+            }
+        }
+    }
+
+    private val FOLDERS = setOf("games", "jatekok", "játékok", "dos")
+    private val IMAGES = setOf("jpg", "jpeg", "png", "webp")
+
+    fun dir(ctx: Context) = File(ctx.filesDir, "games").apply { mkdirs() }
+    fun gameDir(ctx: Context, g: Game) = File(dir(ctx), g.id).apply { mkdirs() }
+
+    fun list(ctx: Context): List<Game> = try {
+        val a = JSONArray(File(dir(ctx), "list.json").readText())
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Game::from) }
+    } catch (e: Exception) { emptyList() }
+
+    /** Whether the last look found any game (the home screen's button shows then). */
+    fun found(ctx: Context) = Prefs.of(ctx).getBoolean("games_found", false)
+
+    /** Once a day, quietly, from the home screen: so the button comes when the folder does. */
+    fun refreshDaily(ctx: Context) {
+        val p = Prefs.of(ctx)
+        val now = System.currentTimeMillis()
+        // daily once games were found; until then every half hour, so a new folder shows up soon
+        val every = if (found(ctx)) 24 * 3600_000L else 30 * 60_000L
+        if (now - p.getLong("games_scanned", 0L) < every) return
+        if (MediaLib.sources(ctx).none { it.kind == "smb" }) return
+        p.edit().putLong("games_scanned", now).apply()
+        val app = ctx.applicationContext
+        Bg.slow({ scan(app) }) { }
+    }
+
+    private fun cleanTitle(name: String): String {
+        var t = name.substringBeforeLast('.').let { if (name.contains('.') && name.substringAfterLast('.').length <= 5) it else name }
+        t = t.replace('_', ' ').replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+        return t.ifBlank { name }
+    }
+
+    private fun idOf(source: String, path: String): String {
+        val base = path.substringAfterLast('\\').lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(24)
+        return base + "-" + Integer.toHexString((source + "|" + path.lowercase()).hashCode())
+    }
+
+    /** Looks through every share of the library for its games folder. Background thread. */
+    fun scan(ctx: Context): List<Game> {
+        val out = ArrayList<Game>()
+        val seen = HashSet<String>()
+        var reached = false
+        for (src in MediaLib.sources(ctx)) {
+            if (src.kind != "smb") continue
+            if (!seen.add(src.host.lowercase() + "/" + src.share.lowercase())) continue
+            try {
+                MediaLib.openShare(ctx, src).use { s ->
+                    reached = true
+                    val root = s.share.list("").firstOrNull { f ->
+                        (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L && f.fileName.lowercase() in FOLDERS
+                    } ?: return@use
+                    val folder = root.fileName
+                    val entries = s.share.list(folder)
+                    val pictures = entries.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
+                        .associateBy { it.fileName.substringBeforeLast('.').lowercase() }
+                    for (f in entries) {
+                        val name = f.fileName
+                        if (name == "." || name == ".." || name.startsWith(".") || name.startsWith("@") || name.startsWith("#")) continue
+                        val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                        val ext = name.substringAfterLast('.', "").lowercase()
+                        val path = "$folder\\$name"
+                        val base = (if (isDir) name else name.substringBeforeLast('.')).lowercase()
+                        if (isDir) {
+                            var cover = pictures[base]?.let { "$folder\\${it.fileName}" }
+                            var newest = f.lastWriteTime.toEpochMillis()
+                            run {
+                                try {
+                                    val inside = s.share.list(path)
+                                    for (x in inside) newest = maxOf(newest, x.lastWriteTime.toEpochMillis())
+                                    if (cover == null) {
+                                        val pics = inside.filter { it.fileName.substringAfterLast('.', "").lowercase() in IMAGES }
+                                        val pick = pics.firstOrNull { it.fileName.lowercase().startsWith("cover") } ?: pics.firstOrNull()
+                                        cover = pick?.let { "$path\\${it.fileName}" }
+                                    }
+                                } catch (e: Exception) { }
+                            }
+                            out.add(Game(idOf(src.id, path), cleanTitle(name), src.id, path, "dir", 0L, newest, cover))
+                        } else if (ext == "zip" || ext == "jsdos") {
+                            out.add(Game(idOf(src.id, path), cleanTitle(name), src.id, path, "zip", f.endOfFile,
+                                f.lastWriteTime.toEpochMillis(), pictures[base]?.let { "$folder\\${it.fileName}" }))
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("OtthonGames", "can't look in ${src.label}: $e")
+            }
+        }
+        if (!reached) return list(ctx)
+        out.sortBy { it.title.lowercase() }
+        try { File(dir(ctx), "list.json").writeText(JSONArray(out.map { it.toJson() }).toString()) } catch (e: Exception) { }
+        Prefs.of(ctx).edit().putBoolean("games_found", out.isNotEmpty()).putLong("games_scanned", System.currentTimeMillis()).apply()
+        return out
+    }
+
+    /** The game on the TV, as one zip: copied from the NAS the first time and when it changed there. Background thread. */
+    fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File {
+        val d = gameDir(ctx, g)
+        val zip = File(d, "game.zip")
+        val stamp = File(d, "stamp")
+        val want = "${g.kind}|${g.size}|${g.modified}"
+        if (zip.exists() && zip.length() > 0 && (try { stamp.readText() } catch (e: Exception) { "" }) == want) return zip
+        val src = MediaLib.sources(ctx).firstOrNull { it.id == g.source } ?: throw IllegalStateException("The NAS of this game is not set up")
+        val tmp = File(d, "game.zip.part")
+        MediaLib.openShare(ctx, src).use { s ->
+            if (g.kind == "zip") {
+                s.share.openFile(g.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { f ->
+                    f.inputStream.use { inp -> tmp.outputStream().use { out -> copy(inp, out, g.size, progress) } }
+                }
+            } else {
+                var total = 0L
+                ZipOutputStream(tmp.outputStream().buffered()).use { z ->
+                    fun walk(dir: String, rel: String, depth: Int) {
+                        if (depth > 8) return
+                        for (f in s.share.list(dir)) {
+                            val name = f.fileName
+                            if (name == "." || name == "..") continue
+                            val full = "$dir\\$name"
+                            val inZip = if (rel.isEmpty()) name else "$rel/$name"
+                            if ((f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L) {
+                                z.putNextEntry(ZipEntry("$inZip/"))
+                                z.closeEntry()
+                                walk(full, inZip, depth + 1)
+                            } else {
+                                total += f.endOfFile
+                                if (total > 700L * 1024 * 1024) throw IllegalStateException("The game is too big for the TV")
+                                z.putNextEntry(ZipEntry(inZip).apply { time = f.lastWriteTime.toEpochMillis() })
+                                s.share.openFile(full, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { rf ->
+                                    rf.inputStream.use { inp -> copy(inp, z, -1, null) }
+                                }
+                                z.closeEntry()
+                                progress(Lang.tr("Copying from the NAS…") + "  " + (total / 1024 / 1024) + " MB")
+                            }
+                        }
+                    }
+                    walk(g.path, "", 0)
+                }
+            }
+        }
+        if (!tmp.renameTo(zip)) {
+            tmp.copyTo(zip, overwrite = true)
+            tmp.delete()
+        }
+        stamp.writeText(want)
+        return zip
+    }
+
+    private fun copy(inp: java.io.InputStream, out: java.io.OutputStream, size: Long, progress: ((String) -> Unit)?) {
+        val buf = ByteArray(64 * 1024)
+        var done = 0L
+        var shown = 0L
+        while (true) {
+            val n = inp.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            done += n
+            if (progress != null && done - shown > 1024 * 1024) {
+                shown = done
+                progress(Lang.tr("Copying from the NAS…") + "  " + (done / 1024 / 1024) + (if (size > 0) " / ${size / 1024 / 1024}" else "") + " MB")
+            }
+        }
+    }
+
+    /** What the zip holds that DOS can start: .exe, .com and .bat files, setup tools left out. */
+    fun programs(zip: File): List<String> {
+        val skip = Regex("^(setup|install|instal|config|setsound|sound|sndsetup|setblast|uninst|unins\\d*|readme|catalog|dos4gw|pkunzip|lha|cwsdpmi|order|keyhelp)\\b", RegexOption.IGNORE_CASE)
+        ZipFile(zip).use { z ->
+            val all = z.entries().asSequence().filter { !it.isDirectory }.map { it.name.replace('\\', '/') }.toList()
+            return all.filter { n ->
+                val ext = n.substringAfterLast('.', "").lowercase()
+                ext in setOf("exe", "com", "bat") && n.count { it == '/' } <= 2 && !skip.containsMatchIn(n.substringAfterLast('/'))
+            }.sortedWith(compareBy({ it.count { c -> c == '/' } }, { it.lowercase() }))
+        }
+    }
+
+    /** Whether the game brings its own DOSBox settings (a js-dos bundle). */
+    fun ownConf(zip: File): Boolean = try {
+        ZipFile(zip).use { z -> z.getEntry(".jsdos/dosbox.conf") != null }
+    } catch (e: Exception) { false }
+
+    /** The program to start: chosen once by hand, or the one that matches the game's name. */
+    fun chosenProgram(ctx: Context, g: Game): String? = Prefs.of(ctx).getString("game_run_" + g.id, null)
+
+    fun setProgram(ctx: Context, g: Game, path: String) {
+        Prefs.of(ctx).edit().putString("game_run_" + g.id, path).apply()
+    }
+
+    fun guess(g: Game, programs: List<String>): String? {
+        if (programs.size == 1) return programs[0]
+        val key = g.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+        fun score(p: String): Int {
+            val n = p.substringAfterLast('/').substringBeforeLast('.').lowercase()
+            return when {
+                key.isNotEmpty() && n == key -> 100
+                key.isNotEmpty() && n.length >= 3 && key.startsWith(n) -> 80
+                key.isNotEmpty() && n.length >= 3 && (n.startsWith(key.take(4))) -> 60
+                n in setOf("start", "go", "run", "play", "game") -> 50
+                else -> 0
+            } - p.count { it == '/' } * 5 + (if (p.endsWith(".bat", true)) 2 else 0)
+        }
+        val best = programs.maxByOrNull { score(it) } ?: return null
+        return if (score(best) >= 50) best else null
+    }
+
+    /** DOSBox's settings for a game: a fast machine with Sound Blaster, the game started, and the end marked. */
+    fun dosboxConf(run: String): String {
+        val dir = run.substringBeforeLast('/', "").replace('/', '\\')
+        val prog = run.substringAfterLast('/')
+        return buildString {
+            append("[sdl]\nautolock=false\n\n")
+            append("[dosbox]\nmachine=svga_s3\nmemsize=16\n\n")
+            append("[cpu]\ncore=auto\ncputype=auto\ncycles=auto\n\n")
+            append("[mixer]\nrate=44100\nblocksize=1024\nprebuffer=40\n\n")
+            append("[sblaster]\nsbtype=sb16\nsbbase=220\nirq=7\ndma=1\nhdma=5\noplmode=auto\n\n")
+            append("[autoexec]\n@echo off\nmount c .\nc:\n")
+            if (dir.isNotEmpty()) append("cd \\$dir\n")
+            append(if (prog.endsWith(".bat", true)) "call $prog\n" else "$prog\n")
+            append("rem OTTHON-GAME-ENDED\nexit\n")
+        }
+    }
+
+    fun changes(ctx: Context, g: Game) = File(gameDir(ctx, g), "changes.zip")
+
+    /** Forgets what the game wrote (its saves): it starts as new. */
+    fun forgetSaves(ctx: Context, g: Game) {
+        changes(ctx, g).delete()
+    }
+
+    // ---------- buttons ----------
+
+    /** The controller's buttons a game can use, in the order the settings list them. */
+    val BUTTONS = listOf("A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "SELECT")
+
+    /** DOS keys (DOSBox codes) a button can press, with their names. */
+    val KEYS: List<Pair<Int, String>> = listOf(
+        32 to "Space", 257 to "Enter", 256 to "Esc", 341 to "Ctrl", 342 to "Alt", 340 to "Shift", 258 to "Tab",
+        265 to "↑", 264 to "↓", 263 to "←", 262 to "→", 259 to "Backspace",
+        89 to "Y", 78 to "N", 80 to "P", 83 to "S", 76 to "L", 81 to "Q", 90 to "Z", 88 to "X", 67 to "C", 86 to "V", 65 to "A", 68 to "D", 87 to "W",
+        49 to "1", 50 to "2", 51 to "3", 52 to "4", 53 to "5",
+        290 to "F1", 291 to "F2", 292 to "F3", 293 to "F4", 294 to "F5", 295 to "F6", 296 to "F7", 297 to "F8", 298 to "F9", 299 to "F10",
+        0 to "—"
+    )
+
+    private val DEFAULT = mapOf("A" to 32, "B" to 341, "X" to 342, "Y" to 257, "LB" to 89, "RB" to 78,
+        "LT" to 290, "RT" to 291, "START" to 257, "SELECT" to 256)
+
+    fun keyName(code: Int) = KEYS.firstOrNull { it.first == code }?.second ?: code.toString()
+
+    fun mapping(ctx: Context, g: Game): Map<String, Int> {
+        val m = HashMap(DEFAULT)
+        try {
+            val o = JSONObject(Prefs.of(ctx).getString("game_keys_" + g.id, "{}") ?: "{}")
+            for (k in o.keys()) m[k] = o.optInt(k)
+        } catch (e: Exception) { }
+        return m
+    }
+
+    fun setKey(ctx: Context, g: Game, button: String, code: Int) {
+        val p = Prefs.of(ctx)
+        val o = try { JSONObject(p.getString("game_keys_" + g.id, "{}") ?: "{}") } catch (e: Exception) { JSONObject() }
+        o.put(button, code)
+        p.edit().putString("game_keys_" + g.id, o.toString()).apply()
+    }
+
+    fun resetKeys(ctx: Context, g: Game) {
+        Prefs.of(ctx).edit().remove("game_keys_" + g.id).apply()
+    }
+
+    // ---------- covers ----------
+
+    /** The cover on the TV: from the NAS, or else Wikipedia's picture of the game. Background thread. */
+    fun cover(ctx: Context, g: Game): File? {
+        val f = File(gameDir(ctx, g), "cover.img")
+        val none = File(gameDir(ctx, g), "cover.none")
+        if (f.exists() && f.length() > 0) return f
+        if (none.exists() && System.currentTimeMillis() - none.lastModified() < 7 * 24 * 3600_000L) return null
+        try {
+            if (g.cover != null) {
+                val src = MediaLib.sources(ctx).firstOrNull { it.id == g.source }
+                if (src != null) MediaLib.openShare(ctx, src).use { s ->
+                    s.share.openFile(g.cover, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { rf ->
+                        rf.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
+                    }
+                }
+                if (f.exists() && f.length() > 0) return f
+            }
+            val url = wikiPicture(g.title)
+            if (url != null) {
+                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 15000
+                c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
+                c.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
+                if (f.length() > 0) return f
+            }
+        } catch (e: Exception) {
+            f.delete()
+            android.util.Log.w("OtthonGames", "cover of ${g.title}: $e")
+            return null
+        }
+        none.writeText("")
+        return null
+    }
+
+    /** The picture of the game's English Wikipedia article: "<title> (video game)" first. */
+    private fun wikiPicture(title: String): String? {
+        for (name in listOf("$title (video game)", title)) {
+            try {
+                val c = java.net.URL("https://en.wikipedia.org/api/rest_v1/page/summary/" +
+                    java.net.URLEncoder.encode(name.replace(' ', '_'), "UTF-8").replace("+", "%20")).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 10000
+                c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
+                if (c.responseCode != 200) continue
+                val o = JSONObject(c.inputStream.bufferedReader().readText())
+                val about = (o.optString("description") + " " + o.optString("extract")).lowercase()
+                if (!about.contains("game")) continue
+                val img = o.optJSONObject("thumbnail")?.optString("source") ?: o.optJSONObject("originalimage")?.optString("source")
+                if (!img.isNullOrBlank()) return img
+            } catch (e: Exception) { }
+        }
+        return null
+    }
+}
