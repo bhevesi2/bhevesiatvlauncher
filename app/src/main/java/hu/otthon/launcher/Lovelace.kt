@@ -468,7 +468,7 @@ class HaMeta(
             val reg = JSONObject()
             val platforms = HashSet<String>()
             val wanted = Lovelace.entitiesIn(conf)
-            (ask(s, JSONObject().put("type", "config/entity_registry/list_for_display").put("entity_ids", JSONArray(wanted.toList()))) as? JSONObject)?.optJSONArray("entities")?.let { a ->
+            (ask(s, JSONObject().put("type", "config/entity_registry/list_for_display")) as? JSONObject)?.optJSONArray("entities")?.let { a ->
                 for (i in 0 until a.length()) {
                     val o = a.optJSONObject(i) ?: continue
                     val id = o.optString("ei")
