@@ -66,6 +66,44 @@ On the dashboard, OK toggles switches, lights and helpers, runs scenes and scrip
 statistics (history chart) for everything else; holding OK always opens statistics. `"ro": true`
 makes an item display-only. A section with `hide_when` disappears while that entity is `on`.
 
+### Home Assistant's own dashboards
+
+Settings › Dashboard › Dashboard chooses, per TV (kept in the TV's own preferences, not in
+`config.json`), what the Dashboard button opens: the built-in dashboard above, or any of Home
+Assistant's dashboards. A Home Assistant dashboard is drawn natively (`LovelaceActivity`), not in a
+web view: the views are tabs along the top (subviews open from navigate actions, Back returns),
+sections views keep Home Assistant's grid (12 columns per section, rows of a fixed height, dense
+placement; up to `max_columns`, as many as fit the TV), masonry and panel views their own shapes.
+The configuration comes over the WebSocket API (`lovelace/config`) and is kept in the app's files,
+so the dashboard shows at once and is redrawn when Home Assistant has a newer one.
+
+Live: states over `subscribe_entities` (only the dashboard's entities), templates (markdown, Mushroom
+template cards and chips, Bubble Card's `state_content`, templated colours and icons) over
+`render_template`, weather over `weather/subscribe_forecast`, to-do lists over `todo/item/list`;
+actions go back as `call_service` (REST when the link is down). Home Assistant's own icons
+(`frontend/get_icons`, the Material Design Icons font in `assets/mdi`, Pictogrammers Free
+License), state words in the launcher's language (`frontend/get_translations`) and display
+precision (entity registry) are asked for once a day.
+
+Cards: tile (with its features: toggle, brightness, colour temperature, cover buttons and position,
+fan speed, volume, media buttons, HVAC modes, presets, select options, numeric input, target
+temperature and humidity, vacuum and lawn mower commands, lock commands, alarm modes, trend graph,
+bar gauge), button, heading with badges, markdown (with `<ha-icon>`), entities (with sections,
+dividers, buttons, conditional rows), glance, entity, sensor, gauge, light, thermostat, humidifier,
+media control, picture-entity / picture / picture-glance (cameras refresh every 10 s), weather
+forecast, to-do list, history and statistics graphs (curves), alarm panel, vertical and horizontal
+stacks, grid, conditional; view badges; Mushroom template, entity-type, title and chips cards;
+Bubble Card buttons, sliders, separators, horizontal button stacks and pop-ups (opened by `#hash`
+navigation). Visibility rules (state, numeric_state, screen, and/or/not) are followed. Maps, web
+pages, the energy panels, logbook and unknown custom cards are left out; `card_mod` styles are
+ignored.
+
+On the TV, OK runs a card's tap action (where Home Assistant would toggle from the icon, OK
+toggles); Hold OK runs the hold action, or opens the details: the entity's controls by kind, and
+for numbers the last day's curve. Confirmations are asked for; locks and garage doors or gates
+toggled without an action of their own ask too. Sliders move with Left and Right and send the
+value a moment after the last press.
+
 - `background`: `asset:<name>` (photo sets bundled in the APK), `foto:<name>` (your own photos in
   `files/backgrounds/<name>/hajnal.jpg`, `nappal.jpg`, `alkony.jpg`, `ejszaka.jpg`), or the
   built-in illustrations `alpine` and `hills`. A set may hold several pictures per time of day

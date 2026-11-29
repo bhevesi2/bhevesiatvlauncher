@@ -927,18 +927,23 @@ class HomeActivity : Activity() {
                 // only grows: its neighbours are the clock and the corner buttons, which stay put
                 Look.grow(v, f, 1.05f)
             }
-            chipsRow.setOnClickListener { open(DashboardActivity::class.java) }
+            chipsRow.setOnClickListener { openDashboard() }
         } else {
             chipsRow.visibility = View.GONE
             // nothing to show at the top: the dashboard's way in stays at the bottom
             if (cfg.haEnabled) addIcon(icons, iconButton(R.drawable.ic_dashboard, "Home Assistant dashboard", true) {
-                open(DashboardActivity::class.java)
+                openDashboard()
             })
         }
         if (!cfg.haEnabled || npShown == null) npCard.visibility = View.GONE
 
         val idx = focusFav.coerceIn(0, maxOf(0, favRow.childCount - 1))
         favRow.getChildAt(idx)?.takeIf { it.isFocusable }?.requestFocus()
+    }
+
+    /** The dashboard this TV shows: one of Home Assistant's own, drawn natively, or the built-in one. */
+    private fun openDashboard() {
+        if (Lovelace.chosen(this) != Lovelace.BUILT_IN) open(LovelaceActivity::class.java) else open(DashboardActivity::class.java)
     }
 
     /** The status capsule lit by the cursor: dark text and icons on the light fill. */

@@ -2,7 +2,11 @@ package hu.otthon.launcher
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 /** The parts that decide things without a screen: run by the build before every release. */
@@ -256,5 +260,68 @@ class LogicTest {
     @Test
     fun tvmazeText() {
         assertEquals("Chef Carmen \"Carmy\" Berzatto & co.\nSeason two.", OpenData.plain("<p>Chef <b>Carmen</b> &quot;Carmy&quot; Berzatto &amp; co.</p><p>Season two.</p>"))
+    }
+
+    @Test
+    fun lovelaceEntities() {
+        val c = JSONObject("""{"views":[{"cards":[{"type":"tile","entity":"light.a","card_mod":{"style":"{{ states('light.x') }}"}},
+            {"type":"markdown","content":"{{ states('sensor.t') }} {{ is_state(\"switch.p\", 'on') }}"},{"type":"button","name":"x.y"}]}]}""")
+        val e = Lovelace.entitiesIn(c)
+        assertTrue("light.a" in e)
+        assertTrue("sensor.t" in e)
+        assertTrue("switch.p" in e)
+        assertFalse("light.x" in e)
+        assertFalse("x.y" in e)
+    }
+
+    @Test
+    fun lovelaceConditions() {
+        val states = mapOf("binary_sensor.g" to St("on", JSONObject(), 0, 0), "sensor.n" to St("3", JSONObject(), 0, 0))
+        val f = { id: String -> states[id] }
+        assertTrue(LoveCond.all(JSONArray("""[{"condition":"state","entity":"binary_sensor.g","state":"on"}]"""), f))
+        assertFalse(LoveCond.all(JSONArray("""[{"condition":"state","entity":"binary_sensor.g","state_not":"on"}]"""), f))
+        assertTrue(LoveCond.all(JSONArray("""[{"condition":"numeric_state","entity":"sensor.n","above":0}]"""), f))
+        assertFalse(LoveCond.all(JSONArray("""[{"condition":"numeric_state","entity":"sensor.n","below":2}]"""), f))
+        assertFalse(LoveCond.all(JSONArray("""[{"condition":"state","entity":"media_player.x","state":["playing","paused"]}]"""), f))
+        assertTrue(LoveCond.all(JSONArray("""[{"condition":"or","conditions":[{"condition":"state","entity":"media_player.x","state":"on"},{"entity":"binary_sensor.g","state":"on"}]}]"""), f))
+        assertTrue(LoveCond.all(JSONArray("""[{"condition":"screen","media_query":"(min-width: 1024px)"}]"""), f))
+        assertFalse(LoveCond.all(JSONArray("""[{"condition":"screen","media_query":"(max-width: 767px)"}]"""), f))
+        assertTrue(LoveCond.all(null, f))
+    }
+
+    @Test
+    fun lovelaceLiveStates() {
+        val l = LiveHa("http://x", "t", {}, {})
+        l.merge(JSONObject("""{"a":{"light.a":{"s":"on","a":{"brightness":100,"friendly_name":"A"},"lu":1700000000.5}}}"""))
+        assertEquals("on", l.states["light.a"]!!.state)
+        assertEquals(1700000000500L, l.states["light.a"]!!.changed)
+        l.merge(JSONObject("""{"c":{"light.a":{"+":{"s":"off","lc":1700000100.0,"a":{"x":1}},"-":{"a":["brightness"]}}}}"""))
+        val s = l.states["light.a"]!!
+        assertEquals("off", s.state)
+        assertFalse(s.attrs.has("brightness"))
+        assertEquals(1, s.attrs.optInt("x"))
+        assertEquals("A", s.attrs.optString("friendly_name"))
+        assertEquals(1700000100000L, s.changed)
+        l.merge(JSONObject("""{"r":["light.a"]}"""))
+        assertNull(l.states["light.a"])
+    }
+
+    @Test
+    fun lovelaceIconsAndNumbers() {
+        val icons = JSONObject("""{"sensor":{"battery":{"default":"mdi:battery","range":{"0":"mdi:battery-alert","50":"mdi:battery-50"}}},
+            "binary_sensor":{"_":{"default":"mdi:radiobox-blank"},"door":{"default":"mdi:door-closed","state":{"on":"mdi:door-open"}}}}""")
+        val m = HaMeta(icons, JSONObject(), mapOf("component.binary_sensor.entity_component.door.state.on" to "Open!"), JSONObject(), "°C")
+        assertEquals("mdi:battery-50", m.icon("sensor.b", "60", "battery"))
+        assertEquals("mdi:battery-alert", m.icon("sensor.b", "10", "battery"))
+        assertEquals("mdi:door-open", m.icon("binary_sensor.d", "on", "door"))
+        assertEquals("mdi:door-closed", m.icon("binary_sensor.d", "off", "door"))
+        assertEquals("mdi:radiobox-blank", m.icon("binary_sensor.m", "off", ""))
+        assertEquals("Open!", m.stateWord("binary_sensor.d", "on", "door"))
+        assertEquals("21.5 °C", LoveFmt.number("21.456", 1, "°C"))
+        assertEquals("45%", LoveFmt.number("45", -1, "%"))
+        assertEquals("0.25 kW", LoveFmt.number("0.25", -1, "kW"))
+        assertEquals(0xFFF44336.toInt(), LoveFmt.color("red"))
+        assertEquals(0xFF112233.toInt(), LoveFmt.color("#112233"))
+        assertEquals(0xFF0A141E.toInt(), LoveFmt.color("rgb(10, 20, 30)"))
     }
 }

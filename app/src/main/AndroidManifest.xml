@@ -81,6 +81,11 @@
             android:screenOrientation="landscape" />
 
         <activity
+            android:name=".LovelaceActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".PickEntityActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustNothing|stateHidden"

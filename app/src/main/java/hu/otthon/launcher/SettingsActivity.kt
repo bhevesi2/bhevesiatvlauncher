@@ -73,6 +73,8 @@ class SettingsActivity : PanelActivity() {
     private val roots = listOf("Appearance", "Favorites", "Kids profile", "Home screen", "Cameras", "Inputs", "Remote", "Dashboard", "Home Assistant", "Library", "About")
 
     /** The kids profile's time helpers are looked up in Home Assistant once, when its page is first shown. */
+    private var boardsAsked = false
+    private var boardsFailed = false
     private var kidsChecked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1085,6 +1087,31 @@ class SettingsActivity : PanelActivity() {
     private fun dashSections(r: JSONObject): JSONArray = ConfigStore.array(ConfigStore.obj(r, "dashboard"), "sections")
 
     private fun dashboardPage() {
+        section("Shown on this TV")
+        val chosen = Lovelace.chosen(this)
+        if (!boardsAsked && cfg.haEnabled) {
+            // the list as Home Assistant has it now; the one kept from last time shows meanwhile
+            boardsAsked = true
+            val c = cfg
+            Bg.run({ Lovelace.fetchBoards(applicationContext, c) }) { got -> if (got == null) boardsFailed = true; change { } }
+        }
+        expand("which-dashboard", "Dashboard", Lovelace.chosenTitle(this)) {
+            row("Built-in", selected = chosen == Lovelace.BUILT_IN) {
+                Lovelace.choose(this, Lovelace.BUILT_IN)
+                change(close = true) { }
+            }
+            val boards = Lovelace.cachedBoards(this)
+            for (b in boards) row(b.title, selected = chosen == b.path) {
+                Lovelace.choose(this, b.path)
+                change(close = true) { }
+            }
+            if (boards.isEmpty()) row(if (boardsFailed) "Home Assistant's dashboards could not be read" else "Asking Home Assistant…")
+        }
+        note("A Home Assistant dashboard is drawn by the launcher itself, with its switches, sliders and pop-ups: OK runs a card's tap action, Hold OK its hold action or the details. Each TV chooses on its own. Maps, web pages and some custom cards are left out on the TV.")
+        if (chosen != Lovelace.BUILT_IN) {
+            section("Built-in dashboard")
+            note("Not shown now on this TV: its settings are kept for when it is chosen again.")
+        }
         note("The Home Assistant overview that opens from the Dashboard button.")
         section("Weather")
         row("Weather source", cfg.weather ?: "None") {
