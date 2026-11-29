@@ -91,6 +91,13 @@ class DosActivity : PanelActivity() {
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = true
         }
+        web.webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR || m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.WARNING)
+                    android.util.Log.w("OtthonDos", "page: " + m.message().take(300))
+                return true
+            }
+        }
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         veil = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -194,6 +201,7 @@ class DosActivity : PanelActivity() {
     private inner class Bridge {
         @JavascriptInterface
         fun ready() = main.post {
+            android.util.Log.i("OtthonDos", "ready: ${game.title}")
             ready = true
             veil.animate().alpha(0f).setDuration(350).withEndAction { veil.visibility = View.GONE }.start()
             main.postDelayed(autosave, 5 * 60_000L)

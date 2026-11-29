@@ -160,6 +160,7 @@ class GamesActivity : PanelActivity() {
 
     /** Built in, or the fast way (RetroArch) for the heavy games. */
     private fun play(g: Games.Game) {
+        android.util.Log.i("OtthonGames", "play ${g.title}: ${RetroArch.engine(this, g)}, RetroArch ${RetroArch.pkg(this) ?: "not seen"}")
         if (RetroArch.engine(this, g) == "retroarch" && RetroArch.installed(this)) playFast(g) else DosActivity.start(this, g)
     }
 

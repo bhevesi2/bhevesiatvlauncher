@@ -97,25 +97,31 @@
 
     emulators.pathPrefix = location.origin + "/emulators/";
 
-    // the fast way: DOSBox on a thread of its own, drawing straight onto the screen (OffscreenCanvas);
-    // where the web view cannot, on the page's own thread, frame by frame
+    // DOSBox on a thread of its own (a worker), its pictures drawn here; on the page's own thread
+    // where the web view has no workers. ("?offscreen": the worker draws itself, where that shows.)
     var offscreen = false;
+    function direct(init) {
+        return emulators.dosboxDirect(init, { audioWorklet: true });
+    }
     function start(init) {
-        if (window.Worker && canvas.transferControlToOffscreen && location.search.indexOf("direct") < 0) {
-            var off = canvas.transferControlToOffscreen();
+        if (!window.Worker || location.search.indexOf("direct") >= 0) return direct(init);
+        var opts = { audioWorklet: true };
+        if (location.search.indexOf("offscreen") >= 0 && canvas.transferControlToOffscreen) {
+            opts.canvas = canvas.transferControlToOffscreen();
             offscreen = true;
-            return emulators.dosboxWorker(init, { canvas: off, audioWorklet: true }).catch(function (e) {
-                host.log("worker: " + e + "; on the page's thread instead");
+        }
+        return emulators.dosboxWorker(init, opts).catch(function (e) {
+            host.log("worker: " + e + "; on the page's thread instead");
+            if (offscreen) {
                 offscreen = false;
                 var fresh = document.createElement("canvas");
                 fresh.id = "screen";
                 canvas.parentNode.replaceChild(fresh, canvas);
                 canvas = fresh;
                 g = null;
-                return emulators.dosboxDirect(init, { audioWorklet: true });
-            });
-        }
-        return emulators.dosboxDirect(init, { audioWorklet: true });
+            }
+            return direct(init);
+        });
     }
 
     Promise.all([bytes("/game/game.zip"), text("/game/dosbox.conf"), bytes("/game/changes.zip")]).then(function (got) {
@@ -131,8 +137,10 @@
         ev.onFrameSize(function (w, h) {
             if (offscreen) { fw = w; fh = h; fit(); } else size(w, h);
         });
+        var frames = 0;
         ev.onFrame(function (rgb, rgbaFrame) {
             if (offscreen) return;
+            if (++frames === 1) host.log("first picture");
             var frame = rgb !== null ? rgb : rgbaFrame;
             if (frame === null || image === null) return;
             var step = frame.length === rgba.length ? 4 : 3;
@@ -155,7 +163,7 @@
         });
         if (offscreen) { fw = ci.width() || 640; fh = ci.height() || 400; fit(); }
         else size(ci.width() || 640, ci.height() || 400);
-        host.log(offscreen ? "dosbox: own thread, offscreen" : "dosbox: page thread");
+        host.log("dosbox: " + (window.Worker && location.search.indexOf("direct") < 0 ? "own thread" : "page thread") + (offscreen ? ", offscreen" : ""));
         wake();
         host.ready();
         // DOSBox does not say when the game has ended: the launcher's dosbox.conf runs a marker
