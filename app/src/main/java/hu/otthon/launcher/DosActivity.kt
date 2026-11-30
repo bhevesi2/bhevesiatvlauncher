@@ -220,18 +220,23 @@ class DosActivity : PanelActivity() {
 
         @JavascriptInterface
         fun saved(tag: String, data: String) {
-            if (data.isNotEmpty()) {
+            if (data.isNotEmpty()) synchronized(this@DosActivity) {
                 try {
                     val bytes = Base64.decode(data, Base64.DEFAULT)
                     val f = Games.changes(this@DosActivity, game)
                     val tmp = File(f.parentFile, "changes.zip.part")
                     tmp.writeBytes(bytes)
-                    if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+                    if (!tmp.renameTo(f)) {
+                        tmp.copyTo(f, overwrite = true)
+                        tmp.delete()
+                    }
                 } catch (e: Exception) {
                     android.util.Log.w("OtthonDos", "save: $e")
                 }
+                Unit
             }
             if (tag == "leave") main.post { leaveNow() }
+            if (tag == "restart") main.post { if (!isFinishing) boot() }
         }
 
         @JavascriptInterface
@@ -382,8 +387,8 @@ class DosActivity : PanelActivity() {
         veil.alpha = 1f
         veil.visibility = View.VISIBLE
         status.text = Lang.tr("Starting DOS…")
+        // started again once its writes are kept (the page answers "restart")
         js("dosSave('restart')")
-        main.postDelayed({ boot() }, 1500)
     }
 
     // ---------- keys ----------

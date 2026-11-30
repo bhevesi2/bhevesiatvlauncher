@@ -48,8 +48,11 @@ class LoveCards(private val h: LoveHost) {
 
     // ---------- sizes ----------
 
+    fun size(c: JSONObject, cols: Int): IntArray = sizeOf(c, cols)
+
+    companion object {
     /** Columns (of [cols]) and rows (0: as tall as it needs) of a card in a section's grid. */
-    fun size(c: JSONObject, cols: Int): IntArray {
+    fun sizeOf(c: JSONObject, cols: Int): IntArray {
         val type = c.optString("type")
         var w = cols
         var r = 0
@@ -67,7 +70,7 @@ class LoveCards(private val h: LoveHost) {
                 "button" -> { w = 6; r = 1 }
                 else -> { w = cols; r = 0 }
             }
-            "conditional" -> c.optJSONObject("card")?.let { return size(it, cols) }
+            "conditional" -> c.optJSONObject("card")?.let { return sizeOf(it, cols) }
             else -> if (type.startsWith("custom:mushroom-") && type != "custom:mushroom-chips-card" && type != "custom:mushroom-title-card") {
                 w = 6
                 r = if (type == "custom:mushroom-template-card" || c.optString("layout") == "vertical") 0 else 1
@@ -83,6 +86,7 @@ class LoveCards(private val h: LoveHost) {
             l.opt("grid_rows")?.let { v -> r = if (v == "auto") 0 else (v as? Number)?.toInt() ?: v.toString().toIntOrNull() ?: r }
         }
         return intArrayOf(w.coerceIn(1, cols), r.coerceIn(0, 12))
+    }
     }
 
     // ---------- the cards ----------

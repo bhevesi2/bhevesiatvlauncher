@@ -203,7 +203,14 @@ object Games {
     }
 
     /** The game on the TV, as one zip: copied from the NAS the first time and when it changed there. Background thread. */
-    fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File {
+    private val preparing = HashMap<String, Any>()
+
+    /** One copy of a game at a time (the list and the player may ask together). */
+    private fun lockOf(id: String): Any = synchronized(preparing) { preparing.getOrPut(id) { Any() } }
+
+    fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File = synchronized(lockOf(g.id)) { prepareNow(ctx, g, progress) }
+
+    private fun prepareNow(ctx: Context, g: Game, progress: (String) -> Unit): File {
         val d = gameDir(ctx, g)
         val zip = File(d, "game.zip")
         val stamp = File(d, "stamp")

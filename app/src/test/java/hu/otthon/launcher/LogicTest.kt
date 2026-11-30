@@ -324,4 +324,67 @@ class LogicTest {
         assertEquals(0xFF112233.toInt(), LoveFmt.color("#112233"))
         assertEquals(0xFF0A141E.toInt(), LoveFmt.color("rgb(10, 20, 30)"))
     }
+
+    @Test
+    fun gameTitlesAndPrograms() {
+        assertEquals("GRAND THEFT AUTO", Games.cleanTitle("GRAND.THEFT.AUTO", true))
+        assertEquals("Prehistorik 2", Games.cleanTitle("Prehistorik_2 (1993).zip", false))
+        assertEquals("Commander Keen 4", Games.cleanTitle("Commander Keen 4", true))
+        assertEquals("Doom", Games.cleanTitle("Doom.jsdos", false))
+        val g = Games.Game("x", "Prehistorik", "s", "Games\\Prehistorik", "dir", 0, 0, null)
+        assertEquals("PRE.EXE", Games.guess(g, listOf("PRE.EXE")))
+        assertEquals("PREHIST/PRE.EXE", Games.guess(g, listOf("PREHIST/INSTALL.BAT", "PREHIST/PRE.EXE", "PREHIST/PATCH.COM")))
+        assertNull(Games.guess(g, listOf("A.EXE", "B.EXE")))
+        val conf = Games.dosboxConf("PREHIST/PRE.EXE", 1)
+        assertTrue(conf.contains("cd \\PREHIST\nPRE.EXE\n"))
+        assertTrue(conf.contains("frameskip=1"))
+        assertTrue(conf.contains("rem OTTHON-GAME-ENDED"))
+        assertTrue(Games.dosboxConf("GO.BAT").contains("call GO.BAT"))
+        val zip = java.io.File.createTempFile("game", ".zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+            for (n in listOf("GTA/GTA.EXE", "GTA/SETUP.EXE", "GTA/DOS4GW.EXE", "GTA/DATA/LEVEL1.CMP", "GTA/README.TXT", "GTA/RUN.BAT")) {
+                z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(1); z.closeEntry()
+            }
+        }
+        assertEquals(listOf("GTA/GTA.EXE", "GTA/RUN.BAT"), Games.programs(zip))
+        zip.delete()
+    }
+
+    @Test
+    fun heavyGames() {
+        fun g(title: String, path: String = "Games\\$title", size: Long = 0) = Games.Game("x", title, "s", path, "dir", size, 0, null)
+        assertTrue(RetroArch.heavy(g("GRAND THEFT AUTO")))
+        assertTrue(RetroArch.heavy(g("x", "Games\\GRAND.THEFT.AUTO")))
+        assertTrue(RetroArch.heavy(g("GTA 3dfx")))
+        assertTrue(RetroArch.heavy(g("Quake")))
+        assertTrue(RetroArch.heavy(g("Big", size = 100L * 1024 * 1024)))
+        assertFalse(RetroArch.heavy(g("Prehistorik 2")))
+        assertFalse(RetroArch.heavy(g("Commander Keen 4")))
+    }
+
+    @Test
+    fun lovelaceCardSizes() {
+        fun size(json: String, cols: Int = 12) = LoveCards.sizeOf(JSONObject(json), cols).toList()
+        assertEquals(listOf(6, 1), size("""{"type":"tile","entity":"light.a"}"""))
+        assertEquals(listOf(6, 2), size("""{"type":"tile","features":[{"type":"light-brightness"}]}"""))
+        assertEquals(listOf(6, 1), size("""{"type":"tile","features":[{"type":"toggle"}],"features_position":"inline"}"""))
+        assertEquals(listOf(12, 0), size("""{"type":"markdown","grid_options":{"columns":"full","rows":"auto"}}"""))
+        assertEquals(listOf(24, 0), size("""{"type":"markdown","grid_options":{"columns":24}}""", 24))
+        assertEquals(listOf(12, 0), size("""{"type":"markdown","grid_options":{"columns":24}}"""))
+        assertEquals(listOf(6, 2), size("""{"type":"button","layout_options":{"grid_columns":2,"grid_rows":2}}"""))
+        assertEquals(listOf(6, 1), size("""{"type":"conditional","card":{"type":"tile"}}"""))
+        assertEquals(listOf(6, 0), size("""{"type":"custom:mushroom-template-card"}"""))
+    }
+
+    @Test
+    fun lovelaceStates() {
+        val meta = HaMeta(JSONObject(), JSONObject(), mapOf("component.light.entity_component._.state.on" to "Be"), JSONObject("""{"sensor.p":["x","",  "", 2]}"""), "°C")
+        assertEquals("Be", LoveFmt.state("light.a", St("on", JSONObject(), 0, 0), meta))
+        assertEquals("1.25 kW", LoveFmt.state("sensor.p", St("1.2531", JSONObject().put("unit_of_measurement", "kW"), 0, 0), meta))
+        assertEquals("Unavailable", LoveFmt.state("sensor.p", St("unavailable", JSONObject(), 0, 0), meta))
+        assertEquals("–", LoveFmt.state("sensor.p", null, meta))
+        assertEquals("70%", LoveFmt.attribute("light.a", St("on", JSONObject().put("brightness", 178.5), 0, 0), "brightness", meta))
+        assertTrue(LoveFmt.isOn("cover.g", St("opening", JSONObject(), 0, 0)))
+        assertFalse(LoveFmt.isOn("lock.f", St("locked", JSONObject(), 0, 0)))
+    }
 }

@@ -147,6 +147,7 @@ class LiveHa(
     private class Sub(val cmd: JSONObject, val cb: (JSONObject) -> Unit) {
         @Volatile var on: HaSocket? = null
         @Volatile var id = -1
+        @Volatile var active = true
     }
 
     private val subs = ConcurrentHashMap<Int, Sub>()
@@ -169,6 +170,7 @@ class LiveHa(
 
     fun stop() {
         running = false
+        for (sub in subs.values) sub.active = false
         socket?.close()
         thread.interrupt()
         io.shutdownNow()
@@ -195,6 +197,7 @@ class LiveHa(
 
     fun unsubscribe(h: Int) {
         val sub = subs.remove(h) ?: return
+        sub.active = false
         post {
             val s = socket
             if (s != null && sub.on === s && sub.id >= 0) {
@@ -278,7 +281,7 @@ class LiveHa(
     private fun ensure(sub: Sub) {
         val s = socket ?: return
         if (sub.on === s) return
-        if (!subs.containsValue(sub)) return
+        if (!sub.active) return
         sub.on = s
         val id = s.command(JSONObject(sub.cmd.toString()))
         sub.id = id
@@ -315,6 +318,8 @@ class LiveHa(
                     connected = false
                     socket = null
                     s.close()
+                    // what was asked on this link will not be answered: said so, not left waiting
+                    for (id in waiting.keys.toList()) waiting.remove(id)?.let { w -> try { w(false, null, "the link to Home Assistant dropped") } catch (e: Throwable) { } }
                     if (running) main.post { onLink(false) }
                 }
             } catch (e: Exception) {
@@ -338,7 +343,7 @@ class LiveHa(
                     return
                 }
                 val sub = byId[id] ?: return
-                main.post { if (subs.containsValue(sub)) try { sub.cb(ev) } catch (e: Throwable) { CrashLog.note(e) } }
+                main.post { if (sub.active) try { sub.cb(ev) } catch (e: Throwable) { CrashLog.note(e) } }
             }
             "result" -> {
                 val ok = m.optBoolean("success")
@@ -350,7 +355,7 @@ class LiveHa(
                 if (!ok) {
                     val sub = byId[id] ?: return
                     val err = JSONObject().put("error", m.optJSONObject("error")?.optString("message") ?: "failed")
-                    main.post { if (subs.containsValue(sub)) sub.cb(err) }
+                    main.post { if (sub.active) sub.cb(err) }
                 }
             }
         }

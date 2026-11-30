@@ -874,6 +874,10 @@ object Lang {
 /** A TextView that shows its text in the launcher's language, also when it is set later. */
 class LText(ctx: Context) : TextView(ctx) {
     override fun setText(text: CharSequence?, type: BufferType?) {
-        super.setText(if (text is String) Lang.tr(text) else text, type)
+        val t = if (text is String) Lang.tr(text) else text
+        // the same words again (a live state that did not change): no new layout for the whole screen
+        val cur: CharSequence? = getText()
+        if (t is String && cur != null && cur !is android.text.Spanned && cur.length == t.length && cur.toString() == t) return
+        super.setText(t, type)
     }
 }

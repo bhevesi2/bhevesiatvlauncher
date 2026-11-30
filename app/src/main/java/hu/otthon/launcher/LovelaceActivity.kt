@@ -318,7 +318,13 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         exec.shutdownNow()
     }
 
+    private val dialogs = ArrayList<Dialog>()
+    private var pendingHash: String? = null
+
     private fun closeAll() {
+        // pop-ups and details belong to the page they were opened on
+        for (d in dialogs.toList()) try { d.dismiss() } catch (e: Exception) { }
+        dialogs.clear()
         page.close()
         for (s in open) s.close()
         open.clear()
@@ -431,25 +437,26 @@ class LovelaceActivity : PanelActivity(), LoveHost {
             onBackPressed()
             return
         }
-        val parts = p.trim('/').split('/').filter { it.isNotEmpty() }
+        val hash = p.substringAfter('#', "").takeIf { it.isNotEmpty() }?.let { "#$it" }
+        val parts = p.substringBefore('#').trim('/').split('/').filter { it.isNotEmpty() }
         if (parts.isEmpty()) return
         val dash = parts[0]
         val view = parts.getOrNull(1)
-        val hash = p.substringAfter('#', "").takeIf { it.isNotEmpty() }?.let { "#$it" }
         val panels = setOf("config", "history", "logbook", "map", "energy", "media-browser", "developer-tools", "profile", "todo", "calendar", "hassio")
         if (dash in panels) {
             toast("This part of Home Assistant is not on the TV")
             return
         }
         back.add(Pair(path, viewIndex))
+        // a pop-up of the page navigated to opens once that page is drawn
+        pendingHash = hash
         if (dash == path) {
-            val i = view?.let { indexOf(conf ?: return, it.substringBefore('#')) } ?: 0
+            val i = view?.let { indexOf(conf ?: return, it) } ?: 0
             render(i)
         } else {
             viewIndex = 0
-            load(dash, keepView = false, viewName = view?.substringBefore('#'))
+            load(dash, keepView = false, viewName = view)
         }
-        if (hash != null) main.postDelayed({ openPopup(hash) }, 400)
     }
 
     // ---------- drawing a view ----------
@@ -562,6 +569,10 @@ class LovelaceActivity : PanelActivity(), LoveHost {
             }
         }
         body.addView(col, FrameLayout.LayoutParams(-1, -2))
+        pendingHash?.let { hsh ->
+            pendingHash = null
+            main.post { openPopup(hsh) }
+        }
         scroll.scrollTo(0, 0)
         if (col.childCount == 0 || !hasFocusable(col)) showMessage("Nothing on this view can be shown on the TV.")
         afterEnter {
@@ -648,7 +659,9 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         d.setOnDismissListener {
             scope.close()
             open.remove(scope)
+            dialogs.remove(d)
         }
+        dialogs.add(d)
         return Pair(d, content)
     }
 

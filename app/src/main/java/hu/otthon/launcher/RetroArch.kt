@@ -77,8 +77,13 @@ object RetroArch {
     fun engine(ctx: Context, g: Games.Game): String {
         Prefs.of(ctx).getString("game_engine_" + g.id, null)?.let { return it }
         if (!installed(ctx)) return "builtin"
+        return if (heavy(g)) "retroarch" else "builtin"
+    }
+
+    /** Known to need more than the built-in DOS gives: by name, or by size. */
+    fun heavy(g: Games.Game): Boolean {
         val name = g.title.replace(Regex("[._-]+"), " ") + " " + g.path.substringAfterLast('\\').replace(Regex("[._-]+"), " ")
-        return if (HEAVY.containsMatchIn(name) || g.size > 60L * 1024 * 1024) "retroarch" else "builtin"
+        return HEAVY.containsMatchIn(name) || g.size > 60L * 1024 * 1024
     }
 
     fun setEngine(ctx: Context, g: Games.Game, engine: String) {

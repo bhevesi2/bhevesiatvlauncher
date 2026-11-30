@@ -55,8 +55,10 @@ object Mdi {
     /** The character for "mdi:name" (or "name"); null when the set has no such icon. */
     fun glyph(ctx: Context, icon: String?): String? {
         if (icon.isNullOrBlank()) return null
-        val n = icon.trim().removePrefix("mdi:")
-        if (icon.contains(':') && !icon.startsWith("mdi:")) return null   // hass:, phu: and other sets
+        val i = icon.trim()
+        // "hass:" is the old name of the same set; phu:, si: and other sets are not in the font
+        val n = i.removePrefix("mdi:").removePrefix("hass:")
+        if (i.contains(':') && !i.startsWith("mdi:") && !i.startsWith("hass:")) return null
         val cp = map(ctx)[n] ?: return null
         return String(Character.toChars(cp))
     }
