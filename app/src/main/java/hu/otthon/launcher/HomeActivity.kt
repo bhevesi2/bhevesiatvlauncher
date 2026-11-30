@@ -595,6 +595,11 @@ class HomeActivity : Activity() {
         val custom = cfg.recoOrder
         Bg.run({ Reco.load(app, order, hidden, watchNext, custom) }) { rows ->
             recoLoading = false
+            // the kids profile came up meanwhile: these rows are not for its screen, it loads its own
+            if (kidsOn) {
+                loadKidsReco()
+                return@run
+            }
             if (!rows.isNullOrEmpty()) feedLive(rows)
             if (rows.isNullOrEmpty()) reco.showEmpty()
             else reco.show(rows) { pkg -> AppColors.known(pkg) ?: Apps.one(this, pkg)?.let { AppColors.of(it) } ?: 0xFFE9E7E2.toInt() }
@@ -1336,6 +1341,13 @@ class HomeActivity : Activity() {
             content.visibility = if (kids) View.GONE else View.VISIBLE
             kidsHome.visibility = if (kids) View.VISIBLE else View.GONE
             if (kids) collapse(false)
+            // the grown-ups' rows and their mark stay off the kids screen (it has rows of its own);
+            // they come back with the grown-ups' screen ([loadReco])
+            if (kids) {
+                recoBox.visibility = View.GONE
+                moreHint.animate().cancel()
+                moreHint.visibility = View.GONE
+            }
             hint.visibility = View.INVISIBLE
         }
         val sig = kids.toString() + cfg.toString() + FavStore.get(this, cfg).joinToString() + Inputs.all(this).size +

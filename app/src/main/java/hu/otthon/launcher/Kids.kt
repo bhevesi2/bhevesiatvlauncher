@@ -558,8 +558,9 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
         }
         main.addView(empty, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = side; topMargin = act.dp(10f) })
 
+        // rows scrolled up stay inside the rows' own area: they must not be drawn over the tiles
         recoScroll.clipToPadding = false
-        recoScroll.clipChildren = false
+        recoScroll.clipChildren = true
         recoScroll.setPadding(0, act.dp(10f), 0, act.dp(10f))
         recoScroll.addView(reco, FrameLayout.LayoutParams(-1, -2))
         recoScroll.anchor = { v -> reco.scrollFor(v) }
