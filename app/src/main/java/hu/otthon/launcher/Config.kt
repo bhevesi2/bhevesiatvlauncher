@@ -383,6 +383,9 @@ class Follow(private val stiffness: Float, private val apply: (Float) -> Unit) :
 object ConfigStore {
     fun file(ctx: Context): File = File(ctx.getExternalFilesDir(null), "config.json")
 
+    // the file's text as last read: the screens ask for the settings often, the file seldom changes
+    private var memoText: String? = null
+    private var memoStamp = 0L to 0L
 
     /** The last good settings, kept beside the file: used when the file itself cannot be read. */
     private fun spare(ctx: Context) = File(file(ctx).path + ".bak")
@@ -418,11 +421,15 @@ object ConfigStore {
         return JSONObject()
     }
 
-    /**
-     * The file's text, read each time: the button service's process may have written it, and a
-     * time stamp that only counts seconds would not tell.
-     */
-    private fun text(f: File): String = f.readText()
+    @Synchronized
+    private fun text(f: File): String {
+        val stamp = f.lastModified() to f.length()
+        memoText?.let { if (stamp == memoStamp) return it }
+        val t = f.readText()
+        memoText = t
+        memoStamp = stamp
+        return t
+    }
 
     /**
      * Writes the settings whole or not at all: into a new file first, which then takes the old
@@ -447,36 +454,14 @@ object ConfigStore {
             f.writeText(text)
             tmp.delete()
         }
+        synchronized(this) { memoText = null }
         true
     } catch (e: Exception) {
         CrashLog.note(e)
         false
     }
 
-    private val editing = Any()
-    private val editDepth = ThreadLocal<Int>()
-
-    /**
-     * Reads, changes and writes the settings as one step, under a lock the button service's
-     * process shares: a change made meanwhile elsewhere is never written over.
-     */
-    fun edit(ctx: Context, block: (JSONObject) -> Unit): Boolean = synchronized(editing) {
-        val depth = editDepth.get() ?: 0
-        if (depth > 0) return@synchronized change(ctx, block)
-        val lock = java.io.RandomAccessFile(File(ctx.filesDir, "config.lock"), "rw")
-        editDepth.set(1)
-        // a lock that cannot be had (a file system without locks): the change is still made
-        val held = try { lock.channel.lock() } catch (e: Exception) { CrashLog.note(e); null }
-        try {
-            change(ctx, block)
-        } finally {
-            editDepth.set(0)
-            try { held?.release() } catch (e: Exception) { }
-            try { lock.close() } catch (e: Exception) { }
-        }
-    }
-
-    private fun change(ctx: Context, block: (JSONObject) -> Unit): Boolean {
+    fun edit(ctx: Context, block: (JSONObject) -> Unit): Boolean {
         val j = read(ctx)
         return try {
             block(j)
@@ -485,7 +470,6 @@ object ConfigStore {
             false
         }
     }
-
 
     fun array(o: JSONObject, key: String): JSONArray {
         var a = o.optJSONArray(key)
@@ -535,29 +519,22 @@ object ConfigStore {
  */
 object Secrets {
     private var memo: JSONObject? = null
-    private var memoRaw: String? = null
+    private var memoStamp = 0L to 0L
 
     private fun file(ctx: Context) = File(ctx.filesDir, "secrets.json")
 
     private val inProcess = Any()
-    private val held = ThreadLocal<Int>()
 
     /**
-     * The button service runs in a process of its own: one at a time, across both. Within one
-     * process the threads take turns first (a second file lock taken by the same process is
-     * refused, not waited for); a thread that already holds it goes straight on.
+     * The button service runs in a process of its own: one writer at a time, across both. Within
+     * one process the threads take turns first: a second file lock taken by the same process
+     * while the first is held is not waited for, Java refuses it (OverlappingFileLockException).
      */
     private inline fun <T> locked(ctx: Context, work: () -> T): T = synchronized(inProcess) {
-        val depth = held.get() ?: 0
-        if (depth > 0) return@synchronized work()
         val lock = java.io.RandomAccessFile(File(ctx.filesDir, "secrets.lock"), "rw")
-        held.set(1)
-        val fl = try { lock.channel.lock() } catch (e: Exception) { null }
         try {
-            work()
+            lock.channel.lock().use { work() }
         } finally {
-            held.set(0)
-            try { fl?.release() } catch (e: Exception) { }
             try { lock.close() } catch (e: Exception) { }
         }
     }
@@ -565,82 +542,50 @@ object Secrets {
     /** The keystore key that seals the secrets, made the first time under the shared lock. */
     fun boxKey(ctx: Context): javax.crypto.SecretKey = SecretBox.existing() ?: locked(ctx) { SecretBox.create() }
 
-    private fun raw(ctx: Context): String = try {
-        val f = file(ctx)
-        if (f.exists()) f.readText() else ""
-    } catch (e: Exception) { "" }
-
-    /**
-     * The secrets in [text]: null when they are there but cannot be read now (the keystore
-     * failing), so that nothing is written over them. A sealed file whose key is gone for good
-     * (the TV was reset) reads as empty: those secrets cannot come back.
-     */
-    private fun decode(text: String): JSONObject? {
-        if (text.isBlank()) return JSONObject()
-        val raw = try { JSONObject(text) } catch (e: Exception) { return JSONObject() }
-        if (!SecretBox.isSealed(raw)) return raw
-        val key = try { SecretBox.existing() } catch (e: Exception) {
-            android.util.Log.w("OtthonSecrets", "keystore not readable now: ${e.javaClass.simpleName}")
-            return null
-        }
-        if (key == null) {
-            android.util.Log.w("OtthonSecrets", "the key of the kept secrets is gone")
-            return JSONObject()
-        }
-        return try {
-            JSONObject(SecretBox.open(raw, key))
-        } catch (e: Exception) {
-            android.util.Log.w("OtthonSecrets", "can't open the kept secrets: ${e.javaClass.simpleName}")
-            null
-        }
-    }
-
-    /** The secrets, as the file has them now (compared by its text, not by its time). */
     @Synchronized
     private fun all(ctx: Context): JSONObject {
-        val text = raw(ctx)
-        if (text == memoRaw) memo?.let { return JSONObject(it.toString()) }
-        val j = decode(text) ?: return JSONObject()
-        memo = j
-        memoRaw = text
-        // kept in plain text by an older launcher: sealed now
-        if (text.isNotBlank() && j.length() > 0 && !SecretBox.isSealed(try { JSONObject(text) } catch (e: Exception) { JSONObject() })) {
-            try { update(ctx) { } } catch (e: Exception) { }
+        val f = file(ctx)
+        val stamp = f.lastModified() to f.length()
+        memo?.let { if (stamp == memoStamp) return JSONObject(it.toString()) }
+        val raw = try { if (f.exists()) JSONObject(f.readText()) else JSONObject() } catch (e: Exception) { JSONObject() }
+        val j: JSONObject
+        if (SecretBox.isSealed(raw)) {
+            j = try {
+                JSONObject(SecretBox.open(raw, SecretBox.existing() ?: throw IllegalStateException("no key")))
+            } catch (e: Exception) {
+                // a key that is gone (the TV was reset, the data restored elsewhere): nothing to read
+                android.util.Log.w("OtthonSecrets", "can't open the kept secrets: ${e.javaClass.simpleName}")
+                JSONObject()
+            }
+        } else {
+            j = raw
+            // kept in plain text by an older launcher: sealed now
+            if (raw.length() > 0) try { save(ctx, raw) } catch (e: Exception) { }
         }
+        memo = j
+        memoStamp = f.lastModified() to f.length()
         return JSONObject(j.toString())
     }
 
-    /**
-     * Reads, changes and writes the secrets as one step, under the lock both processes share:
-     * a change made meanwhile by the other process or another thread is never written over.
-     * Nothing is written when nothing changed (and the file is already sealed).
-     */
-    private fun update(ctx: Context, change: (JSONObject) -> Unit) {
-        val key = try { boxKey(ctx) } catch (e: Exception) {
+    @Synchronized
+    private fun save(ctx: Context, j: JSONObject) {
+        val f = file(ctx)
+        val text = try {
+            SecretBox.seal(j.toString(), boxKey(ctx)).toString()
+        } catch (e: Exception) {
+            // no keystore on this TV: kept as before rather than lost
             android.util.Log.w("OtthonSecrets", "keystore unavailable, kept unencrypted: ${e.javaClass.simpleName}")
-            null
+            j.toString()
         }
         locked(ctx) {
-            val text = raw(ctx)
-            val s = decode(text)
-            if (s == null) {
-                android.util.Log.w("OtthonSecrets", "not written: the kept secrets can't be read now")
-                return@locked
-            }
-            val before = s.toString()
-            change(s)
-            val sealedNow = text.isNotBlank() && SecretBox.isSealed(try { JSONObject(text) } catch (e: Exception) { JSONObject() })
-            if (s.toString() == before && (sealedNow || key == null || s.length() == 0)) return@locked
-            val out = if (key != null) try { SecretBox.seal(s.toString(), key).toString() } catch (e: Exception) { s.toString() } else s.toString()
-            val f = file(ctx)
             val tmp = File(f.path + ".tmp")
-            tmp.writeText(out)
+            tmp.writeText(text)
             if (!tmp.renameTo(f)) {
-                f.writeText(out)
+                f.writeText(text)
                 tmp.delete()
             }
         }
-        synchronized(this) { memoRaw = null; memo = null }
+        memo = null
     }
 
     private fun nasPassword(j: JSONObject): String = j.optJSONObject("nas")?.optString("password", "") ?: ""
@@ -659,9 +604,11 @@ object Secrets {
     fun extract(ctx: Context, j: JSONObject): JSONObject {
         val token = j.optString("ha_token", "").trim()
         val pass = nasPassword(j)
-        if (token.isNotEmpty() || pass.isNotEmpty()) update(ctx) { s ->
+        if (token.isNotEmpty() || pass.isNotEmpty()) {
+            val s = all(ctx)
             if (token.isNotEmpty()) s.put("ha_token", token)
             if (pass.isNotEmpty()) s.put("nas_password", pass)
+            save(ctx, s)
         }
         return strip(j)
     }
@@ -669,8 +616,10 @@ object Secrets {
     /** A secret of its own kind (a media source's password, the TMDB key): empty when there is none. */
     fun get(ctx: Context, key: String): String = all(ctx).optString(key, "")
 
-    fun put(ctx: Context, key: String, value: String) = update(ctx) { s ->
+    fun put(ctx: Context, key: String, value: String) {
+        val s = all(ctx)
         if (value.isEmpty()) s.remove(key) else s.put(key, value)
+        save(ctx, s)
     }
 
     /** Puts the kept secrets back into settings just read. */
