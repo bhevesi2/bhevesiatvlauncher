@@ -30,6 +30,7 @@ class HomeActivity : Activity() {
     private lateinit var backdrop: Backdrop
     private lateinit var content: LinearLayout
     private lateinit var clock: TextView
+    private lateinit var analog: AnalogClock
     private lateinit var date: TextView
     private lateinit var chipsRow: LinearLayout
     private lateinit var favScroll: RowScroller
@@ -213,14 +214,16 @@ class HomeActivity : Activity() {
         val clockCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         clock = label("--:--", 62f, C.TEXT, light = true).apply { letterSpacing = -0.02f }
         date = label("", 15f, C.TEXT2).apply { setPadding(dp(2f), dp(6f), 0, 0) }
+        analog = AnalogClock(this).apply { visibility = View.GONE }
         clockCol.addView(clock)
+        clockCol.addView(analog, LinearLayout.LayoutParams(dp(84f), dp(84f)).apply { topMargin = dp(4f); bottomMargin = dp(2f) })
         clockCol.addView(date)
         top.addView(clockCol)
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        // the status capsule and the launcher's buttons, in the order chosen in the settings
         chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(chipsRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12f) })
         topButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        top.addView(topButtons, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10f); topMargin = dp(12f) })
+        top.addView(topButtons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12f) })
         content.addView(top, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; rightMargin = side })
 
         buildNowPlaying()
@@ -374,7 +377,7 @@ class HomeActivity : Activity() {
     private fun critterPlaces(): List<View> {
         if (kidsOn) return kidsHome.places()
         val out = ArrayList<View>()
-        for (row in listOf(favRow, chipsRow, topButtons)) for (i in 0 until row.childCount) out.add(row.getChildAt(i))
+        for (row in listOf(favRow, chipsRow, topButtons)) for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== chipsRow }?.let { out.add(it) }
         fun walk(v: View) {
             if (v.isFocusable && v !is android.widget.HorizontalScrollView) out.add(v)
             else if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
@@ -808,50 +811,61 @@ class HomeActivity : Activity() {
             return
         }
 
-        // top right, icon only: Today, TV settings and launcher settings. (Google TV home is in
-        // Settings › About, it is not needed every day.)
+        // the launcher's buttons: the bottom left and top right corners, as chosen in the settings
         topButtons.removeAllViews()
-        if (cfg.haEnabled) {
-            val today = iconButton(R.drawable.ic_today, "Today", false) { open(TodayActivity::class.java) }
-            topButtons.addView(today, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { leftMargin = dp(8f) })
-        }
-        // the quick settings (the launcher's settings are one row inside them)
-        val gear = iconButton(R.drawable.ic_gear, "Quick settings", false) {
-            QuickPanel.show(this)
-        }
-        gear.setOnLongClickListener { CrashLog.showLog(this); true }
-        gearButton = gear
-        markUpdate()
-        topButtons.addView(gear, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { leftMargin = dp(8f) })
-        // the TV's settings and the profiles are in the quick settings (the remote's gear button)
-
-        // bottom row: icon buttons on the left, quick actions in the middle, inputs on the right
+        (chipsRow.parent as? ViewGroup)?.removeView(chipsRow)
+        gearButton = null
         bottom.removeAllViews()
         val icons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        addIcon(icons, iconButton(R.drawable.ic_grid, "All apps", true) {
-            open(AllAppsActivity::class.java)
-        })
-        // the film and series library, once it has somewhere to look
-        if (MediaLib.sources(this).isNotEmpty()) {
-            addIcon(icons, iconButton(R.drawable.ic_clapper, "Library", true) { open(MediaActivity::class.java) })
-        }
-        // DOS games, once the games folder has something in it
-        if (Games.found(this)) addIcon(icons, iconButton(R.drawable.ic_gamepad, "Games", true) { open(GamesActivity::class.java) })
         Games.refreshDaily(this)
-        // the dashboard is opened from the status capsule at the top (a button here only when there is no capsule)
-        if (cfg.haEnabled) {
-            if (cfg.cameras.isNotEmpty()) {
-                addIcon(icons, iconButton(R.drawable.ic_camera, "Cameras", true) {
-                    open(CamerasActivity::class.java)
-                })
-            }
-            // Music Assistant: hidden once the screen found that Home Assistant has none
-            if (Prefs.of(this).getBoolean("ma_present", true)) {
-                addIcon(icons, iconButton(R.drawable.ic_music, "Music", true) {
-                    open(MaActivity::class.java)
-                })
-            }
+        val slots = cfg.slots
+        // the statuses are only read while their capsule is on the screen
+        val hasChips = if (slots.placed(HomeSlots.STATUS)) fillChips() else {
+            chipsRow.removeAllViews()
+            chipViews.clear()
+            weatherChipView = null
+            false
         }
+        fun button(id: String, top: Boolean): View? = when (id) {
+            HomeSlots.APPS -> iconButton(R.drawable.ic_grid, "All apps", !top) { open(AllAppsActivity::class.java) }
+            // the film and series library, once it has somewhere to look
+            HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) null
+                else iconButton(R.drawable.ic_clapper, "Library", !top) { open(MediaActivity::class.java) }
+            // DOS games, once the games folder has something in it
+            HomeSlots.GAMES -> if (!Games.found(this)) null
+                else iconButton(R.drawable.ic_gamepad, "Games", !top) { open(GamesActivity::class.java) }
+            HomeSlots.CAMERAS -> if (!cfg.haEnabled || cfg.cameras.isEmpty()) null
+                else iconButton(R.drawable.ic_camera, "Cameras", !top) { open(CamerasActivity::class.java) }
+            // Music Assistant: hidden once the screen found that Home Assistant has none
+            HomeSlots.MUSIC -> if (!cfg.haEnabled || !Prefs.of(this).getBoolean("ma_present", true)) null
+                else iconButton(R.drawable.ic_music, "Music", !top) { open(MaActivity::class.java) }
+            HomeSlots.DASHBOARD -> if (!cfg.haEnabled) null
+                else iconButton(R.drawable.ic_dashboard, "Home Assistant dashboard", !top) { openDashboard() }
+            HomeSlots.TODAY -> if (!cfg.haEnabled) null
+                else iconButton(R.drawable.ic_today, "Today", !top) { open(TodayActivity::class.java) }
+            // the quick settings (the launcher's settings are one row inside them)
+            HomeSlots.QUICK -> iconButton(R.drawable.ic_gear, "Quick settings", !top) { QuickPanel.show(this) }.also { g ->
+                g.setOnLongClickListener { CrashLog.showLog(this); true }
+                gearButton = g
+            }
+            // the status capsule; with nothing in it, the dashboard's way in takes its place
+            HomeSlots.STATUS -> when {
+                hasChips -> chipsRow
+                // (as it always was: at the bottom, until the corners are set in the settings)
+                cfg.haEnabled && !slots.placed(HomeSlots.DASHBOARD) && slots.custom -> button(HomeSlots.DASHBOARD, top)
+                else -> null
+            }
+            else -> null
+        }
+        for (id in slots.top) {
+            val v = button(id, true) ?: continue
+            val lp = if (v === chipsRow) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(dp(40f), dp(40f))
+            if (topButtons.childCount > 0) lp.leftMargin = dp(if (v === chipsRow || topButtons.getChildAt(topButtons.childCount - 1) === chipsRow) 10f else 8f)
+            topButtons.addView(v, lp)
+        }
+        for (id in slots.bottom) button(id, false)?.let { addIcon(icons, it) }
+        if (!slots.custom && !hasChips && cfg.haEnabled) button(HomeSlots.DASHBOARD, false)?.let { addIcon(icons, it) }
+        markUpdate()
         bottom.addView(icons)
 
         val actions = LinearLayout(this).apply {
@@ -896,7 +910,33 @@ class HomeActivity : Activity() {
         }
         bottom.addView(inputRow)
 
-        // the statuses, together in one glass capsule, with thin lines between them
+        favScroll.visibility = if (cfg.favoritesRow) View.VISIBLE else View.GONE
+        val digital = cfg.clockStyle != "analog"
+        clock.visibility = if (digital) View.VISIBLE else View.GONE
+        analog.visibility = if (digital) View.GONE else View.VISIBLE
+        analog.set(ZonedDateTime.now())
+        if (!cfg.haEnabled || npShown == null) npCard.visibility = View.GONE
+
+        focusHome(focusFav)
+    }
+
+    /** The cursor's place on the home screen: a favourite, or with the row hidden the first button at the bottom. */
+    private fun focusHome(fav: Int = 0) {
+        if (cfg.favoritesRow && favRow.childCount > 0) {
+            val v = favRow.getChildAt(fav.coerceIn(0, favRow.childCount - 1))
+            if (v.isFocusable && v.requestFocus()) return
+        }
+        fun first(v: View): View? {
+            if (v.visibility != View.VISIBLE) return null
+            if (v.isFocusable) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) first(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        (first(bottom) ?: first(topButtons))?.requestFocus()
+    }
+
+    /** The statuses, together in one glass capsule, with thin lines between them. True when it has any. */
+    private fun fillChips(): Boolean {
         chipsRow.removeAllViews()
         chipViews.clear()
         weatherChipView = null
@@ -938,15 +978,8 @@ class HomeActivity : Activity() {
             chipsRow.setOnClickListener { openDashboard() }
         } else {
             chipsRow.visibility = View.GONE
-            // nothing to show at the top: the dashboard's way in stays at the bottom
-            if (cfg.haEnabled) addIcon(icons, iconButton(R.drawable.ic_dashboard, "Home Assistant dashboard", true) {
-                openDashboard()
-            })
         }
-        if (!cfg.haEnabled || npShown == null) npCard.visibility = View.GONE
-
-        val idx = focusFav.coerceIn(0, maxOf(0, favRow.childCount - 1))
-        favRow.getChildAt(idx)?.takeIf { it.isFocusable }?.requestFocus()
+        return chipsRow.childCount > 0
     }
 
     /** The dashboard this TV shows: one of Home Assistant's own, drawn natively, or the built-in one. */
@@ -1113,7 +1146,7 @@ class HomeActivity : Activity() {
             if (!kidsHome.asleep) kidsHome.firstTile()?.requestFocus()
             return
         }
-        favRow.getChildAt(0)?.takeIf { it.isFocusable }?.requestFocus()
+        focusHome()
     }
 
     @Deprecated("Deprecated in Java")
@@ -1133,6 +1166,7 @@ class HomeActivity : Activity() {
     private fun onMinute() {
         val now = ZonedDateTime.now()
         clock.text = now.format(timeFmt)
+        analog.set(now)
         date.text = now.format(dateFmt)
         if (kidsOn) {
             kidsHome.clock.text = now.format(timeFmt)
@@ -1241,7 +1275,7 @@ class HomeActivity : Activity() {
             if (picked == null) {
                 // nothing to follow any more (this TV's player stopped and none is set): no card
                 npShown = null
-                if (npCard.hasFocus()) favRow.getChildAt(0)?.requestFocus()
+                if (npCard.hasFocus()) focusHome()
                 npCard.visibility = View.GONE
                 return@run
             }
@@ -1252,7 +1286,7 @@ class HomeActivity : Activity() {
             val active = (state == "playing" || state == "paused") && a != null
             if (!active) {
                 // nothing playing: no card. The Music panel is then reached from Settings › Home screen.
-                if (npCard.hasFocus()) favRow.getChildAt(0)?.requestFocus()
+                if (npCard.hasFocus()) focusHome()
                 npCard.visibility = View.GONE
                 return@run
             }

@@ -93,7 +93,13 @@ data class Config(
     /** What the remote's gear button opens: "auto", "display_sound", "settings" or "tv" (see [SettingsKey]). */
     val settingsKey: String,
     /** The kids profile: its apps, PIN and time limits. */
-    val kids: Kids
+    val kids: Kids,
+    /** The launcher's buttons in the bottom left and top right corners ([HomeSlots]). */
+    val slots: HomeSlots.Layout = HomeSlots.DEFAULT,
+    /** The favourites row on the home screen. */
+    val favoritesRow: Boolean = true,
+    /** "digital" or "analog". */
+    val clockStyle: String = "digital"
 ) {
     val haEnabled: Boolean get() = haOn && !haUrl.isNullOrBlank() && !haToken.isNullOrBlank()
 
@@ -183,7 +189,10 @@ data class Config(
                 amp = AmpRemote.from(json.optJSONObject("amp_volume")),
                 design = json.optString("design", "standard").let { if (it == "live") "live" else "standard" },
                 settingsKey = json.optString("settings_key", "auto").let { if (it in SettingsKey.MODES) it else "auto" },
-                kids = Kids.from(json.optJSONObject("kids"))
+                kids = Kids.from(json.optJSONObject("kids")),
+                slots = HomeSlots.from(json),
+                favoritesRow = json.optBoolean("favorites_row", true),
+                clockStyle = if (json.optString("clock", "digital") == "analog") "analog" else "digital"
             )
         }
 

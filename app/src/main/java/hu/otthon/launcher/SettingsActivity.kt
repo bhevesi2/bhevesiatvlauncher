@@ -444,6 +444,67 @@ class SettingsActivity : PanelActivity() {
         }
     }
 
+    // ---------- the launcher's buttons on the home screen ----------
+
+    private fun saveSlots(l: HomeSlots.Layout?, key: String?, full: String? = null) {
+        if (l == null) {
+            if (full != null) toast(full)
+            return
+        }
+        edit(moveTo = key) { r -> l.write(r) }
+    }
+
+    /** Why a placed button may not show on the home screen right now. */
+    private fun slotNote(id: String): String? = when (id) {
+        HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) "Shows once the Library has a source" else null
+        HomeSlots.GAMES -> if (!Games.found(this)) "Shows once the Games folder has games" else null
+        HomeSlots.CAMERAS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.cameras.isEmpty()) "Shows once cameras are chosen" else null
+        HomeSlots.MUSIC, HomeSlots.DASHBOARD, HomeSlots.TODAY -> if (!cfg.haEnabled) "Needs Home Assistant" else null
+        HomeSlots.STATUS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.isEmpty() && !(cfg.weatherChip && cfg.weather != null)) "Empty: the dashboard button shows instead" else null
+        else -> null
+    }
+
+    private fun slotsPart() {
+        val l = cfg.slots
+        fun corner(ids: List<String>, top: Boolean) {
+            val last = ids.size - 1
+            ids.forEachIndexed { i, id ->
+                expand("slot:$id", "${i + 1}.  ${HomeSlots.name(id)}", slotNote(id)) {
+                    action("Move left", i > 0) { saveSlots(HomeSlots.shift(l, id, -1), "slot:$id") }
+                    action("Move right", i < last) { saveSlots(HomeSlots.shift(l, id, 1), "slot:$id") }
+                    if (top) {
+                        if (id !in HomeSlots.TOP_ONLY) action("Move to the bottom left", l.bottom.size < HomeSlots.BOTTOM_MAX) {
+                            saveSlots(HomeSlots.add(l, id, false), "slot:$id")
+                        }
+                    } else {
+                        action("Move to the top right", l.top.size < HomeSlots.TOP_MAX) { saveSlots(HomeSlots.add(l, id, true), "slot:$id") }
+                    }
+                    if (id in HomeSlots.ALWAYS) action("Can't be removed: the settings open from it", false) { }
+                    else row("Remove") { saveSlots(HomeSlots.remove(l, id), null) }
+                }
+            }
+            if (ids.isEmpty()) row("Empty")
+        }
+        section("Bottom left  ·  up to ${HomeSlots.BOTTOM_MAX}")
+        corner(l.bottom, false)
+        section("Top right  ·  up to ${HomeSlots.TOP_MAX}")
+        corner(l.top, true)
+        val rest = l.unplaced()
+        if (rest.isNotEmpty()) {
+            section("Not on the home screen")
+            for (id in rest) {
+                expand("slot:$id", HomeSlots.name(id), slotNote(id)) {
+                    if (id !in HomeSlots.TOP_ONLY) action("Add to the bottom left", l.bottom.size < HomeSlots.BOTTOM_MAX) {
+                        saveSlots(HomeSlots.add(l, id, false), "slot:$id")
+                    }
+                    action("Add to the top right", l.top.size < HomeSlots.TOP_MAX) { saveSlots(HomeSlots.add(l, id, true), "slot:$id") }
+                }
+            }
+        }
+        action("Reset the buttons", l.custom) { edit(close = true) { r -> r.remove("home_bottom"); r.remove("home_top") } }
+        note("The launcher's own buttons in the two corners of the home screen. The status bar (the Home Assistant statuses in one capsule) only fits at the top. A corner that is full takes a new one after one is moved or removed.")
+    }
+
     // ---------- pages ----------
 
     /** The tier's reason in Hungarian (LowRam.reason is English, for logs and Home Assistant). */
@@ -484,6 +545,12 @@ class SettingsActivity : PanelActivity() {
         })
         note("Live: taller favourite tiles that show what each app recommends right now, with the app's badge in the corner. The tile under the cursor moves on to the next recommendation every few seconds. Standard: the apps' own banners.")
         note("Each picture set has four pictures. The launcher switches between them at dawn, during the day, at dusk and at night, following the real sunrise and sunset. The picture behind this panel is a live preview.")
+        section("Clock")
+        add(SegmentRow(this, "Clock", listOf("Digital", "Analog"), if (cfg.clockStyle == "analog") 1 else 0) { i ->
+            ConfigStore.edit(this) { it.put("clock", if (i == 1) "analog" else "digital") }
+            cfg = Config.load(this)
+        })
+        note("The clock at the top left of the home screen. The date stays below it either way.")
         section("Background")
         val options = Backgrounds.options(this)
         expand("set", "Picture set", options.firstOrNull { it.key == cfg.background }?.title ?: cfg.background) {
@@ -529,6 +596,8 @@ class SettingsActivity : PanelActivity() {
     }
 
     private fun favoritesPage() {
+        toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { it.put("favorites_row", on) } }
+        if (!cfg.favoritesRow) note("Hidden: the home screen shows no row of apps; the apps are under All apps. The favorites are kept for when the row is switched on again.")
         note("The scrolling row of apps on the home screen. You can also hold OK on a tile there.")
         section("Order")
         val favs = FavStore.get(this, cfg)
@@ -589,6 +658,7 @@ class SettingsActivity : PanelActivity() {
     }
 
     private fun homePage() {
+        slotsPart()
         section("Home button")
         val current = Apps.defaultHome(this)
         val opens = when (current) {

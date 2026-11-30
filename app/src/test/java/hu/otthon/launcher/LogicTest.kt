@@ -440,4 +440,32 @@ class LogicTest {
         assertEquals("", k.mainAvatar)
         assertTrue(Avatars.EMOJI.toSet().size == Avatars.EMOJI.size)
     }
+
+    @Test
+    fun homeCornerButtons() {
+        val d = HomeSlots.from(JSONObject())
+        assertFalse(d.custom)
+        assertEquals(HomeSlots.DEFAULT_BOTTOM, d.bottom)
+        // unknown ids, doubles, the status bar at the bottom and too many: cleaned up
+        val l = HomeSlots.from(JSONObject("""{"home_bottom":["music","x","status","apps","music","games","cameras","library","today"],"home_top":["quick","music"]}"""))
+        assertEquals(listOf("apps", "games", "cameras", "library", "today"), l.bottom)
+        assertEquals(listOf("quick", "music"), l.top)
+        // the quick settings can't go, and come back when left out
+        assertNull(HomeSlots.remove(l, "quick"))
+        val noQuick = HomeSlots.from(JSONObject("""{"home_bottom":["apps"],"home_top":["status","today","music","cameras"]}"""))
+        assertTrue(noQuick.placed("quick"))
+        assertTrue(noQuick.top.size <= HomeSlots.TOP_MAX)
+        // full corners take nothing more
+        assertNull(HomeSlots.add(l, "dashboard", false))
+        val moved = HomeSlots.add(l, "today", true)!!
+        assertEquals(listOf("quick", "music", "today"), moved.top)
+        assertFalse("today" in moved.bottom)
+        assertNull(HomeSlots.add(l, "status", false))
+        assertEquals(listOf("music", "quick"), HomeSlots.shift(l, "quick", 1).top)
+        assertEquals(l.top, HomeSlots.shift(l, "quick", -1).top)
+        val r = HomeSlots.remove(l, "music")!!
+        assertTrue("music" in r.unplaced())
+        val j = JSONObject(); r.write(j)
+        assertEquals(r, HomeSlots.from(j))
+    }
 }

@@ -360,6 +360,23 @@ settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frame
 (`Look.surface`); pictures grow 1.06× with a glow when focused, controls get the gliding light
 fill; no rings, no frames and no lifted shadows.
 
+## Home screen corners, favorites row, clock
+
+Settings › Home screen decides which of the launcher's own buttons sit in the two corners, and in
+what order: up to five in the bottom left, up to four in the top right. The buttons: All apps,
+Library, Games, Cameras, Music, Home Assistant dashboard, Today and Quick settings. Each can go in
+either corner, or be left off; the status bar (the Home Assistant statuses in one capsule) is one
+of the four at the top and only fits there. Quick settings can be moved but not removed, as the
+settings open from it. A button whose part isn't set up (no library source, no games, no cameras,
+no Home Assistant) stays hidden until it is. With the status bar empty, the dashboard button
+takes its place. In `config.json`: `home_bottom` and `home_top` (lists of `apps`, `library`,
+`games`, `cameras`, `music`, `dashboard`, `today`, `quick`, `status`); without them the corners
+are as before.
+
+Settings › Favorites › Show the favorites row hides the row of apps (`favorites_row`); the
+favorites are kept. Settings › Appearance › Clock switches between the digital and an analog
+clock (`clock`: `digital` or `analog`).
+
 ## Look
 
 The home screen's controls share one look, in the manner of Google TV: round icon buttons (Today,
