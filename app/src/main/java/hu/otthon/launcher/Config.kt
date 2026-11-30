@@ -99,7 +99,23 @@ data class Config(
     /** The favourites row on the home screen. */
     val favoritesRow: Boolean = true,
     /** "digital" or "analog". */
-    val clockStyle: String = "digital"
+    val clockStyle: String = "digital",
+    /** 24-hour time (13:05) or 12-hour (1:05). */
+    val clock24: Boolean = true,
+    /** The date under the clock. */
+    val clockDate: Boolean = true,
+    /** The clock in the middle of the top instead of the left. */
+    val clockCenter: Boolean = false,
+    /** The weather beside the clock instead of in the status bar ([weatherChip] still switches it on). */
+    val weatherByClock: Boolean = false,
+    /** The status bar with icons and values only, no names. */
+    val statusCompact: Boolean = false,
+    /** The "Recommendations" mark at the bottom edge of the home screen. */
+    val recoMarker: Boolean = true,
+    /** Names under the corner buttons. */
+    val buttonLabels: Boolean = false,
+    /** Names under the favourite tiles. */
+    val appNames: Boolean = false
 ) {
     val haEnabled: Boolean get() = haOn && !haUrl.isNullOrBlank() && !haToken.isNullOrBlank()
 
@@ -192,7 +208,15 @@ data class Config(
                 kids = Kids.from(json.optJSONObject("kids")),
                 slots = HomeSlots.from(json),
                 favoritesRow = json.optBoolean("favorites_row", true),
-                clockStyle = if (json.optString("clock", "digital") == "analog") "analog" else "digital"
+                clockStyle = if (json.optString("clock", "digital") == "analog") "analog" else "digital",
+                clock24 = json.optString("clock_format", "24") != "12",
+                clockDate = json.optBoolean("clock_date", true),
+                clockCenter = json.optString("clock_position", "left") == "center",
+                weatherByClock = json.optString("weather_place", "bar") == "clock",
+                statusCompact = json.optString("status_style", "full") == "compact",
+                recoMarker = json.optBoolean("reco_marker", true),
+                buttonLabels = json.optBoolean("button_labels", false),
+                appNames = json.optBoolean("app_names", false)
             )
         }
 

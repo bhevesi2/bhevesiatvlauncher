@@ -240,6 +240,7 @@ class SettingsActivity : PanelActivity() {
         "nowplaying" -> Page("Now playing card") { nowPlayingPage() }
         "inputs" -> Page("Inputs") { inputsPage() }
         "reco" -> Page("Recommendations") { recoPage() }
+        "clock" -> Page("Clock and weather") { clockPage() }
         "ha" -> Page("Connection") { haPage() }
         "dashboard" -> Page("Dashboard") { dashboardPage() }
         "today" -> Page("Today panel") { todayPage() }
@@ -252,7 +253,7 @@ class SettingsActivity : PanelActivity() {
 
     /** Which menu entry a page one level down belongs to. */
     private fun rootOf(sub: String): String = when (sub) {
-        "buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco" -> "home"
+        "buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco", "clock" -> "home"
         "kidsapps" -> "kids"
         else -> "smart"
     }
@@ -297,8 +298,9 @@ class SettingsActivity : PanelActivity() {
     private fun render(focus: Int) {
         cfg = Config.load(this)
         val now = ZonedDateTime.now()
-        previewClock.text = now.format(Lang.dtf("HH:mm"))
+        previewClock.text = now.format(Lang.dtf(if (cfg.clock24) "HH:mm" else "h:mm"))
         previewDate.text = now.format(Lang.dtf("EEEE, MMMM d"))
+        previewDate.visibility = if (cfg.clockDate) View.VISIBLE else View.GONE
         backdrop.setDim(cfg.dim)
         backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
 
@@ -502,6 +504,7 @@ class SettingsActivity : PanelActivity() {
         value: (Int) -> String?,
         numbered: Boolean = false,
         commit: ((Int, Int) -> Unit)? = null,
+        desc: ((Int) -> String?)? = null,
         menu: (Int) -> List<Pair<String, () -> Unit>>
     ) {
         val m = moving?.takeIf { it.key == key && it.size == n }
@@ -521,6 +524,7 @@ class SettingsActivity : PanelActivity() {
                 Popup.menu(this, title(i), acts.map { Lang.tr(it.first) }) { k -> acts[k].second() }
             }
             if (lifted) headers["move:$key"] = r
+            desc?.invoke(i)?.let { descs[r] = it }
         }
     }
 
@@ -561,6 +565,45 @@ class SettingsActivity : PanelActivity() {
             }
         }
         return true
+    }
+
+    // ---------- what the entities in the lists show now ----------
+
+    /** The entities' current values, read from Home Assistant once while the settings are open. */
+    private val live = HashMap<String, String>()
+    private val liveAsked = HashSet<String>()
+    private val liveQueue = ArrayList<String>()
+
+    /** What [entity] shows now ("21.5°", "Closed"), "…" while it is being read, null without Home Assistant. */
+    private fun liveValue(entity: String): String? {
+        if (!cfg.haEnabled) return null
+        live[entity]?.let { return it }
+        val client = cfg.client() ?: return null
+        if (liveAsked.add(entity)) {
+            liveQueue.add(entity)
+            // the page asks for all of its entities while it is built: one read for all of them
+            if (liveQueue.size == 1) Bg.main.post {
+                val ids = liveQueue.toList()
+                liveQueue.clear()
+                Bg.run({
+                    ids.associateWith { e ->
+                        try { shownValue(e, client.state(e)) } catch (ex: Exception) { "–" }
+                    }
+                }) { got ->
+                    if (got != null) live.putAll(got)
+                    if (!isFinishing) change { }
+                }
+            }
+        }
+        return "…"
+    }
+
+    private fun shownValue(entity: String, s: JSONObject): String = when (entity.substringBefore('.')) {
+        "scene" -> "Scene"
+        "script" -> "Script"
+        "button", "input_button" -> "Button"
+        "todo" -> s.optString("state").toIntOrNull()?.let { if (it == 1) "1 item" else "$it items" } ?: "–"
+        else -> Fmt.value(entity, s)
     }
 
     /** Moves an element of a JSON array from one place to another. */
@@ -619,7 +662,8 @@ class SettingsActivity : PanelActivity() {
 
     /** An editable list of entities stored in a JSON array: OK on one shows Move, Rename, Remove. */
     private fun entityList(id: String, arr: (JSONObject) -> JSONArray, items: List<HaItem>, addTitle: String, domains: String, allowRo: Boolean, max: Int = 0) {
-        orderList(id, items.size, { items[it].title }, { items[it].entity }, commit = { from, to -> edit { r -> moveIn(arr(r), from, to) } }) { i ->
+        orderList(id, items.size, { items[it].title }, { liveValue(items[it].entity) ?: items[it].entity },
+            commit = { from, to -> edit { r -> moveIn(arr(r), from, to) } }, desc = { items[it].entity }) { i ->
             val item = items[i]
             val acts = ArrayList<Pair<String, () -> Unit>>()
             acts.add("Rename" to {
@@ -670,6 +714,11 @@ class SettingsActivity : PanelActivity() {
 
     private fun slotsPart() {
         val l = cfg.slots
+        add(SegmentRow(this, "Button names", listOf("Icon only", "Icon and name"), if (cfg.buttonLabels) 1 else 0) { i ->
+            ConfigStore.edit(this) { it.put("button_labels", i == 1) }
+            cfg = Config.load(this)
+        })
+        note("With names, each button in the corners has its short name under it, so it is clear what it opens.")
         fun corner(ids: List<String>, top: Boolean) {
             orderList(if (top) "slots-top" else "slots-bottom", ids.size, { HomeSlots.name(ids[it]) }, { slotNote(ids[it]) }, numbered = true,
                 commit = { from, to ->
@@ -782,6 +831,10 @@ class SettingsActivity : PanelActivity() {
     private fun favoritesPage() {
         toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { it.put("favorites_row", on) } }
         note("Hidden: the home screen shows no row of apps; the apps are under All apps. The favorites are kept for when the row is switched on again.")
+        if (cfg.favoritesRow) {
+            toggle("App names under the tiles", cfg.appNames) { on -> edit { it.put("app_names", on) } }
+            note("For apps whose banner has no name, or only a small one.")
+        }
         section("Order")
         val favs = FavStore.get(this, cfg)
         orderList("fav", favs.size, { i ->
@@ -893,7 +946,8 @@ class SettingsActivity : PanelActivity() {
         }
         section("Pop up when")
         if (triggers.isEmpty()) row("No sensors yet")
-        orderList("pop", triggers.size, { triggers[it].title }, { triggers[it].camera }) { i ->
+        orderList("pop", triggers.size, { triggers[it].title }, { i -> cfg.cameras.firstOrNull { it.entity == triggers[i].camera }?.title ?: triggers[i].camera },
+            desc = { triggers[it].entity + "  →  " + triggers[it].camera }) { i ->
             val t = triggers[i]
             listOf(
                 "Choose the camera" to {
@@ -1129,18 +1183,61 @@ class SettingsActivity : PanelActivity() {
             cfg = Config.load(this)
         })
         note("Live: taller favourite tiles that show what each app recommends right now, with the app's badge in the corner. The tile under the cursor moves on to the next recommendation every few seconds. Standard: the apps' own banners.")
-        add(SegmentRow(this, "Clock", listOf("Digital", "Analog"), if (cfg.clockStyle == "analog") 1 else 0) { i ->
+        val clockSum = listOf(
+            if (cfg.clockStyle == "analog") "Analog" else if (cfg.clock24) "24 h" else "12 h",
+            if (cfg.clockCenter) "Centre" else "Left",
+            when {
+                !cfg.weatherChip -> "no weather"
+                cfg.weatherByClock -> "weather beside it"
+                else -> "weather in the status bar"
+            }
+        ).joinToString("  ·  ") { Lang.tr(it) }
+        go("clock", "Clock and weather", clockSum)
+        note("The clock's look and place, the date, and where the weather shows: beside the clock or in the status bar.")
+    }
+
+    private fun clockPage() {
+        section("Clock")
+        add(SegmentRow(this, "Style", listOf("Digital", "Analog"), if (cfg.clockStyle == "analog") 1 else 0) { i ->
             ConfigStore.edit(this) { it.put("clock", if (i == 1) "analog" else "digital") }
             cfg = Config.load(this)
         })
-        note("The clock at the top left of the home screen. The date stays below it either way.")
+        note("Analog: a thin ring with two hands, drawn once a minute.")
+        add(SegmentRow(this, "Time format", listOf("24 h", "12 h"), if (cfg.clock24) 0 else 1) { i ->
+            ConfigStore.edit(this) { it.put("clock_format", if (i == 1) "12" else "24") }
+            cfg = Config.load(this)
+            render(focusedRow() ?: 0)
+        })
+        note("13:05 or 1:05. The kids screen's clock follows it too.")
+        toggle("Date below the clock", cfg.clockDate) { on -> edit { it.put("clock_date", on) } }
+        add(SegmentRow(this, "Position", listOf("Left", "Centre"), if (cfg.clockCenter) 1 else 0) { i ->
+            ConfigStore.edit(this) { it.put("clock_position", if (i == 1) "center" else "left") }
+            cfg = Config.load(this)
+        })
+        note("Centre: the clock in the middle of the top, the background framed around it. The buttons stay in the top right corner.")
+        section("Weather")
+        val place = if (!cfg.weatherChip) 0 else if (cfg.weatherByClock) 2 else 1
+        add(SegmentRow(this, "Weather", listOf("Off", "Status bar", "Beside the clock"), place) { i ->
+            ConfigStore.edit(this) { r ->
+                r.put("weather_chip", i != 0)
+                if (i != 0) r.put("weather_place", if (i == 2) "clock" else "bar")
+            }
+            cfg = Config.load(this)
+        })
+        note("Status bar: small, first in the capsule at the top right. Beside the clock: the temperature large, with the sky's icon, which leaves the top right corner room.")
+        if (cfg.weather == null) inlineNote("Choose a weather source first: Smart home › Dashboard › Weather source.")
     }
 
     private fun statusPage() {
         if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Connection).")
-        toggle("Weather before the statuses", cfg.weatherChip) { on -> edit { it.put("weather_chip", on) } }
-        note("The outside temperature and the sky, first in the capsule.")
-        if (cfg.weather == null) inlineNote("Choose a weather source first: Smart home › Dashboard › Weather source.")
+        add(SegmentRow(this, "Style", listOf("Full", "Compact"), if (cfg.statusCompact) 1 else 0) { i ->
+            ConfigStore.edit(this) { it.put("status_style", if (i == 1) "compact" else "full") }
+            cfg = Config.load(this)
+        })
+        note("Full: the name and the value (“Living room 21.5°”). Compact: the icon and the value only. When the full ones do not fit beside the clock, the bar turns compact by itself, and if that is still too wide the last ones step aside.")
+        val weatherWhere = if (!cfg.weatherChip) "Off" else if (cfg.weatherByClock) "Beside the clock" else "In the status bar"
+        go("clock", "Weather", weatherWhere)
+        note("Where the weather shows is set with the clock: Home screen › Clock and weather.")
         section("Statuses  ·  up to 4")
         entityList("status", { r -> ConfigStore.array(r, "status") }, cfg.status, "Add status", "", false, max = 4)
         note("Any Home Assistant entity: a temperature, the gate, the power use. OK on one moves, renames or removes it.")
@@ -1179,6 +1276,8 @@ class SettingsActivity : PanelActivity() {
         if (!cfg.recommendations) return
         toggle("Continue watching", cfg.recoWatchNext) { on -> edit { it.put("reco_watch_next", on) } }
         note("What you started watching in the apps, as the first row.")
+        toggle("“Recommendations” mark at the bottom", cfg.recoMarker) { on -> edit { it.put("reco_marker", on) } }
+        note("The small mark at the bottom edge of the home screen that shows there are rows below. Down on the bottom row reaches them either way.")
         section("Apps")
         val list = publishers
         when {

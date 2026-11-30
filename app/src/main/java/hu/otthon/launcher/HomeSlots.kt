@@ -101,6 +101,14 @@ object HomeSlots {
         return normalize(move(l.bottom), move(l.top))
     }
 
+    /** The short name under a button on the home screen. */
+    fun short(id: String): String = when (id) {
+        APPS -> "Apps"
+        DASHBOARD -> "Dashboard"
+        QUICK -> "Quick menu"
+        else -> name(id)
+    }
+
     /** The name shown in the settings (and on the button). */
     fun name(id: String): String = when (id) {
         APPS -> "All apps"

@@ -400,9 +400,26 @@ takes its place. In `config.json`: `home_bottom` and `home_top` (lists of `apps`
 `games`, `cameras`, `music`, `dashboard`, `today`, `quick`, `status`); without them the corners
 are as before.
 
-Settings › Favorites › Show the favorites row hides the row of apps (`favorites_row`); the
-favorites are kept. Settings › Appearance › Clock switches between the digital and an analog
-clock (`clock`: `digital` or `analog`).
+Settings › Home screen › Buttons in the corners › Button names puts each corner button's short
+name under it (`button_labels`). Settings › Home screen › Favorites row shows or hides the row of
+apps (`favorites_row`, the favorites are kept) and can put the apps' names under the tiles
+(`app_names`).
+
+Settings › Home screen › Clock and weather: digital or analog (`clock`), 24 or 12 hours
+(`clock_format`: `24`/`12`), the date below it (`clock_date`), on the left or in the middle of the
+top (`clock_position`: `left`/`center`), and the weather off, in the status bar or large beside the
+clock (`weather_chip`, `weather_place`: `bar`/`clock`).
+
+The status bar is full (name and value) or compact (icon and value; `status_style`:
+`full`/`compact`). The top right corner never runs into the clock: when the full statuses do not
+fit beside it, the bar turns compact by itself, and if that is still too wide the last statuses
+step aside until the screen is built again. In the settings' lists (statuses, quick actions,
+cameras, to-do lists, dashboard items) each entity shows its current value, read from Home
+Assistant; its id is in the description at the bottom of the panel.
+
+Coming back from an app, the cursor goes back where it was (a favourite, a corner button, a quick
+action); Home pressed on the home screen itself still goes to the first favourite. The
+"Recommendations" mark at the bottom edge can be switched off (`reco_marker`).
 
 ## Look
 
@@ -589,7 +606,7 @@ density again if they were ever changed.
 What only ADB may do (closing apps, turning the TV off, the sleep timer, giving the launcher its
 permissions, installing updates) the launcher does itself on the TV's network ADB, connecting
 from inside the TV to 127.0.0.1:5555 with a key of its own. The first time (once, on the home
-screen, or from Settings › Home screen › This TV's own ADB) the TV asks "Allow USB debugging?":
+screen, or from Settings › System › This TV's own ADB) the TV asks "Allow USB debugging?":
 tick Always allow, then Allow. Until then, and whenever it fails, Home Assistant's Android TV
 (ADB) integration does it as before. Commands that outlive the launcher (its own update, a
 restart) are started apart from the connection, so they finish when the launcher is replaced.

@@ -31,6 +31,16 @@ class HomeActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var clock: TextView
     private lateinit var analog: AnalogClock
+    private lateinit var clockCol: LinearLayout
+    private lateinit var timeRow: LinearLayout
+    private lateinit var topFrame: FrameLayout
+    private lateinit var topRow: LinearLayout
+    /** The weather beside the clock (Settings › Home screen › Clock and weather). */
+    private lateinit var clockWeather: LinearLayout
+    private lateinit var clockWeatherIcon: ImageView
+    private lateinit var clockWeatherTemp: TextView
+    /** The favourites' names under the tiles. */
+    private lateinit var favNames: LinearLayout
     private lateinit var date: TextView
     private lateinit var chipsRow: LinearLayout
     private lateinit var favScroll: RowScroller
@@ -99,7 +109,9 @@ class HomeActivity : Activity() {
         }
     }
 
-    private val timeFmt = Lang.dtf("HH:mm")
+    private val timeFmt24 = Lang.dtf("HH:mm")
+    private val timeFmt12 = Lang.dtf("h:mm")
+    private val timeFmt get() = if (::cfg.isInitialized && !cfg.clock24) timeFmt12 else timeFmt24
     private val dateFmt = Lang.dtf("EEEE, MMMM d")
 
     private val tick = object : BroadcastReceiver() {
@@ -211,12 +223,26 @@ class HomeActivity : Activity() {
         // top row
         // nothing cut: the corner buttons grow, and step aside for each other
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP; clipChildren = false }
-        val clockCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        topRow = top
+        clockCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        timeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
         clock = label("--:--", 62f, C.TEXT, light = true).apply { letterSpacing = -0.02f }
         date = label("", 15f, C.TEXT2).apply { setPadding(dp(2f), dp(6f), 0, 0) }
         analog = AnalogClock(this).apply { visibility = View.GONE }
-        clockCol.addView(clock)
-        clockCol.addView(analog, LinearLayout.LayoutParams(dp(84f), dp(84f)).apply { topMargin = dp(4f); bottomMargin = dp(2f) })
+        timeRow.addView(clock)
+        timeRow.addView(analog, LinearLayout.LayoutParams(dp(84f), dp(84f)).apply { topMargin = dp(4f); bottomMargin = dp(2f) })
+        clockWeatherIcon = ImageView(this).apply { setColorFilter(C.TEXT); setImageResource(R.drawable.ic_cloud) }
+        clockWeatherTemp = label("–", 34f, C.TEXT, light = true)
+        clockWeather = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            addView(View(this@HomeActivity).apply { setBackgroundColor(Look.DIVIDER) }, LinearLayout.LayoutParams(dp(1f), dp(40f)).apply { rightMargin = dp(20f) })
+            addView(clockWeatherIcon, LinearLayout.LayoutParams(dp(30f), dp(30f)))
+            addView(clockWeatherTemp, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8f) })
+        }
+        timeRow.addView(clockWeather, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(20f) })
+        clockCol.addView(timeRow)
         clockCol.addView(date)
         top.addView(clockCol)
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -224,7 +250,13 @@ class HomeActivity : Activity() {
         chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
         top.addView(topButtons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12f) })
-        content.addView(top, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; rightMargin = side })
+        // the clock sits in the row on the left, or over it in the middle
+        topFrame = FrameLayout(this).apply { clipChildren = false }
+        topFrame.addView(top, FrameLayout.LayoutParams(-1, -2))
+        content.addView(topFrame, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; rightMargin = side })
+        // the corner must not run into the clock: it gets compact, then the last statuses step aside
+        topButtons.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) topButtons.post { fitTop() } }
+        top.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) top.post { fitTop() } }
 
         buildNowPlaying()
         content.addView(npCard, LinearLayout.LayoutParams(dp(320f), -2).apply { leftMargin = side; topMargin = dp(24f) })
@@ -252,7 +284,11 @@ class HomeActivity : Activity() {
         favScroll = RowScroller(this)
         favScroll.setPadding(side, dp(9f), side, dp(9f))
         favRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        favScroll.addView(favRow, FrameLayout.LayoutParams(-2, dp(76f)))
+        favNames = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        val favCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        favCol.addView(favRow, LinearLayout.LayoutParams(-2, dp(76f)))
+        favCol.addView(favNames, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7f) })
+        favScroll.addView(favCol, FrameLayout.LayoutParams(-2, -2))
         content.addView(favScroll, LinearLayout.LayoutParams(-1, -2))
 
         bottom = LinearLayout(this).apply {
@@ -411,7 +447,7 @@ class HomeActivity : Activity() {
 
     /** Shows the mark when there is something below; brighter while the cursor is on the bottom row. */
     private fun showMoreHint() {
-        val there = cfg.recommendations && reco.firstFocusable != null && !expanded && !kidsOn
+        val there = cfg.recommendations && cfg.recoMarker && reco.firstFocusable != null && !expanded && !kidsOn
         val onBottom = currentFocus?.let { isInside(it, bottom) } == true
         val target = if (!there) 0f else if (onBottom) 1f else 0.75f
         if (there) moreHint.visibility = View.VISIBLE
@@ -753,7 +789,7 @@ class HomeActivity : Activity() {
     }
 
     private fun addIcon(row: LinearLayout, v: View) {
-        val lp = LinearLayout.LayoutParams(dp(40f), dp(40f))
+        val lp = if (v is ImageView) LinearLayout.LayoutParams(dp(40f), dp(40f)) else LinearLayout.LayoutParams(-2, -2)
         if (row.childCount > 0) lp.leftMargin = dp(8f)
         row.addView(v, lp)
     }
@@ -821,6 +857,7 @@ class HomeActivity : Activity() {
             favRow.addView(tile, lp)
         }
         lastRows?.let { feedLive(it) }
+        syncNames()
         if (entries.isEmpty()) {
             favRow.addView(pill("Add favorites", R.drawable.ic_plus, glow = true) {
                 open(AllAppsActivity::class.java)
@@ -840,6 +877,7 @@ class HomeActivity : Activity() {
         val icons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         Games.refreshDaily(this)
         val slots = cfg.slots
+        chipsCompact = cfg.statusCompact
         // the statuses are only read while their capsule is on the screen
         val hasChips = if (slots.placed(HomeSlots.STATUS)) fillChips() else {
             chipsRow.removeAllViews()
@@ -878,14 +916,16 @@ class HomeActivity : Activity() {
             else -> null
         }
         // Hold OK on a button: move it, take it off, add another, or its settings
-        fun placed(id: String, top: Boolean): View? = button(id, top)?.also { v ->
+        fun placed(id: String, top: Boolean): View? = button(id, top)?.let { v ->
             val real = if (v === chipsRow || id != HomeSlots.STATUS) id else HomeSlots.DASHBOARD
             v.tag = "slot:$id"
             v.setOnLongClickListener { slotMenu(id, v, real); true }
+            if (cfg.buttonLabels && v !== chipsRow) named(v, HomeSlots.short(real)) else v
         }
+        topButtons.gravity = if (cfg.buttonLabels) Gravity.TOP else Gravity.CENTER_VERTICAL
         for (id in slots.top) {
             val v = placed(id, true) ?: continue
-            val lp = if (v === chipsRow) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(dp(40f), dp(40f))
+            val lp = if (v is ImageView) LinearLayout.LayoutParams(dp(40f), dp(40f)) else LinearLayout.LayoutParams(-2, -2)
             if (topButtons.childCount > 0) lp.leftMargin = dp(if (v === chipsRow || topButtons.getChildAt(topButtons.childCount - 1) === chipsRow) 10f else 8f)
             topButtons.addView(v, lp)
         }
@@ -940,6 +980,7 @@ class HomeActivity : Activity() {
         bottom.addView(inputRow)
 
         favScroll.visibility = if (cfg.favoritesRow) View.VISIBLE else View.GONE
+        placeClock()
         val digital = cfg.clockStyle != "analog"
         clock.visibility = if (digital) View.VISIBLE else View.GONE
         analog.visibility = if (digital) View.GONE else View.VISIBLE
@@ -947,17 +988,22 @@ class HomeActivity : Activity() {
         if (!cfg.haEnabled || npShown == null) npCard.visibility = View.GONE
 
         focusHome(focusFav)
+        topButtons.post { fitTop() }
     }
 
     /** The cursor's place on the home screen: a favourite, or with the row hidden the first button at the bottom. */
     /** The button ("slot:id", "scene:i") the cursor goes to after the screen is rebuilt for a change made on it. */
     private var focusTag: String? = null
 
+    /** The cursor's place before an app came to the front ([onPause]); used once, when the TV comes back. */
+    private var returnTo: String? = null
+
     private fun focusHome(fav: Int = 0) {
         focusTag?.let { t ->
             focusTag = null
             rootView.findViewWithTag<View>(t)?.let { if (it.requestFocus()) return }
         }
+        returnTo?.let { t -> rootView.findViewWithTag<View>(t)?.let { if (it.requestFocus()) return } }
         if (cfg.favoritesRow && favRow.childCount > 0) {
             val v = favRow.getChildAt(fav.coerceIn(0, favRow.childCount - 1))
             if (v.isFocusable && v.requestFocus()) return
@@ -984,14 +1030,14 @@ class HomeActivity : Activity() {
             })
         }
         if (cfg.haEnabled) {
-            if (cfg.weatherChip && cfg.weather != null) {
+            if (cfg.weatherChip && cfg.weather != null && !cfg.weatherByClock) {
                 val w = chip(R.drawable.ic_cloud, "–")
                 weatherChipView = w
                 chipsRow.addView(w, LinearLayout.LayoutParams(-2, -2))
             }
             cfg.status.take(4).forEach { s ->
                 divider()
-                val v = chip(statusIcon(s), if (s.label.isBlank()) "–" else "${s.label} –")
+                val v = chip(statusIcon(s), chipText(s))
                 chipsRow.addView(v, LinearLayout.LayoutParams(-2, -2))
                 chipViews.add(s to v)
             }
@@ -1123,6 +1169,116 @@ class HomeActivity : Activity() {
         Popup.menu(this, sc.title, acts.map { Lang.tr(it.first) }) { k -> acts[k].second() }
     }
 
+    // ---------- the top corner, the clock, names ----------
+
+    /** Statuses with icons and values only: chosen in the settings, or when the full ones do not fit. */
+    private var chipsCompact = false
+    private val chipStates = HashMap<String, org.json.JSONObject>()
+    private var fitting = false
+
+    private fun chipText(item: HaItem): String {
+        val s = chipStates[item.entity]
+        return when {
+            s == null -> if (chipsCompact || item.label.isBlank()) "–" else "${item.label} –"
+            chipsCompact -> Fmt.value(item.entity, s)
+            else -> Fmt.chip(item, s)
+        }
+    }
+
+    /**
+     * Keeps the top right corner clear of the clock: when its statuses and buttons need more room
+     * than there is beside the clock, the statuses show only icons and values, and if that is not
+     * enough the last ones step aside (until the screen is built again).
+     */
+    private fun fitTop() {
+        if (fitting || kidsOn || topRow.width == 0) return
+        fitting = true
+        try {
+            timeRow.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            val clockW = timeRow.measuredWidth
+            val w = topRow.width
+            val room = if (cfg.clockCenter) w / 2 - clockW / 2 - dp(20f) else w - clockW - dp(20f)
+            fun need(): Int {
+                topButtons.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                return topButtons.measuredWidth
+            }
+            if (need() <= room) return
+            if (!chipsCompact) {
+                chipsCompact = true
+                for ((item, v) in chipViews) v.text = chipText(item)
+            }
+            var k = chipsRow.childCount - 1
+            while (k > 0 && need() > room) {
+                val v = chipsRow.getChildAt(k)
+                if (v is TextView && v.visibility == View.VISIBLE) {
+                    v.visibility = View.GONE
+                    chipsRow.getChildAt(k - 1)?.takeIf { it !is TextView }?.visibility = View.GONE
+                }
+                k--
+            }
+        } finally {
+            fitting = false
+        }
+    }
+
+    /** The clock on the left in the top row, or over it in the middle; the date and the weather beside it as chosen. */
+    private fun placeClock() {
+        (clockCol.parent as? ViewGroup)?.removeView(clockCol)
+        if (cfg.clockCenter) {
+            clockCol.gravity = Gravity.CENTER_HORIZONTAL
+            topFrame.addView(clockCol, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        } else {
+            clockCol.gravity = Gravity.START
+            topRow.addView(clockCol, 0)
+        }
+        date.visibility = if (cfg.clockDate) View.VISIBLE else View.GONE
+        clockWeather.visibility = if (cfg.haEnabled && cfg.weatherChip && cfg.weatherByClock && cfg.weather != null) View.VISIBLE else View.GONE
+        clock.text = ZonedDateTime.now().format(timeFmt)
+    }
+
+    /** A corner button with its name under it; the name brightens with the button. */
+    private fun named(v: View, name: String): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+        }
+        col.addView(v, LinearLayout.LayoutParams(dp(40f), dp(40f)))
+        val t = label(name, 10f, C.TEXT2).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = dp(84f)
+            gravity = Gravity.CENTER
+        }
+        col.addView(t, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5f) })
+        val before = v.onFocusChangeListener
+        v.setOnFocusChangeListener { a, f ->
+            before?.onFocusChange(a, f)
+            t.setTextColor(if (f) C.TEXT else C.TEXT2)
+        }
+        return col
+    }
+
+    /** The favourites' names, each under its tile (Settings › Home screen › Favorites row). */
+    private fun syncNames() {
+        favNames.removeAllViews()
+        if (!cfg.appNames || !cfg.favoritesRow || favRow.childCount == 0 || favRow.getChildAt(0).tag !is String) {
+            favNames.visibility = View.GONE
+            return
+        }
+        favNames.visibility = View.VISIBLE
+        for (k in 0 until favRow.childCount) {
+            val t = favRow.getChildAt(k)
+            val token = t.tag as? String ?: continue
+            val name = if (Folders.isToken(token)) Folders.get(this, Folders.idOf(token))?.name ?: "" else Apps.one(this, token)?.label ?: ""
+            favNames.addView(label(name, 11f, C.TEXT2).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(t.layoutParams.width, -2).apply { if (k > 0) leftMargin = dp(12f) })
+        }
+    }
+
     /** The dashboard this TV shows: one of Home Assistant's own, drawn natively, or the built-in one. */
     private fun openDashboard() {
         if (Lovelace.chosen(this) != Lovelace.BUILT_IN) open(LovelaceActivity::class.java) else open(DashboardActivity::class.java)
@@ -1234,6 +1390,10 @@ class HomeActivity : Activity() {
             }
         }
         registerReceiver(tick, IntentFilter(Intent.ACTION_TIME_TICK))
+        returnTo?.let { t ->
+            returnTo = null
+            if (!kidsOn && picker.visibility != View.VISIBLE && (currentFocus?.tag as? String) != t) rootView.findViewWithTag<View>(t)?.requestFocus()
+        }
         onMinute()
         askProfile()
         PopupService.sync(this)
@@ -1256,6 +1416,8 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        // where the cursor was, to put it back there when the TV comes back from an app
+        returnTo = (currentFocus?.tag as? String)?.takeIf { !kidsOn }
         // another app in front: a favourite being moved is put down where it is, a folder closes
         endMove()
         closeFolder(false)
@@ -1269,6 +1431,8 @@ class HomeActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        // Home pressed on the home screen itself: back to the first favourite, as always
+        if (resumed) returnTo = null
         collapse(false)
         if (intent?.getBooleanExtra("wake", false) == true) {
             signature = ""
@@ -1328,11 +1492,24 @@ class HomeActivity : Activity() {
         val client = ha ?: return
         for ((item, view) in chipViews.toList()) {
             Bg.run({ client.state(item.entity) }) { s ->
-                if (s != null && resumed) view.text = Fmt.chip(item, s)
+                if (s != null && resumed) {
+                    chipStates[item.entity] = s
+                    view.text = chipText(item)
+                    topButtons.post { fitTop() }
+                }
+            }
+        }
+        val entity = cfg.weather
+        if (entity != null && cfg.weatherChip && cfg.weatherByClock && clockWeather.visibility == View.VISIBLE) {
+            Bg.run({ client.state(entity) }) { s ->
+                if (s == null || !resumed) return@run
+                val t = s.optJSONObject("attributes")?.optDouble("temperature", Double.NaN) ?: Double.NaN
+                clockWeatherTemp.text = if (t.isNaN()) "–" else Fmt.num(Math.round(t).toDouble(), "°")
+                clockWeatherIcon.setImageResource(weatherIcon(s.optString("state")))
+                clockWeather.contentDescription = Fmt.value(entity, s)
             }
         }
         val w = weatherChipView
-        val entity = cfg.weather
         if (w != null && entity != null) {
             Bg.run({ client.state(entity) }) { s ->
                 if (s == null || !resumed || weatherChipView !== w) return@run
@@ -1664,6 +1841,7 @@ class HomeActivity : Activity() {
             lp.leftMargin = if (k == 0) 0 else dp(12f)
         }
         favRow.requestLayout()
+        syncNames()
         val step = (tile.width + dp(12f)).toFloat()
         if (Motion.level != Motion.OFF) {
             other.translationX = dir * step
