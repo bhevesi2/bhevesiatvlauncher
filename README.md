@@ -421,6 +421,37 @@ Coming back from an app, the cursor goes back where it was (a favourite, a corne
 action); Home pressed on the home screen itself still goes to the first favourite. The
 "Recommendations" mark at the bottom edge can be switched off (`reco_marker`).
 
+## Storage and the file manager
+
+Settings › Storage is the one place for every folder the launcher reads: the film library's
+folders (on the NAS and the USB drives), the wallpapers' folder and the games' folder, grouped by
+NAS. OK on a folder: look inside, check it, change its path or its user and password, rename,
+remove. A new password can be given to every folder on the same NAS with the same user in one go.
+Each folder is still kept where its part keeps it (the library's list, `nas` in `config.json`,
+the games' setting); the Media and Appearance pages link here.
+
+The file manager (Settings › Storage › Open the file manager, or Look inside on a folder) only
+looks: folders open, the library's films play, pictures show full screen (◀ ▶ step through the
+folder's pictures). Back goes up a folder, then to the list of places.
+
+## Extra time for the kids
+
+On the kids' sleep screen (time used up, bedtime, before wake-up, paused), More time (grown-up)
+asks for the PIN, then +15 min, +30 min or +1 h. The extra time is on this TV only, from now (or
+from the end of extra time already given); the time pill shows until when. It is kept in a file
+of its own so the button service's process lets the apps open at once.
+
+## New in the library, controllers
+
+The recommendations have a "New in the library" row (after Continue watching, movable like the
+others): the films and series added in the last two months; OK opens the title's page in the
+library. Settings › Home screen › Recommendations › New in the library (`reco_library`).
+
+Games › Controllers (also Settings › Media › Controllers): the connected controllers with their
+battery where the TV can tell (from the controller on Android 12 and later, from Bluetooth
+before), pairing a new one (the TV's accessory screen), and a test that shows every button and
+both sticks live. The remote's Back leaves; the controller's own buttons only show in the test.
+
 ## Start-up test
 
 Every build first starts the home screen (fresh, with every option on, with the kids profile)
