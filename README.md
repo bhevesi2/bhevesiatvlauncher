@@ -19,11 +19,38 @@ Az aláíró kulcs nincs a repóban: a GitHub-build a repó titkaiból veszi (`S
 
 ## Settings
 
-Everything is edited on the TV: the gear icon on the home screen opens the launcher settings
-(background set, favorites, status chips, quick actions, cameras, inputs, dashboard sections,
-Home Assistant connection). Entities are chosen from a searchable list loaded from Home Assistant.
+Everything is edited on the TV: the quick settings (the gear) open the launcher settings.
+Entities are chosen from a searchable list loaded from Home Assistant.
 
-Settings › Home Assistant › Use Home Assistant is the main switch (`ha_on`). Off, the launcher
+The menu follows what one wants to do, the most used first:
+
+| Entry | What is in it |
+|---|---|
+| Home screen | Buttons in the corners, favorites row, status bar, quick actions, Now playing card, inputs, recommendations; tiles (Standard/Live) and clock |
+| Appearance | Background pictures, darkening, motion, little visitors, Christmas, language |
+| Kids profile | Switch to it, profiles (names, pictures, PIN), allowed apps, app lock, time |
+| Smart home | Home Assistant connection, dashboard, cameras and pop-ups, Today panel, notifications, quick settings lights |
+| Media | Film library, music stories, games |
+| Remote | Colour buttons, gear button, volume buttons |
+| System | Updates, Home button, ADB, memory tier, error log, shortcuts |
+| About | Version, sources |
+
+How the panel works: a row with an arrow opens a page one level down; up to four choices are a
+row of segments changed with ◀ ▶, more open a page of their own with the chosen one marked. What
+the row under the cursor is for shows at the bottom of the panel. In every list (favorites,
+statuses, quick actions, cameras, allowed apps, dashboard sections, corner buttons) OK on an item
+shows what can be done with it; Move picks it up, ▲ ▼ carry it, OK puts it down and Back puts it
+back. Rarely needed, technical rows are under Advanced, closed. The home screen also opens the
+settings straight at a page: `page` (home, look, kids, smart, media, remote, system, about) and
+`sub` (buttons, favorites, status, scenes, nowplaying, inputs, reco, ha, dashboard, today, notify,
+cameras, qlights, kidsapps) as intent extras.
+
+On the home screen itself, Hold OK on a corner button, the status bar or a quick action opens a
+small menu: Move (◀ ▶ carry it, OK puts it down), Move to the other corner, Remove from the home
+screen, Add a button here, Settings for this (straight to its page) and Arrange the buttons. The
+error log, once on Hold OK of the gear, is under System › Error log.
+
+Settings › Smart home › Connection › Use Home Assistant is the main switch (`ha_on`). Off, the launcher
 works on its own, for a TV in a home without Home Assistant: no dashboard, cameras, Today panel,
 quick actions, chips, Now playing card, camera pop-ups or colour buttons. Their settings are kept
 for when it is switched on again. Changing the Home button and installing updates from Settings

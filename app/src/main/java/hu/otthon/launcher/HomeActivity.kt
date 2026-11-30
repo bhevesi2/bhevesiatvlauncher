@@ -609,6 +609,26 @@ class HomeActivity : Activity() {
                 return true
             }
         }
+        // carrying a corner button or a quick action: ◀ ▶ move it, OK / Back put it down
+        homeMoving?.let { m ->
+            val k = event.keyCode
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_UP ||
+                k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER ||
+                k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_NUMPAD_ENTER
+            ) {
+                if (event.action == KeyEvent.ACTION_DOWN) when (k) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> homeShift(m, -1)
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> homeShift(m, 1)
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { }
+                    else -> if (event.repeatCount == 0) {
+                        homeMoving = null
+                        swallowUp = k
+                        currentFocus?.let { hideHint(it) }
+                    }
+                }
+                return true
+            }
+        }
         // an open folder: Back closes it
         if (folderOpen != null && event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) closeFolder(true)
@@ -845,7 +865,6 @@ class HomeActivity : Activity() {
                 else iconButton(R.drawable.ic_today, "Today", !top) { open(TodayActivity::class.java) }
             // the quick settings (the launcher's settings are one row inside them)
             HomeSlots.QUICK -> iconButton(R.drawable.ic_gear, "Quick settings", !top) { QuickPanel.show(this) }.also { g ->
-                g.setOnLongClickListener { CrashLog.showLog(this); true }
                 gearButton = g
             }
             // the status capsule; with nothing in it, the dashboard's way in takes its place
@@ -857,13 +876,19 @@ class HomeActivity : Activity() {
             }
             else -> null
         }
+        // Hold OK on a button: move it, take it off, add another, or its settings
+        fun placed(id: String, top: Boolean): View? = button(id, top)?.also { v ->
+            val real = if (v === chipsRow || id != HomeSlots.STATUS) id else HomeSlots.DASHBOARD
+            v.tag = "slot:$id"
+            v.setOnLongClickListener { slotMenu(id, v, real); true }
+        }
         for (id in slots.top) {
-            val v = button(id, true) ?: continue
+            val v = placed(id, true) ?: continue
             val lp = if (v === chipsRow) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(dp(40f), dp(40f))
             if (topButtons.childCount > 0) lp.leftMargin = dp(if (v === chipsRow || topButtons.getChildAt(topButtons.childCount - 1) === chipsRow) 10f else 8f)
             topButtons.addView(v, lp)
         }
-        for (id in slots.bottom) button(id, false)?.let { addIcon(icons, it) }
+        for (id in slots.bottom) placed(id, false)?.let { addIcon(icons, it) }
         if (!slots.custom && !hasChips && cfg.haEnabled) button(HomeSlots.DASHBOARD, false)?.let { addIcon(icons, it) }
         markUpdate()
         bottom.addView(icons)
@@ -876,7 +901,10 @@ class HomeActivity : Activity() {
             cfg.scenes.take(6).forEachIndexed { i, sc ->
                 val lp = LinearLayout.LayoutParams(-2, -2)
                 if (i > 0) lp.leftMargin = dp(8f)
-                actions.addView(pill(sc.title, sceneIcon(sc), glow = true) { runScene(sc) }, lp)
+                val p = pill(sc.title, sceneIcon(sc), glow = true) { runScene(sc) }
+                p.tag = "scene:$i"
+                p.setOnLongClickListener { sceneMenu(i, p); true }
+                actions.addView(p, lp)
             }
         }
         // nothing cut: a pill grows and glows like an app tile (the row seldom scrolls at all)
@@ -980,6 +1008,105 @@ class HomeActivity : Activity() {
             chipsRow.visibility = View.GONE
         }
         return chipsRow.childCount > 0
+    }
+
+    // ---------- changing the home screen in place ----------
+
+    /** A corner button ("slot:id") or quick action ("scene:i") being carried with ◀ ▶. */
+    private var homeMoving: String? = null
+
+    private fun carryHint(v: View) {
+        homeMoving ?: return
+        showHint(v, "◀ ▶  ·  OK", isInside(v, bottom))
+    }
+
+    private fun homeShift(m: String, by: Int) {
+        if (m.startsWith("slot:")) {
+            val id = m.removePrefix("slot:")
+            val l = HomeSlots.shift(cfg.slots, id, by)
+            if (l.bottom == cfg.slots.bottom && l.top == cfg.slots.top) return
+            ConfigStore.edit(this) { l.write(it) }
+            reload()
+            rootView.findViewWithTag<View>(m)?.let { it.requestFocus(); it.post { carryHint(it) } }
+        } else {
+            val i = m.removePrefix("scene:").toIntOrNull() ?: return
+            val j = i + by
+            if (j < 0 || j >= minOf(6, cfg.scenes.size)) return
+            ConfigStore.edit(this) { r -> ConfigStore.swap(ConfigStore.array(r, "scenes"), i, j) }
+            homeMoving = "scene:$j"
+            reload()
+            rootView.findViewWithTag<View>("scene:$j")?.let { it.requestFocus(); it.post { carryHint(it) } }
+        }
+    }
+
+    /** The settings page that belongs to a corner button, if it has one. */
+    private fun settingsOf(id: String): Pair<String?, String?>? = when (id) {
+        HomeSlots.STATUS -> null to "status"
+        HomeSlots.CAMERAS -> null to "cameras"
+        HomeSlots.DASHBOARD -> null to "dashboard"
+        HomeSlots.TODAY -> null to "today"
+        HomeSlots.QUICK -> null to "qlights"
+        HomeSlots.LIBRARY, HomeSlots.GAMES, HomeSlots.MUSIC -> "media" to null
+        HomeSlots.APPS -> null to "favorites"
+        else -> null
+    }
+
+    private fun openSettings(page: String?, sub: String?) {
+        val i = Intent(this, SettingsActivity::class.java)
+        page?.let { i.putExtra("page", it) }
+        sub?.let { i.putExtra("sub", it) }
+        startActivity(i)
+    }
+
+    private fun saveSlots(l: HomeSlots.Layout?, focus: String?) {
+        if (l == null) {
+            toast("That corner is full: move or remove a button first")
+            return
+        }
+        ConfigStore.edit(this) { l.write(it) }
+        reload()
+        focus?.let { rootView.findViewWithTag<View>("slot:$it")?.requestFocus() }
+    }
+
+    /** Hold OK on a corner button (or the status bar): what can be done with it, here. */
+    private fun slotMenu(id: String, v: View, settingsId: String) {
+        val l = cfg.slots
+        val top = id in l.top
+        val corner = if (top) l.top else l.bottom
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        if (corner.size > 1) acts.add("Move" to {
+            homeMoving = "slot:$id"
+            v.requestFocus()
+            carryHint(v)
+        })
+        if (top && id !in HomeSlots.TOP_ONLY && l.bottom.size < HomeSlots.BOTTOM_MAX) acts.add("Move to the bottom left" to { saveSlots(HomeSlots.add(l, id, false), id) })
+        if (!top && l.top.size < HomeSlots.TOP_MAX) acts.add("Move to the top right" to { saveSlots(HomeSlots.add(l, id, true), id) })
+        if (id !in HomeSlots.ALWAYS) acts.add("Remove from the home screen" to { saveSlots(HomeSlots.remove(l, id), null) })
+        val room = if (top) l.top.size < HomeSlots.TOP_MAX else l.bottom.size < HomeSlots.BOTTOM_MAX
+        val rest = l.unplaced().filter { room && (top || it !in HomeSlots.TOP_ONLY) }
+        if (rest.isNotEmpty()) acts.add("Add a button here" to {
+            Popup.menu(this, Lang.tr("Add a button here"), rest.map { Lang.tr(HomeSlots.name(it)) }) { k -> saveSlots(HomeSlots.add(l, rest[k], top), rest[k]) }
+        })
+        settingsOf(settingsId)?.let { (page, sub) -> acts.add("Settings for this" to { openSettings(page, sub) }) }
+        acts.add("Arrange the buttons" to { openSettings(null, "buttons") })
+        Popup.menu(this, Lang.tr(HomeSlots.name(id)), acts.map { Lang.tr(it.first) }) { k -> acts[k].second() }
+    }
+
+    /** Hold OK on a quick action: move it, take it off, or the quick actions' settings. */
+    private fun sceneMenu(i: Int, v: View) {
+        val sc = cfg.scenes.getOrNull(i) ?: return
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        if (minOf(6, cfg.scenes.size) > 1) acts.add("Move" to {
+            homeMoving = "scene:$i"
+            v.requestFocus()
+            carryHint(v)
+        })
+        acts.add("Remove from the home screen" to {
+            ConfigStore.edit(this) { r -> ConfigStore.array(r, "scenes").remove(i) }
+            reload()
+        })
+        acts.add("Settings for this" to { openSettings(null, "scenes") })
+        Popup.menu(this, sc.title, acts.map { Lang.tr(it.first) }) { k -> acts[k].second() }
     }
 
     /** The dashboard this TV shows: one of Home Assistant's own, drawn natively, or the built-in one. */

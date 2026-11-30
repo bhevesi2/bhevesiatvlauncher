@@ -386,6 +386,12 @@ class RowView(ctx: Context, title: String, value: String? = null, selected: Bool
         paint(isFocused)
     }
 
+    /** Marks the row as one that opens a page one level down: the arrow points right. */
+    fun forward() {
+        chevron(false)
+        chevron?.rotation = -90f
+    }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
