@@ -48,6 +48,17 @@ class StartTest {
     @Test
     fun homeFresh() = home()
 
+    /** A Home press handed over before the screen first comes to the front (after an update, a restart). */
+    @Test
+    fun homePressedBeforeFirstResume() {
+        val c = Robolectric.buildActivity(HomeActivity::class.java).create().start()
+        c.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        c.resume().visible()
+        idle()
+        frame(c.get())
+        c.pause().stop().destroy()
+    }
+
     @Test
     fun homeEverythingOn() {
         val ctx = RuntimeEnvironment.getApplication()
