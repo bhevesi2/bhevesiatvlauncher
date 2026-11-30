@@ -377,7 +377,8 @@ class HomeActivity : Activity() {
     private fun critterPlaces(): List<View> {
         if (kidsOn) return kidsHome.places()
         val out = ArrayList<View>()
-        for (row in listOf(favRow, chipsRow, topButtons)) for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== chipsRow }?.let { out.add(it) }
+        val rows = if (cfg.favoritesRow) listOf(favRow, chipsRow, topButtons) else listOf(chipsRow, topButtons)
+        for (row in rows) for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== chipsRow && it.visibility == View.VISIBLE }?.let { out.add(it) }
         fun walk(v: View) {
             if (v.isFocusable && v !is android.widget.HorizontalScrollView) out.add(v)
             else if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
@@ -949,7 +950,14 @@ class HomeActivity : Activity() {
     }
 
     /** The cursor's place on the home screen: a favourite, or with the row hidden the first button at the bottom. */
+    /** The button ("slot:id", "scene:i") the cursor goes to after the screen is rebuilt for a change made on it. */
+    private var focusTag: String? = null
+
     private fun focusHome(fav: Int = 0) {
+        focusTag?.let { t ->
+            focusTag = null
+            rootView.findViewWithTag<View>(t)?.let { if (it.requestFocus()) return }
+        }
         if (cfg.favoritesRow && favRow.childCount > 0) {
             val v = favRow.getChildAt(fav.coerceIn(0, favRow.childCount - 1))
             if (v.isFocusable && v.requestFocus()) return
@@ -1026,7 +1034,9 @@ class HomeActivity : Activity() {
             val l = HomeSlots.shift(cfg.slots, id, by)
             if (l.bottom == cfg.slots.bottom && l.top == cfg.slots.top) return
             ConfigStore.edit(this) { l.write(it) }
+            focusTag = m
             reload()
+            focusTag = null
             rootView.findViewWithTag<View>(m)?.let { it.requestFocus(); it.post { carryHint(it) } }
         } else {
             val i = m.removePrefix("scene:").toIntOrNull() ?: return
@@ -1034,7 +1044,9 @@ class HomeActivity : Activity() {
             if (j < 0 || j >= minOf(6, cfg.scenes.size)) return
             ConfigStore.edit(this) { r -> ConfigStore.swap(ConfigStore.array(r, "scenes"), i, j) }
             homeMoving = "scene:$j"
+            focusTag = "scene:$j"
             reload()
+            focusTag = null
             rootView.findViewWithTag<View>("scene:$j")?.let { it.requestFocus(); it.post { carryHint(it) } }
         }
     }
@@ -1064,7 +1076,9 @@ class HomeActivity : Activity() {
             return
         }
         ConfigStore.edit(this) { l.write(it) }
+        focusTag = focus?.let { "slot:$it" }
         reload()
+        focusTag = null
         focus?.let { rootView.findViewWithTag<View>("slot:$it")?.requestFocus() }
     }
 

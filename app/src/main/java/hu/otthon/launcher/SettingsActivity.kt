@@ -546,14 +546,18 @@ class SettingsActivity : PanelActivity() {
             android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (m.at > 0) { m.at--; render(-1); refocus() }
             android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (m.at < m.size - 1) { m.at++; render(-1); refocus() }
             android.view.KeyEvent.KEYCODE_BACK -> {
+                // put back: the cursor goes with the item to where it was
+                val first = (focusedRow() ?: 0) - m.at
                 moving = null
                 swallowUp = code
                 render(-1)
+                focusRow(first + m.from)
             }
             else -> {
+                val first = (focusedRow() ?: 0) - m.at
                 moving = null
                 swallowUp = code
-                if (m.at != m.from) m.commit(m.from, m.at) else render(-1)
+                if (m.at != m.from) m.commit(m.from, m.at) else { render(-1); focusRow(first + m.from) }
             }
         }
         return true
