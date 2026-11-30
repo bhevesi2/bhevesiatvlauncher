@@ -421,6 +421,13 @@ Coming back from an app, the cursor goes back where it was (a favourite, a corne
 action); Home pressed on the home screen itself still goes to the first favourite. The
 "Recommendations" mark at the bottom edge can be switched off (`reco_marker`).
 
+## Start-up test
+
+Every build first starts the home screen (fresh, with every option on, with the kids profile)
+and every settings page on Robolectric, on Android 9 and 14, measured, laid out and drawn at
+1920×1080 (`StartTest`). A crash on the way fails the build, so it is never released. Branches
+named `debug/…` run only this test, without signing or releasing anything.
+
 ## Look
 
 The home screen's controls share one look, in the manner of Google TV: round icon buttons (Today,
