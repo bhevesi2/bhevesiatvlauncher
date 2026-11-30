@@ -137,9 +137,7 @@ class HomeActivity : Activity() {
         CrashLog.checkMemoryCrash(this)
         LowRam.init(this)
         LocalAdb.init(this)
-        // the settings from the very start: Android may hand over a Home press (onNewIntent)
-        // before the screen first comes to the front (onResume), which used to load them first
-        cfg = Config.load(this)
+        Config.load(this)
         builtHu = Lang.hu
         buildUi()
         Profile.listeners.add(onProfile)
