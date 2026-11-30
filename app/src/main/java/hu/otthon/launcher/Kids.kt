@@ -209,7 +209,11 @@ object KidsTime {
         val pin = try { ha.state(PIN).optString("state", null) } catch (x: Exception) { null }
         haPinHelper = pin != null
         if (pin != null) {
-            appCtx?.let { c -> Secrets.put(c, "kids_ha_pin", if (pin.matches(PIN_FORMAT)) pin else "") }
+            appCtx?.let { c ->
+                // written only when it changed: the kept secrets are not rewritten on every refresh
+                val v = if (pin.matches(PIN_FORMAT)) pin else ""
+                if (Secrets.get(c, "kids_ha_pin") != v) Secrets.put(c, "kids_ha_pin", v)
+            }
         }
     }
 
