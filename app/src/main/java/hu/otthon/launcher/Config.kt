@@ -500,6 +500,9 @@ object Secrets {
         }
     }
 
+    /** The keystore key that seals the secrets, made the first time under the shared lock. */
+    fun boxKey(ctx: Context): javax.crypto.SecretKey = SecretBox.existing() ?: locked(ctx) { SecretBox.create() }
+
     @Synchronized
     private fun all(ctx: Context): JSONObject {
         val f = file(ctx)
@@ -529,8 +532,7 @@ object Secrets {
     private fun save(ctx: Context, j: JSONObject) {
         val f = file(ctx)
         val text = try {
-            val key = SecretBox.existing() ?: locked(ctx) { SecretBox.create() }
-            SecretBox.seal(j.toString(), key).toString()
+            SecretBox.seal(j.toString(), boxKey(ctx)).toString()
         } catch (e: Exception) {
             // no keystore on this TV: kept as before rather than lost
             android.util.Log.w("OtthonSecrets", "keystore unavailable, kept unencrypted: ${e.javaClass.simpleName}")

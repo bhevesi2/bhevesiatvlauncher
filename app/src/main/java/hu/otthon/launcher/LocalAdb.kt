@@ -197,17 +197,46 @@ object LocalAdb {
     /** The private key, and the public one in adbd's own format (base64). Made once. */
     @Synchronized
     private fun keys(ctx: Context): Pair<PrivateKey, String> {
+        // the private key opens a shell on this TV: kept sealed like the other secrets ([SecretBox]);
+        // one kept in the clear by an older launcher is sealed in place, the same key, so the TV
+        // does not have to allow it again
+        val sealed = File(ctx.filesDir, "adbkey.sealed")
         val priv = File(ctx.filesDir, "adbkey")
         val pub = File(ctx.filesDir, "adbkey.x509")
         val kf = KeyFactory.getInstance("RSA")
-        if (!priv.exists() || !pub.exists()) {
+        var der: ByteArray? = null
+        if (sealed.exists() && pub.exists()) {
+            der = try {
+                val box = org.json.JSONObject(sealed.readText())
+                val key = SecretBox.existing() ?: throw IllegalStateException("no key")
+                Base64.decode(SecretBox.open(box, key), Base64.NO_WRAP)
+            } catch (e: Exception) { null }
+        }
+        if (der == null && priv.exists() && pub.exists()) der = priv.readBytes()
+        var fresh = false
+        if (der == null) {
             val g = KeyPairGenerator.getInstance("RSA")
             g.initialize(2048)
             val kp = g.generateKeyPair()
-            priv.writeBytes(kp.private.encoded)
+            der = kp.private.encoded
             pub.writeBytes(kp.public.encoded)
+            priv.delete()
+            fresh = true
         }
-        val p = kf.generatePrivate(PKCS8EncodedKeySpec(priv.readBytes()))
+        val pkcs8: ByteArray = der!!
+        if (fresh || !sealed.exists() || priv.exists()) {
+            try {
+                val key = Secrets.boxKey(ctx)
+                val tmp = File(ctx.filesDir, "adbkey.sealed.tmp")
+                tmp.writeText(SecretBox.seal(Base64.encodeToString(pkcs8, Base64.NO_WRAP), key).toString())
+                if (tmp.renameTo(sealed)) priv.delete()
+            } catch (e: Exception) {
+                // no keystore: kept as before
+                sealed.delete()
+                if (!priv.exists()) priv.writeBytes(pkcs8)
+            }
+        }
+        val p = kf.generatePrivate(PKCS8EncodedKeySpec(pkcs8))
         val q = kf.generatePublic(X509EncodedKeySpec(pub.readBytes())) as RSAPublicKey
         return p to Base64.encodeToString(adbPublicKey(q), Base64.NO_WRAP)
     }

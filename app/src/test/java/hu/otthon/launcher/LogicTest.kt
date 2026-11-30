@@ -409,4 +409,35 @@ class LogicTest {
         try { SecretBox.open(bad, key) } catch (e: Exception) { failed = true }
         assertTrue(failed)
     }
+
+    @Test
+    fun tokenOnlyToHomeAssistant() {
+        val base = "http://192.168.2.2:8123"
+        assertTrue(sameOrigin("http://192.168.2.2:8123/api/image/x.png", base))
+        assertTrue(sameOrigin("HTTP://192.168.2.2:8123/x", base))
+        assertFalse(sameOrigin("http://192.168.2.2:8123@evil.example/x", base))
+        assertFalse(sameOrigin("http://evil.example/http://192.168.2.2:8123", base))
+        assertFalse(sameOrigin("https://192.168.2.2:8123/x", base))
+        assertFalse(sameOrigin("http://192.168.2.2:8124/x", base))
+        assertTrue(sameOrigin("https://ha.example/x", "https://ha.example:443"))
+        assertFalse(sameOrigin("not a url", base))
+    }
+
+    @Test
+    fun profilePictures() {
+        assertTrue(Avatars.isValid(""))
+        assertTrue(Avatars.isValid("emoji:🦊"))
+        assertFalse(Avatars.isValid("emoji:💩"))
+        assertTrue(Avatars.isValid("photo:person.anna"))
+        assertFalse(Avatars.isValid("photo:"))
+        assertFalse(Avatars.isValid("http://x"))
+        val p = Avatars.parsePeople("person.anna\tAnna\t/api/image/serve/a/512x512\nperson.bob\tBob\t\nsensor.x\tX\t/y\n\n")
+        assertEquals(1, p.size)
+        assertEquals("person.anna", p[0].id)
+        assertEquals("Anna", p[0].name)
+        val k = Kids.from(JSONObject("""{"avatar":"emoji:🐼","main_avatar":"bogus"}"""))
+        assertEquals("emoji:🐼", k.avatar)
+        assertEquals("", k.mainAvatar)
+        assertTrue(Avatars.EMOJI.toSet().size == Avatars.EMOJI.size)
+    }
 }

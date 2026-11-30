@@ -38,7 +38,10 @@ stay in this file: the launcher moves them into its own storage (which other app
 the next time it reads the settings, and writes the file without them. There they are sealed
 (AES-256-GCM, `secrets.json` holds only the IV and the ciphertext) with a key made in the TV's
 Android keystore, which cannot be read out; a file written in plain text by an older launcher is
-sealed the first time it is read. Nothing of the app's storage goes into Android's backups or to a
+sealed the first time it is read. The kids profile's PIN and the private key the launcher uses
+for ADB on the TV itself are kept sealed the same way. The token is sent to the Home Assistant
+server only: a picture whose address points anywhere else (another host, port or scheme, or an
+address with a user part) is fetched without it. Nothing of the app's storage goes into Android's backups or to a
 new TV set up from this one (`allowBackup="false"`, `data_extraction_rules.xml`); settings move
 between TVs through `config.json` and the Carry file. Writing them into the
 file again (a new token over ADB, say) works the same way. The file is written whole or not at
@@ -439,7 +442,15 @@ into the kids profile, back only with the PIN (entered with the arrows, or the n
 "When the TV wakes up" decides what greets whoever turns the TV on: "Who's watching?" (the
 profiles as big round pictures; the grown-ups' one asks for the PIN), straight into the kids
 profile, or the last profile. The PIN can also be kept in Home Assistant (`input_text.kids_tv_pin`,
-a password field): every TV then uses it, and a PIN set on a TV is saved there.
+a password field): every TV then uses it, and a PIN set on a TV is saved there. While
+"Who's watching?" is up, or the PIN is asked for, the cursor stays on the profiles: nothing on the
+screen beneath can be reached or opened.
+
+Each profile has a picture (Settings › Kids profile › Kids' picture / Grown-ups' picture): the
+name's first letter, one of 24 built-in pictures (animals, a rocket, a rainbow…, each on its own
+candy colour), or the photo of a Home Assistant person (Settings › People in Home Assistant),
+fetched once and kept on the TV. In `config.json`: `kids.avatar` and `kids.main_avatar`
+(`""`, `"emoji:🦊"` or `"photo:person.anna"`).
 
 The app lock (the same accessibility service as the colour buttons, switched on over ADB) sees
 every app that comes to the front. In the kids profile anything else than the allowed apps,

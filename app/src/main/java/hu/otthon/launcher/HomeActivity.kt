@@ -574,6 +574,11 @@ class HomeActivity : Activity() {
         if (picker.visibility == View.VISIBLE) {
             // a profile has to be chosen; Back does nothing here
             if (event.keyCode == KeyEvent.KEYCODE_BACK) return true
+            // nothing under the picker takes a key: the cursor is put back on a profile first
+            if (!picker.owns(currentFocus)) {
+                if (event.action == KeyEvent.ACTION_DOWN) picker.focusFirst()
+                return true
+            }
             return super.dispatchKeyEvent(event)
         }
         if (kidsOn) {
@@ -1359,19 +1364,25 @@ class HomeActivity : Activity() {
      * Without a PIN [ok] runs straight away.
      */
     private fun withPin(wrong: () -> Unit, ok: () -> Unit) {
+        // one PIN question at a time: OK pressed again while Home Assistant is asked opens no second one
+        if (pinAsked) return
+        pinAsked = true
         val c = cfg
         val app = applicationContext
         Bg.run({ KidsTime.refresh(c, true); KidsTime.pin(app, c) }) { p ->
             val pin = p ?: KidsTime.pin(this, c)
-            if (pin.isBlank()) {
-                ok()
+            if (pin.isBlank() || isFinishing) {
+                pinAsked = false
+                if (pin.isBlank()) ok()
                 return@run
             }
-            PinPad.ask(this, "${c.kids.mainName}'s profile", "Enter the PIN") { entered ->
+            PinPad.ask(this, "${c.kids.mainName}'s profile", "Enter the PIN", closed = { pinAsked = false }) { entered ->
                 if (entered == pin) ok() else wrong()
             }
         }
     }
+
+    private var pinAsked = false
 
     /** Shows "Who's watching?" when the TV has just woken up or started. */
     private fun askProfile() {

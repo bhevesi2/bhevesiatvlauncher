@@ -224,7 +224,7 @@ object QuickPanel {
 
         /** The kids' picture in a bubble: one press, and the TV is theirs. Easy to spot for a child. */
         private fun kidsBubble(): View = ImageView(ctx).apply {
-            setImageDrawable(KidsLook.kidAvatar(cfg.kids))
+            setImageDrawable(KidsLook.kidAvatar(ctx, cfg.kids))
             isFocusable = true
             isClickable = true
             contentDescription = "${cfg.kids.name}'s profile"

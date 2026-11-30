@@ -955,7 +955,7 @@ class SettingsActivity : PanelActivity() {
         note("A profile for the kids: only the apps you choose, on big friendly tiles, and leaving it needs your PIN. An app they may not use (opened by voice search, from another app, or cast from a phone) sends the TV straight back to their screen.")
         toggle("Kids profile", k.on) { on ->
             kidsEdit { it.put("enabled", on) }
-            if (on && k.pin.isBlank()) askPin()
+            if (on && KidsTime.pin(this, cfg).isBlank()) askPin()
         }
         if (!k.on) return
         row("Name", k.name) {
@@ -964,6 +964,8 @@ class SettingsActivity : PanelActivity() {
         row("Grown-ups' profile name", k.mainName) {
             Popup.text(this, "Grown-ups' profile name", k.mainName, "Shown on the profile picker") { v -> if (v.isNotBlank()) kidsEdit { it.put("main_name", v) } }
         }
+        row("Kids' picture", avatarName(k.avatar)) { chooseAvatar(true) }
+        row("Grown-ups' picture", avatarName(k.mainAvatar)) { chooseAvatar(false) }
         val pin = KidsTime.pin(this, cfg)
         row("PIN", if (pin.isBlank()) "Not set" else if (KidsTime.haPinHelper) "•••• · Home Assistant" else "••••") { askPin() }
         note(when {
@@ -1021,6 +1023,29 @@ class SettingsActivity : PanelActivity() {
         row("Switch to the kids profile") {
             Profile.set(this, true)
             finish()
+        }
+    }
+
+    private fun avatarName(choice: String): String = when {
+        choice.startsWith("emoji:") -> choice.removePrefix("emoji:")
+        choice.startsWith("photo:") -> "Photo"
+        else -> "Letter"
+    }
+
+    /** The profile picture: the letter, a built-in picture or a Home Assistant person's photo. */
+    private fun chooseAvatar(kids: Boolean) {
+        val c = cfg
+        val key = if (kids) "avatar" else "main_avatar"
+        Avatars.choose(this, c, kids) { choice, person ->
+            if (person == null) {
+                if (!choice.startsWith("photo:")) Avatars.forget(this, kids)
+                kidsEdit { it.put(key, choice) }
+                return@choose
+            }
+            toast("Fetching the picture…")
+            Bg.run({ Avatars.savePhoto(this, c, person, kids) }) { ok ->
+                if (ok == true) kidsEdit { it.put(key, choice) } else toast("Couldn't fetch the picture")
+            }
         }
     }
 

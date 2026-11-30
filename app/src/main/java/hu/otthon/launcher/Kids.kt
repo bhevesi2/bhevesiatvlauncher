@@ -56,7 +56,11 @@ data class Kids(
     /** "19:30" or null. */
     val bedtime: String?,
     /** "07:00" or null. */
-    val wake: String?
+    val wake: String?,
+    /** The kids' picture ([Avatars]): "" is the first letter. */
+    val avatar: String = "",
+    /** The grown-ups' picture. */
+    val mainAvatar: String = ""
 ) {
     companion object {
         /** A good start for the list of allowed apps: whichever of these is installed. */
@@ -81,7 +85,9 @@ data class Kids(
                 mainName = j.optString("main_name", "").ifBlank { "Grown-ups" },
                 limit = j.optInt("limit", 0).coerceIn(0, 600),
                 bedtime = j.optString("bedtime", "").ifBlank { null },
-                wake = j.optString("wake", "").ifBlank { null }
+                wake = j.optString("wake", "").ifBlank { null },
+                avatar = j.optString("avatar", "").takeIf { Avatars.isValid(it) } ?: "",
+                mainAvatar = j.optString("main_avatar", "").takeIf { Avatars.isValid(it) } ?: ""
             )
         }
     }
@@ -203,7 +209,7 @@ object KidsTime {
         val pin = try { ha.state(PIN).optString("state", null) } catch (x: Exception) { null }
         haPinHelper = pin != null
         if (pin != null) {
-            appCtx?.let { c -> Prefs.of(c).edit().putString("kids_ha_pin", if (pin.matches(PIN_FORMAT)) pin else "").apply() }
+            appCtx?.let { c -> Secrets.put(c, "kids_ha_pin", if (pin.matches(PIN_FORMAT)) pin else "") }
         }
     }
 
@@ -213,8 +219,26 @@ object KidsTime {
     /** The PIN that opens the grown-ups' profile: Home Assistant's when it has one, otherwise this TV's. */
     fun pin(ctx: Context, cfg: Config): String {
         appCtx = ctx.applicationContext
-        val ha = Prefs.of(ctx).getString("kids_ha_pin", "") ?: ""
-        return if (ha.matches(PIN_FORMAT)) ha else cfg.kids.pin
+        moveIntoSecrets(ctx, cfg)
+        val ha = Secrets.get(ctx, "kids_ha_pin")
+        return if (ha.matches(PIN_FORMAT)) ha else Secrets.get(ctx, "kids_pin")
+    }
+
+    /**
+     * The PIN is a secret like the token: kept sealed in the app's own storage, not in config.json
+     * (on the shared storage) nor in the stored values. Where an older launcher left it, it is moved.
+     */
+    private fun moveIntoSecrets(ctx: Context, cfg: Config) {
+        if (cfg.kids.pin.isNotEmpty()) {
+            Secrets.put(ctx, "kids_pin", cfg.kids.pin)
+            KidsStore.edit(ctx) { it.remove("pin") }
+        }
+        val p = Prefs.of(ctx)
+        val old = p.getString("kids_ha_pin", null)
+        if (old != null) {
+            if (old.isNotEmpty()) Secrets.put(ctx, "kids_ha_pin", old)
+            p.edit().remove("kids_ha_pin").apply()
+        }
     }
 
     /** Saves a new PIN: in Home Assistant when it keeps the PIN, on this TV otherwise. Blocking. */
@@ -223,13 +247,15 @@ object KidsTime {
         if (haPinHelper && cfg.haEnabled) {
             return try {
                 cfg.client()!!.call("input_text", "set_value", JSONObject().put("entity_id", PIN).put("value", pin))
-                Prefs.of(ctx).edit().putString("kids_ha_pin", pin).apply()
+                Secrets.put(ctx, "kids_ha_pin", pin)
                 true
             } catch (e: Exception) {
                 false
             }
         }
-        return KidsStore.edit(ctx) { it.put("pin", pin) }
+        Secrets.put(ctx, "kids_pin", pin)
+        KidsStore.edit(ctx) { it.remove("pin") }
+        return true
     }
 
     fun status(ctx: Context, cfg: Config): Status {
@@ -336,8 +362,8 @@ object KidsLook {
     const val GROWN = 0xFF6F8BFF.toInt()
     const val GROWN2 = 0xFF9F7BFF.toInt()
 
-    fun kidAvatar(k: Kids) = AvatarDrawable(k.name.take(1).uppercase(), CANDY[0])
-    fun grownAvatar(k: Kids) = AvatarDrawable(k.mainName.take(1).uppercase(), GROWN, GROWN2)
+    fun kidAvatar(ctx: Context, k: Kids) = Avatars.drawable(ctx, k.avatar, k.name, kids = true)
+    fun grownAvatar(ctx: Context, k: Kids) = Avatars.drawable(ctx, k.mainAvatar, k.mainName, kids = false)
 
     /** Candy colours for the tiles' frames and the avatar. */
     val CANDY = intArrayOf(0xFFFF8FB8.toInt(), 0xFFFFD166.toInt(), 0xFF7DE2B5.toInt(), 0xFF74C0FC.toInt(), 0xFFC3A6FF.toInt(), 0xFFFFA37A.toInt())
@@ -346,7 +372,13 @@ object KidsLook {
 }
 
 /** A round avatar: the first letter on a candy gradient, or a person outline for the grown-ups' profile. */
-class AvatarDrawable(private val letter: String?, private val color: Int, private val color2: Int = 0) : Drawable() {
+class AvatarDrawable(
+    private val letter: String?,
+    private val color: Int,
+    private val color2: Int = 0,
+    /** [letter] is an emoji: drawn a little smaller, so it sits inside the circle. */
+    private val emoji: Boolean = false
+) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fillShader = CachedShader()
     private val path = Path()
@@ -366,9 +398,9 @@ class AvatarDrawable(private val letter: String?, private val color: Int, privat
             p.color = Color.WHITE
             p.textAlign = Paint.Align.CENTER
             p.typeface = KidsLook.headline
-            p.textSize = r * 1.1f
+            p.textSize = if (emoji) r * 0.95f else r * 1.1f
             p.setShadowLayer(r * 0.08f, 0f, r * 0.04f, 0x40000000)
-            c.drawText(letter, cx, cy + r * 0.38f, p)
+            c.drawText(letter, cx, cy + if (emoji) r * 0.33f else r * 0.38f, p)
             p.clearShadowLayer()
         } else {
             p.color = color
@@ -552,7 +584,7 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
         val k = cfg.kids
         kids = k
         hello.text = "Hi, ${k.name}!"
-        avatar.setImageDrawable(KidsLook.kidAvatar(k))
+        avatar.setImageDrawable(KidsLook.kidAvatar(act, k))
         tiles.removeAllViews()
         val w = act.dp(250f)
         apps.forEachIndexed { i, app ->
@@ -725,8 +757,9 @@ class SleepView(ctx: Context) : FrameLayout(ctx) {
  * number buttons; OK on the last digit is done. Works with every remote, even without numbers.
  */
 object PinPad {
-    fun ask(act: Activity, title: String, note: String?, done: (String) -> Unit) {
+    fun ask(act: Activity, title: String, note: String?, closed: (() -> Unit)? = null, done: (String) -> Unit) {
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
+        if (closed != null) d.setOnDismissListener { closed() }
         val root = FrameLayout(act).apply { setBackgroundColor(0xC0000000.toInt()) }
         val panel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
@@ -824,8 +857,8 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
     fun show(k: Kids, kidsLast: Boolean) {
         row.removeAllViews()
         items.clear()
-        val grown = item(KidsLook.grownAvatar(k), k.mainName) { onPick(false) }
-        val kid = item(KidsLook.kidAvatar(k), k.name) { onPick(true) }
+        val grown = item(KidsLook.grownAvatar(act, k), k.mainName) { onPick(false) }
+        val kid = item(KidsLook.kidAvatar(act, k), k.name) { onPick(true) }
         row.addView(grown)
         row.addView(kid, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(64f) })
         visibility = View.VISIBLE
@@ -838,6 +871,26 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
 
     fun hide() {
         animate().alpha(0f).setDuration(200).withEndAction { visibility = View.GONE }.start()
+    }
+
+    /**
+     * The cursor stays on the profiles: nothing under the picker (the home screen's apps) can be
+     * reached while a profile is being chosen, or while the PIN is asked for.
+     */
+    override fun focusSearch(focused: View?, direction: Int): View? =
+        android.view.FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+
+    fun owns(v: View?): Boolean {
+        var p: View? = v
+        while (p != null) {
+            if (p === this) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    fun focusFirst() {
+        items.firstOrNull()?.requestFocus()
     }
 
     fun say(text: String) {

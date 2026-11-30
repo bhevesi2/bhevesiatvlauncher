@@ -61,11 +61,23 @@ data class EntityInfo(val id: String, val name: String, val state: String) {
 
 data class Forecast(val time: Long, val condition: String, val hi: Double, val lo: Double, val rain: Double = Double.NaN)
 
+/**
+ * Whether [url] is on the same server as [base]: the same scheme, host and port, compared as
+ * parts, not as text ("http://ha:8123@elsewhere/" starts like "http://ha:8123" but is elsewhere).
+ */
+fun sameOrigin(url: String, base: String): Boolean = try {
+    val a = java.net.URI(url)
+    val b = java.net.URI(base)
+    fun port(u: java.net.URI) = if (u.port != -1) u.port else if (u.scheme.equals("https", true)) 443 else 80
+    a.scheme.equals(b.scheme, true) && a.rawUserInfo == null && a.host != null &&
+        a.host.equals(b.host, true) && port(a) == port(b)
+} catch (e: Exception) { false }
+
 /** Minimal Home Assistant REST client. Call only from background threads. */
 class HaClient(private val base: String, private val token: String) {
 
     private fun open(path: String, readMs: Int = 6000): HttpURLConnection {
-        val foreign = path.startsWith("http") && !path.startsWith(base)
+        val foreign = path.startsWith("http") && !sameOrigin(path, base)
         val url = if (path.startsWith("http")) path else base + path
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 4000
