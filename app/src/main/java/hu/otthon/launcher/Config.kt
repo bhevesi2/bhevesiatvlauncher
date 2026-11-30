@@ -523,11 +523,17 @@ object Secrets {
 
     private fun file(ctx: Context) = File(ctx.filesDir, "secrets.json")
 
-    /** The button service runs in a process of its own: one writer at a time, across both. */
-    private inline fun <T> locked(ctx: Context, work: () -> T): T {
+    private val inProcess = Any()
+
+    /**
+     * The button service runs in a process of its own: one writer at a time, across both. Within
+     * one process the threads take turns first: a second file lock taken by the same process
+     * while the first is held is not waited for, Java refuses it (OverlappingFileLockException).
+     */
+    private inline fun <T> locked(ctx: Context, work: () -> T): T = synchronized(inProcess) {
         val lock = java.io.RandomAccessFile(File(ctx.filesDir, "secrets.lock"), "rw")
         try {
-            lock.channel.lock().use { return work() }
+            lock.channel.lock().use { work() }
         } finally {
             try { lock.close() } catch (e: Exception) { }
         }
