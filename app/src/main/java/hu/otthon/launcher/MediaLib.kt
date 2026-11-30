@@ -262,6 +262,46 @@ object MediaLib {
         return out
     }
 
+    /** The library's id of a file (its source and its path as the scan found it), or null when it is not in the library. */
+    fun idOf(ctx: Context, source: String, path: String): Long? = try {
+        Db.of(ctx).readableDatabase.rawQuery("SELECT id FROM files WHERE source = ? AND path = ? AND seen = 1", arrayOf(source, path)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    /** The newest titles, for the home screen's "New in the library" row. */
+    fun newest(ctx: Context, max: Int): List<Title> = try { titles(ctx).take(max) } catch (e: Exception) { emptyList() }
+
+    /**
+     * The home screen's "New in the library" row: the titles added in the last two months, the
+     * newest first, each opening its page in the library. null when there are none. Background thread.
+     */
+    fun newRow(ctx: Context): Reco.Row? {
+        val since = System.currentTimeMillis() - 60L * 24 * 3600_000L
+        val list = newest(ctx, 15).filter { it.added >= since }
+        if (list.isEmpty()) return null
+        val programs = list.mapIndexed { i, t ->
+            val wide = t.backdrop
+            val image = when {
+                wide != null -> if (wide.startsWith("http")) wide else IMAGES + "w780" + wide
+                t.poster != null -> if (t.poster.startsWith("http")) t.poster else IMAGES + "w342" + t.poster
+                else -> null
+            }
+            val open = android.content.Intent(ctx, MediaActivity::class.java).putExtra("title", t.key)
+                .toUri(android.content.Intent.URI_INTENT_SCHEME)
+            Reco.Program(
+                id = -1L - i, pkg = ctx.packageName, title = t.title,
+                subtitle = listOfNotNull(t.year?.toString(), if (t.series) "Series" else null).joinToString("  ·  "),
+                description = t.overview, image = image, aspect = if (wide != null) 16f / 9f else 2f / 3f,
+                intent = open, progress = if (t.duration > 0 && !t.watched) (t.position.toFloat() / t.duration).coerceIn(0f, 1f) else 0f,
+                weight = 0
+            )
+        }
+        return Reco.Row(LIBRARY_ROW, ctx.packageName, "New in the library", programs, null)
+    }
+
+    const val LIBRARY_ROW = "library/new"
+
     fun item(ctx: Context, id: Long): Item? = Db.of(ctx).readableDatabase.rawQuery(
         "SELECT id, source, path, series, title, season, episode, position, duration, watched FROM files WHERE id = ?", arrayOf(id.toString())
     ).use { c ->
@@ -390,10 +430,13 @@ object MediaLib {
         }
     }
 
-    fun openShare(ctx: Context, src: Source): SmbShare {
+    fun openShare(ctx: Context, src: Source): SmbShare = openShareWith(src, password(ctx, src.id))
+
+    /** A connection to [src]'s share with the given password (a place whose password is kept elsewhere). */
+    fun openShareWith(src: Source, password: String): SmbShare {
         val client = smbClient()
         val conn = client.connect(src.host)
-        val auth = AuthenticationContext(src.user, password(ctx, src.id).toCharArray(), "")
+        val auth = AuthenticationContext(src.user, password.toCharArray(), "")
         val session = conn.authenticate(auth)
         val share = session.connectShare(src.share) as DiskShare
         return SmbShare(client, conn, session, share)

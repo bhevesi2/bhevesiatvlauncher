@@ -214,7 +214,7 @@ class HomeActivity : Activity() {
         }
         page.addView(content, FrameLayout.LayoutParams(-1, -1))
         FocusGlide.install(content)
-        kidsHome = KidsHome(this) { leaveKids() }
+        kidsHome = KidsHome(this, onBonus = { moreKidsTime() }) { leaveKids() }
         kidsHome.visibility = View.GONE
         page.addView(kidsHome, FrameLayout.LayoutParams(-1, -1))
         FocusGlide.install(kidsHome)
@@ -593,7 +593,8 @@ class HomeActivity : Activity() {
         val hidden = cfg.recoHidden
         val watchNext = cfg.recoWatchNext
         val custom = cfg.recoOrder
-        Bg.run({ Reco.load(app, order, hidden, watchNext, custom) }) { rows ->
+        val library = cfg.recoLibrary && packageName !in hidden
+        Bg.run({ withLibrary(app, Reco.load(app, order, hidden, watchNext, custom), library, custom) }) { rows ->
             recoLoading = false
             // the kids profile came up meanwhile: these rows are not for its screen, it loads its own
             if (kidsOn) {
@@ -606,6 +607,19 @@ class HomeActivity : Activity() {
             showMoreHint()
             if (expanded && currentFocus?.let { isInside(it, recoBox) } != true) reco.firstFocusable?.requestFocus()
         }
+    }
+
+    /**
+     * The recommendations with the "New in the library" row: after "Continue watching", or where
+     * it was moved to on the home screen. Background thread.
+     */
+    private fun withLibrary(ctx: Context, rows: List<Reco.Row>, on: Boolean, custom: List<String>): List<Reco.Row> {
+        if (!on) return rows
+        val lib = try { MediaLib.newRow(ctx) } catch (e: Exception) { null } ?: return rows
+        val out = rows.toMutableList()
+        out.add(if (out.firstOrNull()?.key == "watchnext") 1 else 0, lib)
+        if (custom.isEmpty()) return out
+        return out.withIndex().sortedWith(compareBy({ custom.indexOf(it.value.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.index })).map { it.value }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1727,7 +1741,21 @@ class HomeActivity : Activity() {
      * Asks for the PIN (Home Assistant's newest one, read first) and runs [ok] when it is right.
      * Without a PIN [ok] runs straight away.
      */
-    private fun withPin(wrong: () -> Unit, ok: () -> Unit) {
+    /** The sleep screen's "More time": a grown-up's PIN, then how much. Only on this TV. */
+    private fun moreKidsTime() {
+        withPin({ kidsHome.say("That's not the PIN") }, Lang.tr("More time")) {
+            val minutes = listOf(15, 30, 60)
+            Popup.menu(this, Lang.tr("More time"), listOf("+15 min", "+30 min", "+1 h")) { i ->
+                KidsTime.grant(this, minutes[i])
+                updateKids(force = false)
+                kidsHome.say("🎁 +" + (if (minutes[i] == 60) "1 h" else "${minutes[i]} min"))
+            }
+        }
+    }
+
+    private fun withPin(wrong: () -> Unit, ok: () -> Unit) = withPin(wrong, null, ok)
+
+    private fun withPin(wrong: () -> Unit, title: String?, ok: () -> Unit) {
         // one PIN question at a time: OK pressed again while Home Assistant is asked opens no second one
         if (pinAsked) return
         pinAsked = true
@@ -1740,7 +1768,7 @@ class HomeActivity : Activity() {
                 if (pin.isBlank()) ok()
                 return@run
             }
-            PinPad.ask(this, "${c.kids.mainName}'s profile", "Enter the PIN", closed = { pinAsked = false }) { entered ->
+            PinPad.ask(this, title ?: "${c.kids.mainName}'s profile", "Enter the PIN", closed = { pinAsked = false }) { entered ->
                 if (entered == pin) ok() else wrong()
             }
         }

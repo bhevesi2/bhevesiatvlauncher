@@ -76,9 +76,9 @@ class StartTest {
 
     @Test
     fun settingsEveryPage() {
-        val pages = listOf("home", "look", "kids", "smart", "media", "remote", "system", "about")
+        val pages = listOf("home", "look", "kids", "smart", "media", "storage", "remote", "system", "about")
         val subs = listOf("buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco", "clock",
-            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps")
+            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps", "storage")
         for (p in pages) {
             val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("page", p)).setup()
             idle()
@@ -91,5 +91,48 @@ class StartTest {
             frame(c.get())
             c.pause().stop().destroy()
         }
+    }
+
+    @Test
+    fun filesAndControllers() {
+        val ctx = RuntimeEnvironment.getApplication()
+        // a library folder on a NAS that is not there, and the wallpapers' folder
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("s1", "Filmek", "smb", "nas.invalid", "Filmek", "4K", "tv")))
+        ConfigStore.edit(ctx) { it.put("nas", org.json.JSONObject().put("host", "nas.invalid").put("share", "Photos").put("user", "tv")) }
+        for (i in listOf(Intent(), Intent().putExtra("place", "lib:s1"), Intent().putExtra("place", "nas"))) {
+            val c = Robolectric.buildActivity(FilesActivity::class.java, i).setup()
+            idle()
+            frame(c.get())
+            c.get().onBackPressed()
+            idle()
+            c.pause().stop().destroy()
+        }
+        val k = Robolectric.buildActivity(ControllersActivity::class.java).setup()
+        idle()
+        frame(k.get())
+        k.pause().stop().destroy()
+        // the storage page lists both, grouped by their NAS
+        val places = Storage.all(ctx)
+        org.junit.Assert.assertEquals(listOf("lib:s1", "nas"), places.map { it.key })
+        org.junit.Assert.assertEquals(1, places.map { it.server }.toSet().size)
+    }
+
+    @Test
+    fun kidsExtraTime() {
+        val ctx = RuntimeEnvironment.getApplication()
+        KidsStore.edit(ctx) { it.put("enabled", true); it.put("limit", 30) }
+        // the day's time used up
+        Prefs.of(ctx).edit().putString("kids_day", java.time.LocalDate.now().toString()).putInt("kids_used", 45).apply()
+        val cfg = Config.load(ctx)
+        org.junit.Assert.assertEquals(KidsTime.Reason.USED_UP, KidsTime.status(ctx, cfg).blocked)
+        KidsTime.grant(ctx, 15)
+        val st = KidsTime.status(ctx, cfg)
+        org.junit.Assert.assertNull(st.blocked)
+        org.junit.Assert.assertTrue(st.bonusUntil!! > System.currentTimeMillis() + 14 * 60_000L)
+        KidsTime.grant(ctx, 30)
+        org.junit.Assert.assertTrue(KidsTime.status(ctx, cfg).bonusUntil!! > System.currentTimeMillis() + 44 * 60_000L)
+        KidsTime.endBonus(ctx)
+        org.junit.Assert.assertEquals(KidsTime.Reason.USED_UP, KidsTime.status(ctx, cfg).blocked)
+        home()
     }
 }

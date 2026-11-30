@@ -2,6 +2,7 @@ package hu.otthon.launcher
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
@@ -39,6 +40,9 @@ class GamesActivity : PanelActivity() {
         head.addView(IconView(this, 20f).apply { icon = "mdi:gamepad-variant"; setTextColor(C.TEXT) }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
         head.addView(label("Games", 18f, C.TEXT, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(label("OK: play   ·   Hold OK: more", 10.5f, C.TEXT3))
+        // the controllers: connected ones, batteries, pairing, a button test
+        val pads = pill("Controllers", R.drawable.ic_gamepad) { open(Intent(this, ControllersActivity::class.java)) }
+        head.addView(pads, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16f) })
         panel.addView(head)
         message = label("", 12f, C.TEXT2).apply { setPadding(0, dp(16f), 0, 0); visibility = View.GONE }
         panel.addView(message)

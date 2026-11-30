@@ -76,7 +76,7 @@ class SettingsActivity : PanelActivity() {
     /** Apps that publish recommendations, read once when the Home screen page is first shown. */
     private var publishers: List<Pair<String, String>>? = null
 
-    private val roots = listOf("Home screen", "Appearance", "Kids profile", "Smart home", "Media", "Remote", "System", "About")
+    private val roots = listOf("Home screen", "Appearance", "Kids profile", "Smart home", "Media", "Storage", "Remote", "System", "About")
 
     /** The kids profile's time helpers are looked up in Home Assistant once, when its page is first shown. */
     private var boardsAsked = false
@@ -218,7 +218,7 @@ class SettingsActivity : PanelActivity() {
     // ---------- navigation ----------
 
     /** The menu on the left, by what one wants to do, the most used first. Deep links use these keys. */
-    private val rootKeys = listOf("home", "look", "kids", "smart", "media", "remote", "system", "about")
+    private val rootKeys = listOf("home", "look", "kids", "smart", "media", "storage", "remote", "system", "about")
 
     private fun rootPage(i: Int): Page = when (rootKeys.getOrNull(i)) {
         "home" -> Page(roots[i]) { homeRoot() }
@@ -226,6 +226,7 @@ class SettingsActivity : PanelActivity() {
         "kids" -> Page(roots[i]) { kidsPage() }
         "smart" -> Page(roots[i]) { smartRoot() }
         "media" -> Page(roots[i]) { mediaPage() }
+        "storage" -> Page(roots[i]) { storagePage() }
         "remote" -> Page(roots[i]) { remotePage() }
         "system" -> Page(roots[i]) { systemPage() }
         else -> Page(roots[roots.size - 1]) { aboutPage() }
@@ -248,6 +249,7 @@ class SettingsActivity : PanelActivity() {
         "cameras" -> Page("Cameras") { camerasPage() }
         "qlights" -> Page("Quick settings lights") { quickLightsPage() }
         "kidsapps" -> Page("Allowed apps") { kidsAppsPage() }
+        "storage" -> Page("Storage") { storagePage() }
         else -> null
     }
 
@@ -255,6 +257,7 @@ class SettingsActivity : PanelActivity() {
     private fun rootOf(sub: String): String = when (sub) {
         "buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco", "clock" -> "home"
         "kidsapps" -> "kids"
+        "storage" -> "storage"
         else -> "smart"
     }
 
@@ -1097,38 +1100,11 @@ class SettingsActivity : PanelActivity() {
         note("The volume and mute buttons go to the amplifier in every app; holding a button keeps stepping. The amplifier tells nothing back, so the corner sign shows the direction, not the level. Set the TV's optical output to a fixed level, so the TV does not turn the sound down before the amplifier.")
     }
 
-    /** The "Wallpapers (NAS)" set: where the folder is, and a look at it now. */
     private fun nasSection() {
         val nas = cfg.nas
-        expand("nas", "Wallpapers from a network folder", nas?.label ?: "Not set") {
-            fun ask(title: String, now: String, hint: String, key: String, then: () -> Unit) {
-                Popup.text(this, title, now, hint) { v ->
-                    ConfigStore.edit(this) { r ->
-                        val o = r.optJSONObject("nas") ?: JSONObject().also { r.put("nas", it) }
-                        o.put(key, v.trim())
-                    }
-                    cfg = Config.load(this)
-                    then()
-                }
-            }
-            row("Computer", nas?.host ?: "") { ask("Computer", nas?.host ?: "192.168.2.2", "Its name or IP address", "host") { change { } } }
-            row("Share", nas?.share ?: "") { ask("Share", nas?.share ?: "NAS", "The shared folder's name, e.g. NAS", "share") { change { } } }
-            row("Folder", nas?.path ?: "") { ask("Folder", nas?.path ?: "Wallpapers", "Inside the share, e.g. Wallpapers", "path") { change { } } }
-            row("User", nas?.user ?: "") { ask("User", nas?.user ?: "", "The share's user name", "user") { change { } } }
-            row("Password", if (nas?.password.isNullOrEmpty()) "" else "••••••") { ask("Password", "", "The share's password", "password") { change { } } }
-            if (nas != null) {
-                row("Check the folder now", NasWallpapers.describe(this)) {
-                    toast("Reading ${nas.label}…")
-                    Bg.slow({ NasWallpapers.refresh(applicationContext, cfg) }) { ok ->
-                        toast(if (ok == true) NasWallpapers.describe(this) else (NasWallpapers.lastError(this) ?: "Couldn't read the folder"))
-                        change { }
-                        if (cfg.background == NasWallpapers.KEY) backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
-                    }
-                }
-                if (cfg.background != NasWallpapers.KEY) row("Use these wallpapers") {
-                    edit { it.put("background", NasWallpapers.KEY) }
-                }
-            }
+        go("storage", "Wallpapers from a network folder", nas?.label ?: "Not set")
+        if (nas != null && cfg.background != NasWallpapers.KEY) row("Use these wallpapers") {
+            edit { it.put("background", NasWallpapers.KEY) }
         }
         note("Pictures for a part of the day have a word for it in their name or folder: hajnal / dawn, nappal / day, alkony / dusk, éjszaka / night (others suit any time). Pictures with karácsony / christmas in their name or folder are for Christmas mode. Whatever is in the folder is used; the launcher looks again every half hour.")
     }
@@ -1276,6 +1252,8 @@ class SettingsActivity : PanelActivity() {
         if (!cfg.recommendations) return
         toggle("Continue watching", cfg.recoWatchNext) { on -> edit { it.put("reco_watch_next", on) } }
         note("What you started watching in the apps, as the first row.")
+        toggle("New in the library", cfg.recoLibrary) { on -> edit { it.put("reco_library", on) } }
+        note("The films and series added to the library in the last two months, as a row after Continue watching; OK opens the title in the library.")
         toggle("“Recommendations” mark at the bottom", cfg.recoMarker) { on -> edit { it.put("reco_marker", on) } }
         note("The small mark at the bottom edge of the home screen that shows there are rows below. Down on the bottom row reaches them either way.")
         section("Apps")
@@ -1725,27 +1703,8 @@ class SettingsActivity : PanelActivity() {
         note("Films and series from folders on the NAS and from USB drives, with pictures and stories from TMDB. Open it with the film button on the home screen.")
         section("Where the films are")
         val sources = MediaLib.sources(this)
-        for (src in sources) {
-            row(src.name.ifBlank { src.label }, src.label) {
-                Popup.menu(this, src.name.ifBlank { src.label }, listOf("Rename", "Remove")) { which ->
-                    if (which == 0) Popup.text(this, "Name", src.name) { v ->
-                        MediaLib.saveSources(this, MediaLib.sources(this).map { if (it.id == src.id) it.copy(name = v) else it })
-                        render(focusedRow() ?: 0)
-                    } else {
-                        MediaLib.saveSources(this, MediaLib.sources(this).filter { it.id != src.id })
-                        MediaLib.setPassword(this, src.id, "")
-                        render(0)
-                    }
-                }
-            }
-        }
-        row("Add a NAS folder", "Its network path, user name and password") { addSmbSource() }
-        if (sources.none { it.kind == "usb" }) row("Add USB drives", "Every drive plugged into the TV") {
-            val id = "usb"
-            MediaLib.saveSources(this, MediaLib.sources(this) + MediaLib.Source(id, "USB", "usb", "", "", "", ""))
-            toast("Added. The TV must allow the launcher to read all files (done over ADB).")
-            render(focusedRow() ?: 0)
-        }
+        go("storage", "Folders", if (sources.isEmpty()) "None yet" else sources.joinToString(", ") { it.name.ifBlank { it.label } })
+        note("The library's folders on the NAS and the USB drives, with the wallpapers' and the games' folders: all in Storage, where they can be added, checked, changed and looked into.")
         section("Film data")
         val key = MediaLib.tmdbKey(this)
         row("TMDB key", if (key.isBlank()) "Not set: no pictures or stories" else "Set (…" + key.takeLast(4) + ")") {
@@ -1785,17 +1744,157 @@ class SettingsActivity : PanelActivity() {
             }
         }
         section("Games")
-        row("Games folder", Games.placeLabel(this)) {
-            val items = listOf("Set the network path", "Find it by itself")
-            Popup.menu(this, Lang.tr("Games folder"), items.map { Lang.tr(it) }, if (Games.place(this) == null) 1 else 0) { i ->
-                if (i == 0) setGamesFolder(Games.place(this)?.label ?: "\\\\NAS\\Games") else {
-                    Games.setPlace(this, null, null)
-                    lookForGames()
+        go("storage", "Games folder", Games.placeLabel(this))
+        row("Controllers", Controllers.connected().size.let { if (it == 0) "None connected" else if (it == 1) "1 connected" else "$it connected" }) {
+            open(Intent(this, ControllersActivity::class.java))
+        }.forward()
+        note("The connected game controllers, their batteries, pairing a new one, and a test of every button.")
+        row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { lookForGames() }
+        note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
+    }
+
+    // ---------- storage: every folder the launcher reads, in one place ----------
+
+    private fun storagePage() {
+        val all = Storage.all(this)
+        val servers = all.groupBy { it.server }
+        summary(if (all.isEmpty()) Lang.tr("No folders yet") else
+            Lang.tr(if (all.size == 1) "1 folder" else "${all.size} folders") + "  ·  " +
+                Lang.tr(servers.keys.count { it != "usb" }.let { if (it == 1) "1 NAS" else "$it NAS" }))
+        row("Open the file manager") { FilesActivity.open(this) }.forward()
+        note("Look inside the folders: the library's films play, pictures show. Nothing is changed or deleted.")
+        for ((server, places) in servers) {
+            section(if (server == "usb") "USB drives" else "\\\\" + places.first().src.host)
+            for (pl in places) {
+                val name = if (pl.smb) pl.src.share + (if (pl.src.path.isBlank()) "" else "\\" + pl.src.path.replace('/', '\\')) else "USB"
+                row(name, Lang.tr(pl.use.word) + (if (pl.smb && pl.src.user.isNotBlank()) "  ·  " + pl.src.user else "")) { placeMenu(pl) }
+                note(when (pl.use) {
+                    Storage.Use.LIBRARY -> "A folder of the film library."
+                    Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Picture set › Wallpapers (NAS))."
+                    Storage.Use.GAMES -> "The games' folder."
+                })
+            }
+        }
+        section("Add")
+        row("+  A folder for the library", "Films and series") { addSmbSource() }
+        if (MediaLib.sources(this).none { it.kind == "usb" }) row("+  USB drives for the library", "Every drive plugged into the TV") {
+            MediaLib.saveSources(this, MediaLib.sources(this) + MediaLib.Source("usb", "USB", "usb", "", "", "", ""))
+            toast("Added. The TV must allow the launcher to read all files (done over ADB).")
+            render(focusedRow() ?: 0)
+        }
+        if (cfg.nas == null) row("+  A folder for wallpapers") { askPlacePath(Storage.Place(Storage.NAS, Storage.Use.WALLPAPERS,
+            MediaLib.Source(Storage.NAS, "Wallpapers", "smb", "", "", "", "")), "\\\\NAS\\Wallpapers", fresh = true) }
+        if (Games.place(this) == null) row("+  A folder for games", "Now: found by itself") { setGamesFolder("\\\\NAS\\Games") }
+    }
+
+    /** OK on a folder: what can be done with it. */
+    private fun placeMenu(pl: Storage.Place) {
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        acts.add("Look inside" to { FilesActivity.open(this, pl.key) })
+        acts.add("Check it" to {
+            toast("Checking…")
+            val app = applicationContext
+            Bg.slow({ Storage.check(app, pl) ?: "" }) { r -> toast(if (r.isNullOrEmpty()) "It works" else r) }
+        })
+        if (pl.smb) {
+            acts.add("Change the path" to { askPlacePath(pl, pl.label, fresh = false) })
+            acts.add("Change the user and password" to { askLogin(pl) })
+        }
+        when (pl.use) {
+            Storage.Use.LIBRARY -> {
+                if (pl.smb) acts.add("Rename" to {
+                    Popup.text(this, "Name", pl.src.name) { v ->
+                        MediaLib.saveSources(this, MediaLib.sources(this).map { if (it.id == pl.src.id) it.copy(name = v) else it })
+                        render(focusedRow() ?: 0)
+                    }
+                })
+                acts.add("Remove from the library" to { Storage.remove(this, pl); render(0) })
+            }
+            Storage.Use.WALLPAPERS -> {
+                acts.add("Read the folder again" to {
+                    toast("Reading ${pl.label}…")
+                    Bg.slow({ NasWallpapers.refresh(applicationContext, cfg) }) { ok ->
+                        toast(if (ok == true) NasWallpapers.describe(this) else (NasWallpapers.lastError(this) ?: "Couldn't read the folder"))
+                        if (cfg.background == NasWallpapers.KEY) backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
+                    }
+                })
+                acts.add("Forget this folder" to { Storage.remove(this, pl); Secrets.put(this, "nas_password", ""); render(0) })
+            }
+            Storage.Use.GAMES -> {
+                acts.add("Look for games now" to { lookForGames() })
+                acts.add("Find the games by itself instead" to { Storage.remove(this, pl); lookForGames(); render(0) })
+            }
+        }
+        Popup.menu(this, pl.label, acts.map { Lang.tr(it.first) }) { k -> acts[k].second() }
+    }
+
+    /** A folder's network path; the folder is tried with its sign-in before it is kept. */
+    private fun askPlacePath(pl: Storage.Place, now: String, fresh: Boolean) {
+        Popup.text(this, "Network path", now, "As in Windows, e.g. \\\\NAS\\Filmek or \\\\192.168.2.2\\Media\\4K") { input ->
+            if (input.isBlank()) return@text
+            val parsed = MediaLib.parsePath(input)
+            if (parsed == null) {
+                toast("Write the NAS and the share too, e.g. \\\\NAS\\Filmek")
+                askPlacePath(pl, input, fresh)
+                return@text
+            }
+            val (host, share, folder) = parsed
+            fun tryIt(user: String, pw: String?) {
+                val src = pl.src.copy(host = host, share = share, path = folder, user = user)
+                val password = pw ?: Storage.password(this, pl)
+                toast("Trying the folder…")
+                val app = applicationContext
+                Bg.slow({ MediaLib.test(app, src, password) ?: "" }) { problem ->
+                    if (!problem.isNullOrEmpty()) {
+                        toast(problem)
+                        askPlacePath(pl, input, fresh)
+                        return@slow
+                    }
+                    Storage.save(this, pl, host, share, folder, user, pw)
+                    toast("Saved")
+                    render(focusedRow() ?: 0)
+                    if (pl.use == Storage.Use.WALLPAPERS) Bg.slow({ NasWallpapers.refresh(app, Config.load(app)) }) { }
+                }
+            }
+            if (!fresh) tryIt(pl.src.user, null)
+            else Popup.text(this, "User name", Storage.all(this).firstOrNull { it.smb && it.src.host.equals(host, true) }?.src?.user ?: "", "Empty: guest") { user ->
+                Popup.text(this, "Password", "", "Kept on this TV only") { pw -> tryIt(user.trim(), pw) }
+            }
+        }
+    }
+
+    /**
+     * A folder's user and password. When other folders on the same NAS were reached with the same
+     * user, the new password can be given to them too, in one go.
+     */
+    private fun askLogin(pl: Storage.Place) {
+        val others = Storage.sameLogin(this, pl)
+        Popup.text(this, "User name", pl.src.user, "Empty: guest") { user0 ->
+            val user = user0.trim()
+            Popup.text(this, "Password", "", "Empty: keep the one kept now") { pw0 ->
+                val pw = pw0.ifEmpty { null }
+                toast("Trying the folder…")
+                val app = applicationContext
+                Bg.slow({ MediaLib.test(app, pl.src.copy(user = user), pw ?: Storage.password(app, pl)) ?: "" }) { problem ->
+                    if (!problem.isNullOrEmpty()) {
+                        toast(problem)
+                        return@slow
+                    }
+                    Storage.save(this, pl, pl.src.host, pl.src.share, pl.src.path, user, pw)
+                    render(focusedRow() ?: 0)
+                    if (others.isEmpty()) {
+                        toast("Saved")
+                        return@slow
+                    }
+                    val q = Lang.tr("The same for the other folders on this NAS?") + " (" + others.size + ")"
+                    Popup.menu(this, q, listOf(Lang.tr("Yes, for all of them"), Lang.tr("No, only this one"))) { k ->
+                        if (k == 0) for (o in others) Storage.save(this, o, o.src.host, o.src.share, o.src.path, user, pw)
+                        toast("Saved")
+                        render(focusedRow() ?: 0)
+                    }
                 }
             }
         }
-        row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { lookForGames() }
-        note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
     }
 
     /**

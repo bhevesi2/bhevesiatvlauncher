@@ -160,7 +160,32 @@ object KidsTime {
     enum class Reason { PAUSED, EARLY, BEDTIME, USED_UP }
 
     /** [left]: minutes left today, or null without a daily limit. */
-    data class Status(val blocked: Reason?, val left: Int?, val bedtime: String?, val wake: String?)
+    data class Status(val blocked: Reason?, val left: Int?, val bedtime: String?, val wake: String?, val bonusUntil: Long? = null)
+
+    // ---------- extra time, given by a grown-up with the PIN on the sleep screen ----------
+
+    /**
+     * Kept in a file of its own, not in the stored values: the button service's process checks
+     * the apps too, and must see the extra time at once.
+     */
+    private fun bonusFile(ctx: Context) = java.io.File(ctx.filesDir, "kids_bonus")
+
+    /** Until when the extra time lasts (ms), or 0. */
+    fun bonusUntil(ctx: Context): Long = try { bonusFile(ctx).readText().trim().toLong() } catch (e: Exception) { 0L }
+
+    /**
+     * [minutes] more on this TV, from now or from the end of extra time already given: the time
+     * limit, bedtime, the wake-up time and a pause from Home Assistant all wait until then.
+     */
+    fun grant(ctx: Context, minutes: Int) {
+        val now = System.currentTimeMillis()
+        val from = maxOf(now, bonusUntil(ctx))
+        try { bonusFile(ctx).writeText((from + minutes * 60_000L).toString()) } catch (e: Exception) { }
+    }
+
+    fun endBonus(ctx: Context) {
+        bonusFile(ctx).delete()
+    }
 
     // what Home Assistant said last; null where it has no such helper
     @Volatile private var haAllowed: Boolean? = null
@@ -283,6 +308,8 @@ object KidsTime {
             left != null && left <= 0 -> Reason.USED_UP
             else -> null
         }
+        val until = bonusUntil(ctx)
+        if (until > System.currentTimeMillis()) return Status(null, left, bed, wake, until)
         return Status(reason, left, bed, wake)
     }
 
@@ -494,7 +521,7 @@ class KidTile(ctx: Context, val app: AppEntry, candy: Int) : LinearLayout(ctx) {
  * The kids home screen: a big clock and a hello, the time left, the allowed apps as big tiles,
  * and below them what those apps recommend. [onAvatar] opens the profile switch.
  */
-class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : FrameLayout(act) {
+class KidsHome(private val act: Activity, private val onBonus: () -> Unit = {}, private val onAvatar: () -> Unit) : FrameLayout(act) {
     private val main = LinearLayout(act)
     val clock: TextView
     private val hello: TextView
@@ -575,7 +602,7 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
         }
         addView(bubble, LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = act.dp(26f) })
 
-        sleep = SleepView(act)
+        sleep = SleepView(act) { onBonus() }
         sleep.visibility = View.GONE
         addView(sleep, LayoutParams(-1, -1))
         // the avatar stays above the sleep screen: a grown-up can still switch profiles
@@ -606,7 +633,12 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
     fun showStatus(s: KidsTime.Status) {
         val k = kids ?: return
         val left = s.left
-        if (s.blocked == null && left != null) {
+        if (s.bonusUntil != null) {
+            timePill.visibility = View.VISIBLE
+            val at = java.time.Instant.ofEpochMilli(s.bonusUntil).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+            timePill.text = "🎁 " + Lang.tr("Extra time until") + " " + String.format("%d:%02d", at.hour, at.minute)
+            timePill.background = rounded(KidsLook.CANDY[3], act.dp(20f).toFloat())
+        } else if (s.blocked == null && left != null) {
             timePill.visibility = View.VISIBLE
             timePill.text = if (left >= 60) "⏱ ${left / 60} h ${left % 60} min left" else "⏱ $left min left"
             val c = when {
@@ -630,7 +662,7 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
         if (asleep != (sleep.visibility == View.VISIBLE)) {
             sleep.visibility = if (asleep) View.VISIBLE else View.GONE
             main.descendantFocusability = if (asleep) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
-            if (asleep) avatar.requestFocus() else firstTile()?.requestFocus()
+            if (asleep) sleep.more.requestFocus() else firstTile()?.requestFocus()
         }
     }
 
@@ -657,9 +689,11 @@ class KidsHome(private val act: Activity, private val onAvatar: () -> Unit) : Fr
 }
 
 /** The screen when the TV time is over: a night sky with a sleepy moon, floating Zzz and a kind message. */
-class SleepView(ctx: Context) : FrameLayout(ctx) {
+class SleepView(ctx: Context, onMore: () -> Unit = {}) : FrameLayout(ctx) {
     private val title: TextView
     private val sub: TextView
+    /** A grown-up's way to more time: asks for the PIN. */
+    val more: TextView
     private val sky = SkyView(ctx)
 
     init {
@@ -677,6 +711,21 @@ class SleepView(ctx: Context) : FrameLayout(ctx) {
         }
         col.addView(title)
         col.addView(sub)
+        more = ctx.label("More time (grown-up)", 14f, C.DARK).apply {
+            typeface = KidsLook.headline
+            isFocusable = true
+            isClickable = true
+            gravity = Gravity.CENTER
+            setPadding(ctx.dp(20f), ctx.dp(9f), ctx.dp(20f), ctx.dp(9f))
+            background = rounded(0xE6FFF4D6.toInt(), ctx.dp(20f).toFloat())
+            alpha = 0.8f
+            setOnClickListener { onMore() }
+            setOnFocusChangeListener { v, f ->
+                v.alpha = if (f) 1f else 0.8f
+                v.animate().scaleX(if (f) 1.08f else 1f).scaleY(if (f) 1.08f else 1f).setDuration(160).start()
+            }
+        }
+        col.addView(more, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(26f) })
         addView(col, LayoutParams(-1, -2, Gravity.CENTER).apply { topMargin = ctx.dp(110f) })
     }
 

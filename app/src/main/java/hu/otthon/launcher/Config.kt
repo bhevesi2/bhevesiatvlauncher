@@ -115,7 +115,9 @@ data class Config(
     /** Names under the corner buttons. */
     val buttonLabels: Boolean = false,
     /** Names under the favourite tiles. */
-    val appNames: Boolean = false
+    val appNames: Boolean = false,
+    /** The "New in the library" row among the recommendations. */
+    val recoLibrary: Boolean = true
 ) {
     val haEnabled: Boolean get() = haOn && !haUrl.isNullOrBlank() && !haToken.isNullOrBlank()
 
@@ -216,7 +218,8 @@ data class Config(
                 statusCompact = json.optString("status_style", "full") == "compact",
                 recoMarker = json.optBoolean("reco_marker", true),
                 buttonLabels = json.optBoolean("button_labels", false),
-                appNames = json.optBoolean("app_names", false)
+                appNames = json.optBoolean("app_names", false),
+                recoLibrary = json.optBoolean("reco_library", true)
             )
         }
 

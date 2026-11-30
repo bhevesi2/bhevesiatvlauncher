@@ -161,6 +161,11 @@ class MediaActivity : Activity() {
         Bg.run({ MediaLib.titles(app) }) { list ->
             titles = list ?: emptyList()
             build(focusKey)
+            // opened from the home screen's "New in the library" row: straight to that title
+            intent?.getStringExtra("title")?.let { k ->
+                intent?.removeExtra("title")
+                titles.firstOrNull { it.key == k }?.let { openDetails(it) }
+            }
             val open = detailsTitle
             if (details != null && open != null) openDetails(titles.firstOrNull { it.key == open.key } ?: open)
         }
