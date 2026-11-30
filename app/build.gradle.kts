@@ -56,6 +56,8 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // the start-up test runs the screens on Robolectric, with the app's own resources
+        unitTests.isIncludeAndroidResources = true
     }
     lint {
         // reported, not blocking: the report is kept with each build
@@ -86,4 +88,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // the real org.json: Android's own is only there on a device
     testImplementation("org.json:json:20240303")
+    // the screens started off the TV (StartTest)
+    testImplementation("org.robolectric:robolectric:4.13")
 }

@@ -1,0 +1,26 @@
+name: startup
+
+# the screens started off the TV, on a debug branch: nothing is signed or released
+on:
+  push:
+    branches: [ 'debug/**' ]
+  workflow_dispatch:
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Start-up test
+        run: gradle :app:testDebugUnitTest --tests 'hu.otthon.launcher.StartTest' --no-daemon -i 2>&1 | tee start.log | grep -E "StartTest|Exception|Error|at hu\\.otthon|Caused by|FAILED|PASSED|tests completed" | head -300
+      - name: Report
+        if: always()
+        run: |
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do echo "== $f"; sed -n '1,400p' "$f" | grep -vE "^\s*$" | head -400; done

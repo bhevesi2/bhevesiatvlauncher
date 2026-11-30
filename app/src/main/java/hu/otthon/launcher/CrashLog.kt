@@ -133,6 +133,8 @@ object CrashLog {
             previous?.uncaughtException(t, e)
         }
         // the main thread's loop runs inside this one, which catches what may be let go
+        // (not under the start-up test, whose main loop is driven step by step)
+        if (android.os.Build.FINGERPRINT == "robolectric") return
         android.os.Handler(android.os.Looper.getMainLooper()).post { guard() }
     }
 
