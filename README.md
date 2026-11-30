@@ -35,7 +35,12 @@ also be written over ADB. Main keys: `ha_url`, `ha_token`, `lat`, `lon`, `backgr
 `status`, `scenes`, `cameras` (lists of `{ "entity", "label" }`), `now_playing`, `inputs_hidden`,
 `input_names`, and `dashboard`. The Home Assistant token and the network folder's password do not
 stay in this file: the launcher moves them into its own storage (which other apps cannot read)
-the next time it reads the settings, and writes the file without them. Writing them into the
+the next time it reads the settings, and writes the file without them. There they are sealed
+(AES-256-GCM, `secrets.json` holds only the IV and the ciphertext) with a key made in the TV's
+Android keystore, which cannot be read out; a file written in plain text by an older launcher is
+sealed the first time it is read. Nothing of the app's storage goes into Android's backups or to a
+new TV set up from this one (`allowBackup="false"`, `data_extraction_rules.xml`); settings move
+between TVs through `config.json` and the Carry file. Writing them into the
 file again (a new token over ADB, say) works the same way. The file is written whole or not at
 all, and the last good one is kept as `config.json.bak`:
 

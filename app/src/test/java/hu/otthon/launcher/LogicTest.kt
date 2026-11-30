@@ -387,4 +387,26 @@ class LogicTest {
         assertTrue(LoveFmt.isOn("cover.g", St("opening", JSONObject(), 0, 0)))
         assertFalse(LoveFmt.isOn("lock.f", St("locked", JSONObject(), 0, 0)))
     }
+
+    @Test
+    fun secretsSealed() {
+        val gen = javax.crypto.KeyGenerator.getInstance("AES")
+        gen.init(256)
+        val key = gen.generateKey()
+        val plain = """{"ha_token":"abc.def.ghi","nas_password":"titok ő"}"""
+        val a = SecretBox.seal(plain, key)
+        val b = SecretBox.seal(plain, key)
+        assertTrue(SecretBox.isSealed(a))
+        assertFalse(a.toString().contains("abc.def"))
+        assertFalse(a.getString("iv") == b.getString("iv"))
+        assertEquals(plain, SecretBox.open(a, key))
+        assertFalse(SecretBox.isSealed(JSONObject(plain)))
+        // a changed byte is caught, not read as something else
+        val raw = java.util.Base64.getDecoder().decode(a.getString("data"))
+        raw[0] = (raw[0].toInt() xor 1).toByte()
+        val bad = JSONObject(a.toString()).put("data", java.util.Base64.getEncoder().encodeToString(raw))
+        var failed = false
+        try { SecretBox.open(bad, key) } catch (e: Exception) { failed = true }
+        assertTrue(failed)
+    }
 }

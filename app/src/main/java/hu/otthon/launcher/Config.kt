@@ -478,10 +478,11 @@ object ConfigStore {
 }
 
 /**
- * The Home Assistant token and the network folder's password: in the app's own storage, which no
- * other app can read (the settings file is on the shared storage, readable on Android 9 by any
- * app with storage access). Written into the settings file (over ADB, say), they are moved here
- * the next time it is read. Every screen still finds them in the settings as before.
+ * The Home Assistant token, the network folders' passwords and the TMDB key: in the app's own
+ * storage, which no other app can read (the settings file is on the shared storage, readable on
+ * Android 9 by any app with storage access), and encrypted there ([SecretBox]) with a key that
+ * never leaves the TV's keystore. Written into the settings file (over ADB, say), they are moved
+ * here the next time it is read. Every screen still finds them in the settings as before.
  */
 object Secrets {
     private var memo: JSONObject? = null
@@ -489,25 +490,59 @@ object Secrets {
 
     private fun file(ctx: Context) = File(ctx.filesDir, "secrets.json")
 
+    /** The button service runs in a process of its own: one writer at a time, across both. */
+    private inline fun <T> locked(ctx: Context, work: () -> T): T {
+        val lock = java.io.RandomAccessFile(File(ctx.filesDir, "secrets.lock"), "rw")
+        try {
+            lock.channel.lock().use { return work() }
+        } finally {
+            try { lock.close() } catch (e: Exception) { }
+        }
+    }
+
     @Synchronized
     private fun all(ctx: Context): JSONObject {
         val f = file(ctx)
         val stamp = f.lastModified() to f.length()
         memo?.let { if (stamp == memoStamp) return JSONObject(it.toString()) }
-        val j = try { if (f.exists()) JSONObject(f.readText()) else JSONObject() } catch (e: Exception) { JSONObject() }
+        val raw = try { if (f.exists()) JSONObject(f.readText()) else JSONObject() } catch (e: Exception) { JSONObject() }
+        val j: JSONObject
+        if (SecretBox.isSealed(raw)) {
+            j = try {
+                JSONObject(SecretBox.open(raw, SecretBox.existing() ?: throw IllegalStateException("no key")))
+            } catch (e: Exception) {
+                // a key that is gone (the TV was reset, the data restored elsewhere): nothing to read
+                android.util.Log.w("OtthonSecrets", "can't open the kept secrets: ${e.javaClass.simpleName}")
+                JSONObject()
+            }
+        } else {
+            j = raw
+            // kept in plain text by an older launcher: sealed now
+            if (raw.length() > 0) try { save(ctx, raw) } catch (e: Exception) { }
+        }
         memo = j
-        memoStamp = stamp
+        memoStamp = f.lastModified() to f.length()
         return JSONObject(j.toString())
     }
 
     @Synchronized
     private fun save(ctx: Context, j: JSONObject) {
         val f = file(ctx)
-        val tmp = File(f.path + ".tmp")
-        tmp.writeText(j.toString())
-        if (!tmp.renameTo(f)) {
-            f.writeText(j.toString())
-            tmp.delete()
+        val text = try {
+            val key = SecretBox.existing() ?: locked(ctx) { SecretBox.create() }
+            SecretBox.seal(j.toString(), key).toString()
+        } catch (e: Exception) {
+            // no keystore on this TV: kept as before rather than lost
+            android.util.Log.w("OtthonSecrets", "keystore unavailable, kept unencrypted: ${e.javaClass.simpleName}")
+            j.toString()
+        }
+        locked(ctx) {
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) {
+                f.writeText(text)
+                tmp.delete()
+            }
         }
         memo = null
     }
@@ -552,6 +587,52 @@ object Secrets {
         s.optString("ha_token", "").takeIf { it.isNotEmpty() }?.let { j.put("ha_token", it) }
         val pass = s.optString("nas_password", "")
         if (pass.isNotEmpty()) j.optJSONObject("nas")?.put("password", pass)
+    }
+}
+
+/**
+ * Sealing the secrets: AES-256-GCM, with a key made in the TV's Android keystore that cannot be
+ * read out (not by the launcher either, nor carried by a backup); a fresh IV for every write.
+ */
+object SecretBox {
+    private const val ALIAS = "otthon_secrets"
+    private const val VERSION = 2
+
+    fun isSealed(j: JSONObject) = j.optInt("v", 0) == VERSION && j.has("data") && j.has("iv")
+
+    /** The keystore's key, if it was made. */
+    fun existing(): javax.crypto.SecretKey? {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return ks.getKey(ALIAS, null) as? javax.crypto.SecretKey
+    }
+
+    /** A new keystore key (the caller holds the lock both processes share). */
+    @Synchronized
+    fun create(): javax.crypto.SecretKey {
+        existing()?.let { return it }
+        val gen = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(android.security.keystore.KeyGenParameterSpec.Builder(ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build())
+        return gen.generateKey()
+    }
+
+    fun seal(plain: String, key: javax.crypto.SecretKey): JSONObject {
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+        val data = c.doFinal(plain.toByteArray(Charsets.UTF_8))
+        val b64 = java.util.Base64.getEncoder()
+        return JSONObject().put("v", VERSION).put("alg", "AES-256-GCM").put("iv", b64.encodeToString(c.iv)).put("data", b64.encodeToString(data))
+    }
+
+    fun open(box: JSONObject, key: javax.crypto.SecretKey): String {
+        val b64 = java.util.Base64.getDecoder()
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, b64.decode(box.getString("iv"))))
+        return String(c.doFinal(b64.decode(box.getString("data"))), Charsets.UTF_8)
     }
 }
 
