@@ -35,7 +35,9 @@ The menu follows what one wants to do, the most used first:
 | System | Updates, Home button, ADB, memory tier, error log, shortcuts |
 | About | Version, sources |
 
-How the panel works: a row with an arrow opens a page one level down; up to four choices are a
+How the panel works: ▶ from the menu goes to the page's first row, ▲ ▼ stop at either end of a
+column instead of jumping over to the other one, ◀ goes back to the menu; a row with an arrow
+opens a page one level down; up to four choices are a
 row of segments changed with ◀ ▶, more open a page of their own with the chosen one marked. What
 the row under the cursor is for shows at the bottom of the panel. In every list (favorites,
 statuses, quick actions, cameras, allowed apps, dashboard sections, corner buttons) OK on an item
@@ -451,6 +453,13 @@ Games › Controllers (also Settings › Media › Controllers): the connected c
 battery where the TV can tell (from the controller on Android 12 and later, from Bluetooth
 before), pairing a new one (the TV's accessory screen), and a test that shows every button and
 both sticks live. The remote's Back leaves; the controller's own buttons only show in the test.
+
+## The PIN
+
+The PIN question comes up at once, checked against the PIN kept on this TV; Home Assistant's
+newest PIN is asked for meanwhile and counts as soon as it is in (a PIN changed there a moment
+ago is asked for once more before a try counts as wrong). After three wrong tries in a row the
+next try waits 30 s, doubling each time up to 10 min; a right PIN clears it.
 
 ## Start-up test
 
