@@ -150,6 +150,13 @@ class StartTest {
     private fun views(v: android.view.View): List<android.view.View> =
         listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
 
+    /** The window out of touch mode, as a TV's always is (focus then goes to any focusable view). */
+    private fun noTouch(a: android.app.Activity) {
+        val f = android.view.View::class.java.getDeclaredField("mAttachInfo").apply { isAccessible = true }
+        val info = f.get(a.window.decorView) ?: return
+        info.javaClass.getDeclaredField("mInTouchMode").apply { isAccessible = true }.setBoolean(info, false)
+    }
+
     private fun press(a: android.app.Activity, code: Int) {
         a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
         a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
@@ -164,8 +171,8 @@ class StartTest {
         frame(c.get())
         val a = c.get()
         val entry = views(a.window.decorView).first { it is android.widget.TextView && it.text.toString() == "Smart home" }
-        // a TV is never in touch mode: the test window leaves it too
-        entry.requestFocusFromTouch()
+        noTouch(a)
+        entry.requestFocus()
         idle()
         // straight away, before the page would have been built by itself
         press(a, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -177,7 +184,7 @@ class StartTest {
         org.junit.Assert.assertTrue("the chosen page", views(pane).any { it is android.widget.TextView && it.text.toString() == "Connection" })
         press(a, android.view.KeyEvent.KEYCODE_DPAD_UP)
         org.junit.Assert.assertSame("▲ on the first row stays", f, a.currentFocus)
-        rows.last().requestFocusFromTouch()
+        rows.last().requestFocus()
         press(a, android.view.KeyEvent.KEYCODE_DPAD_DOWN)
         org.junit.Assert.assertSame("▼ on the last row stays", rows.last(), a.currentFocus)
         c.pause().stop().destroy()
