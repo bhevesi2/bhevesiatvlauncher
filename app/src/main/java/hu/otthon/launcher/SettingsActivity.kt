@@ -252,12 +252,23 @@ class SettingsActivity : PanelActivity() {
 
     private fun rootPage(i: Int): Page {
         val at = i.coerceIn(0, parts.size - 1)
-        return Page(roots[at]) { parts[at].second.root() }
+        val part = parts[at].second
+        return Page(roots[at]) { if (!part.build { part.root() }) brokenPage() }
     }
 
     /** The pages one level down, by key (also reached straight from the home screen: "Settings for this"). */
-    private fun subPage(key: String): Page? =
-        parts.firstNotNullOfOrNull { it.second.sub(key) }?.let { (title, build) -> Page(title) { build() } }
+    private fun subPage(key: String): Page? {
+        for ((_, part) in parts) {
+            val (title, build) = part.sub(key) ?: continue
+            return Page(title) { if (!part.build(build)) brokenPage() }
+        }
+        return null
+    }
+
+    /** In place of a page that could not be built: the other pages still work. */
+    private fun brokenPage() {
+        note("This page could not be shown. The error is in the launcher's log (hold OK on the gear button).")
+    }
 
     /** Which menu entry a page one level down belongs to: the part that has it. */
     private fun rootOf(sub: String): String = parts.firstOrNull { it.second.sub(sub) != null }?.first ?: "smart"

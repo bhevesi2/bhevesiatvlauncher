@@ -11,6 +11,7 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.R
+import hu.otthon.launcher.core.Recovery
 import hu.otthon.launcher.ui.dp
 
 /**
@@ -24,8 +25,9 @@ import hu.otthon.launcher.ui.dp
  *  - an error on the main thread that does not break a screen being opened or drawn (a Home
  *    Assistant answer that went missing, a callback that did not expect it) is written down and
  *    the launcher goes on;
- *  - a real crash is written down, and the launcher starts again by itself: at most three times
- *    in ten minutes, so a crash that comes back at once does not loop for ever.
+ *  - a real crash is written down, and what comes next is [Recovery]'s: the launcher starts
+ *    again; after a second crash in ten minutes it starts in safe mode ([SafeMode]); after a
+ *    crash in safe mode the TV's own home screen opens ([StockHome]), so it never loops.
  * Everything goes to files/crashes.log (also in Android/data/hu.otthon.launcher/files for ADB);
  * the last crash is shown on the home screen the next time it opens, and holding OK on the gear
  * button shows the log.
@@ -37,6 +39,9 @@ object CrashLog {
     /** A launcher screen is in front: after a crash it is brought back, otherwise the app in front stays. */
     @Volatile var front = 0
         private set
+
+    /** The home screen is being built and has not come to the front yet: a crash now counts as one in front. */
+    @Volatile var starting = false
 
     /** A launcher screen came to the front; written down, so a crash the app cannot see is noticed too. */
     fun entered(ctx: Context) {
@@ -63,8 +68,10 @@ object CrashLog {
         if (!p.getBoolean("front", false) || front > 0) return
         p.edit().putBoolean("front", false).commit()
         if (processName().contains(':')) return
-        try { append("CRASH", "${stamp()}  ·  the launcher stopped while it was in front (a crash outside the app's code, e.g. the graphics driver); see logcat") } catch (x: Throwable) { }
-        restartLater()
+        if (!installed) app = ctx.applicationContext
+        val why = "the launcher stopped while it was in front (a crash outside the app's code, e.g. the graphics driver); see logcat"
+        try { append("CRASH", "${stamp()}  ·  $why") } catch (x: Throwable) { }
+        afterCrash(why)
     }
 
     private val OOM = Regex("GL_OUT_OF_MEMORY|EGL_BAD_ALLOC|GL error: +Out of memory|java\\.lang\\.OutOfMemoryError")
@@ -128,11 +135,12 @@ object CrashLog {
                     LowRam.stepDown(app, "running out of memory")
                     Prefs.of(app).edit().putLong("oom_seen_at", System.currentTimeMillis()).commit()
                 }
-                // the button service's process comes back by itself; the screens only when they were in front
-                if (front > 0 && !processName().contains(':')) {
+                // the button service's process comes back by itself; the screens only when they were
+                // in front (or the home screen was on its way there)
+                if ((front > 0 || starting) && !processName().contains(':')) {
                     // handled here: [recover] must not bring it back a second time
                     Prefs.of(app).edit().putBoolean("front", false).commit()
-                    restartLater()
+                    afterCrash(e.toString())
                 }
             } catch (x: Throwable) { }
             previous?.uncaughtException(t, e)
@@ -178,10 +186,11 @@ object CrashLog {
         "handleBindService", "handleRelaunchActivity"
     )
 
-    /** An error the launcher went on after: written down, nothing shown. */
-    fun note(e: Throwable) {
-        android.util.Log.w("OtthonCrash", "caught and carried on", e)
-        try { append("caught", describe(Thread.currentThread(), e)) } catch (x: Throwable) { }
+    /** An error the launcher went on after: written down, nothing shown. [where]: the part it was in. */
+    fun note(e: Throwable, where: String? = null) {
+        android.util.Log.w("OtthonCrash", "caught and carried on" + (where?.let { " ($it)" } ?: ""), e)
+        if (!installed && !::app.isInitialized) return
+        try { append("caught", (where?.let { "$it\n" } ?: "") + describe(Thread.currentThread(), e)) } catch (x: Throwable) { }
     }
 
     private fun stamp(): String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ENGLISH).format(java.util.Date())
@@ -232,10 +241,6 @@ object CrashLog {
     }
 
     /**
-     * Starts the launcher again a moment after the crash: at most three times in ten minutes.
-     * (On the TV whose home screen it is, Android also brings it back by itself.)
-     */
-    /**
      * Starts the launcher again on purpose (a setting that is read at start changed): not counted
      * as a crash, and not against the restart allowance.
      */
@@ -250,15 +255,27 @@ object CrashLog {
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
-    private fun restartLater() {
+    /** After a crash with a launcher screen in front: started again, in safe mode, or the TV's own home screen ([Recovery]). */
+    private fun afterCrash(why: String) {
         val p = Prefs.of(app)
         val now = System.currentTimeMillis()
-        val times = p.getString("restarts", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 600_000 }
-        if (times.size >= 3) {
-            p.edit().putString("restarts", times.joinToString(",")).commit()
-            return
+        val times = Recovery.recent(p.getString("restarts", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() } + now, now)
+        p.edit().putString("restarts", times.joinToString(",")).commit()
+        when (Recovery.after(times, now, SafeMode.on(app))) {
+            Recovery.Action.RESTART -> startHomeLater()
+            Recovery.Action.RESTART_SAFE -> {
+                SafeMode.enter(app, why)
+                try { append("caught", "${stamp()}  ·  a second crash in ${Recovery.WINDOW_MS / 60_000} minutes: safe mode from the next start") } catch (x: Throwable) { }
+                startHomeLater()
+            }
+            Recovery.Action.STOCK_HOME -> {
+                try { append("caught", "${stamp()}  ·  crashed again (in safe mode, or too often): the TV's own home screen instead") } catch (x: Throwable) { }
+                if (!StockHome.openLater(app)) startHomeLater()
+            }
         }
-        p.edit().putString("restarts", (times + now).joinToString(",")).commit()
+    }
+
+    private fun startHomeLater() {
         val intent = android.content.Intent(app, HomeActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = android.app.PendingIntent.getActivity(
@@ -266,7 +283,7 @@ object CrashLog {
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
         val am = app.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
-        am.set(android.app.AlarmManager.RTC, now + 1500, pi)
+        am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 1500, pi)
     }
 
     /** The last crash, once, on the home screen. */

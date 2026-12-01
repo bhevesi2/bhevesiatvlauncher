@@ -8,6 +8,7 @@ import java.time.ZonedDateTime
 import kotlin.math.cos
 import kotlin.math.sin
 import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.base.Guard
 
 /**
  * The home screen's analog clock: a thin ring, the hour marks and two hands, in the same light
@@ -29,7 +30,12 @@ class AnalogClock(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    // a background or a clock that cannot be drawn steps aside; the screen goes on without it
     override fun onDraw(c: Canvas) {
+        if (!Guard.draw("AnalogClock", c) { drawUnguarded(c) }) post { visibility = GONE }
+    }
+
+    private fun drawUnguarded(c: Canvas) {
         val r = minOf(width, height) / 2f
         val cx = width / 2f
         val cy = height / 2f

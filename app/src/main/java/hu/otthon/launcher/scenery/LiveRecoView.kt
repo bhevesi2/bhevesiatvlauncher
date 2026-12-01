@@ -15,6 +15,7 @@ import android.view.View
 import hu.otthon.launcher.core.Ambient
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.core.Vivid
@@ -213,7 +214,12 @@ class LiveRecoView(ctx: Context) : View(ctx) {
 
     private var glowKey = 0L
 
+    // a background or a clock that cannot be drawn steps aside; the screen goes on without it
     override fun onDraw(canvas: Canvas) {
+        if (!Guard.draw("LiveRecoView", canvas) { drawUnguarded(canvas) }) post { visibility = GONE }
+    }
+
+    private fun drawUnguarded(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         canvas.drawRect(0f, 0f, w, h, basePaint)

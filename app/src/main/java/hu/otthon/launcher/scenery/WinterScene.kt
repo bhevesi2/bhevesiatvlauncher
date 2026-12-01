@@ -17,6 +17,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 import hu.otthon.launcher.ui.CachedShader
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.ui.mixKey
@@ -366,7 +367,12 @@ class SnowView(ctx: Context) : View(ctx) {
         }
     }
 
+    // a background or a clock that cannot be drawn steps aside; the screen goes on without it
     override fun onDraw(canvas: Canvas) {
+        if (!Guard.draw("SnowView", canvas) { drawUnguarded(canvas) }) post { visibility = GONE }
+    }
+
+    private fun drawUnguarded(canvas: Canvas) {
         var i = 0
         while (i < flakes.size) {
             val x = flakes[i] + sin(flakes[i + 4]) * flakes[i + 5]

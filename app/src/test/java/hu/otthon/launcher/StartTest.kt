@@ -89,6 +89,71 @@ class StartTest {
         home()
     }
 
+    /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
+    @Test
+    fun homeWithAPartFailing() {
+        val parts = listOf("RecoController", "TopBar", "NowPlayingCard", "CornerButtons", "KidsController",
+            "FavoritesRow", "FocusMemory", "AmbientController", "LandscapeView", "Critters")
+        try {
+            for (p in parts) {
+                hu.otthon.launcher.base.Guard.reset()
+                hu.otthon.launcher.base.Guard.failing = setOf(p)
+                home()
+            }
+            // and every page of the settings, with its part failing
+            for (p in listOf("HomeSettings", "LookSettings", "SmartSettings", "AboutSettings")) {
+                hu.otthon.launcher.base.Guard.reset()
+                hu.otthon.launcher.base.Guard.failing = setOf(p)
+                for (page in listOf("home", "look", "smart", "about")) {
+                    val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("page", page)).setup()
+                    idle()
+                    frame(c.get())
+                    c.pause().stop().destroy()
+                }
+            }
+        } finally {
+            hu.otthon.launcher.base.Guard.reset()
+        }
+    }
+
+    /** Safe mode: the home screen hands over to the plain one, which starts on its own. */
+    @Test
+    fun safeMode() {
+        val ctx = RuntimeEnvironment.getApplication()
+        hu.otthon.launcher.base.SafeMode.enter(ctx, "test")
+        try {
+            val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+            idle()
+            org.junit.Assert.assertTrue("the home screen goes", c.get().isFinishing)
+            val next = shadowOf(c.get()).nextStartedActivity
+            org.junit.Assert.assertEquals(SafeActivity::class.java.name, next?.component?.className)
+            c.destroy()
+            val s = Robolectric.buildActivity(SafeActivity::class.java).setup()
+            idle()
+            frame(s.get())
+            org.junit.Assert.assertNotNull("something has the focus", s.get().window.decorView.findFocus())
+            s.pause().stop().destroy()
+        } finally {
+            hu.otthon.launcher.base.SafeMode.leave(ctx)
+        }
+    }
+
+    /** The button service failing: every button goes on to the TV. */
+    @Test
+    fun buttonsGoThroughWhenTheServiceFails() {
+        hu.otthon.launcher.base.Guard.reset()
+        hu.otthon.launcher.base.Guard.failing = setOf("KeyService")
+        try {
+            val svc = Robolectric.setupService(KeyService::class.java)
+            for (code in listOf(android.view.KeyEvent.KEYCODE_PROG_RED, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_SETTINGS)) {
+                org.junit.Assert.assertFalse(svc.onKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)))
+            }
+            org.junit.Assert.assertTrue(hu.otthon.launcher.base.Guard.off("KeyService"))
+        } finally {
+            hu.otthon.launcher.base.Guard.reset()
+        }
+    }
+
     /** The "Live recommendations" background: the home screen starts with it, and it follows the focus. */
     @Test
     fun homeLiveBackground() {

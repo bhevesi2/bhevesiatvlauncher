@@ -63,6 +63,7 @@ import hu.otthon.launcher.home.RecoController
 import hu.otthon.launcher.media.RecoPanel
 import hu.otthon.launcher.media.RecoWatch
 import hu.otthon.launcher.ui.RowScroller
+import hu.otthon.launcher.base.SafeMode
 import hu.otthon.launcher.tv.ServiceKeeper
 import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.home.TopBar
@@ -165,9 +166,20 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** In safe mode this screen only hands over to [SafeActivity] and goes. */
+    private var handedOver = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
+        if (SafeMode.on(this)) {
+            handedOver = true
+            startActivity(Intent(this, SafeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
+        // a crash from here until the screen is in front counts as one with the screen in front
+        CrashLog.starting = true
         CrashLog.checkMemoryCrash(this)
         LowRam.init(this)
         LocalAdb.init(this)
@@ -187,6 +199,10 @@ class HomeActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (handedOver) {
+            super.onDestroy()
+            return
+        }
         Profile.listeners.remove(kidsCtl.onProfile)
         if (RecoWatch.onSettled === recos.onRecoChanged) RecoWatch.onSettled = null
         try { unregisterReceiver(screen) } catch (e: Exception) { }
@@ -675,6 +691,7 @@ class HomeActivity : Activity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (handedOver) return
         LowRam.trim(level)
         // about to be stopped (or, on a low-tier TV, in the background and Android wants memory)
         if (!resumed && (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
@@ -687,6 +704,7 @@ class HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CrashLog.entered(this)
+        CrashLog.starting = false
         if (builtHu != Lang.hu) {
             builtHu = Lang.hu
             recreate()

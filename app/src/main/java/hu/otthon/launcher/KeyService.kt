@@ -10,6 +10,7 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.tv.ColorKeys
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.kids.KidsGuard
 import hu.otthon.launcher.kids.KidsTime
 import hu.otthon.launcher.base.Prefs
@@ -165,7 +166,15 @@ class KeyService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    override fun onKeyEvent(event: KeyEvent): Boolean {
+    /**
+     * Every button of the remote, in every app, comes here first. Whatever goes wrong in here, the
+     * button goes on to the TV: an error lets it through, and after a few the service only
+     * watches until it starts again ([Guard]). A remote that stops working is the worst that
+     * could happen here.
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean = Guard.get("KeyService", { false }) { key(event) }
+
+    private fun key(event: KeyEvent): Boolean {
         // Home Assistant's "nobody here" warning is on screen: any button keeps the TV on
         if (AutoOff.key(this, event)) return true
         if (SettingsKey.isKey(event.keyCode)) {

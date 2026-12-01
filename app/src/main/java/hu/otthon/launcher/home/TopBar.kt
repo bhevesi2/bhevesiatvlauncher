@@ -30,8 +30,10 @@ import hu.otthon.launcher.ui.weatherIcon
 class TopBar(h: HomeActivity) : HomePart(h) {
     internal val chipViews = mutableListOf<Pair<HaItem, TextView>>()
 
+    fun fillChips(): Boolean = guarded({ false }) { fillChipsUnguarded() }
+
     /** The statuses, together in one glass capsule, with thin lines between them. True when it has any. */
-    fun fillChips(): Boolean {
+    private fun fillChipsUnguarded(): Boolean {
         with(h) {
             chipsRow.removeAllViews()
             chipViews.clear()
@@ -97,12 +99,14 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun fitTop() = guard { fitTopUnguarded() }
+
     /**
      * Keeps the top right corner clear of the clock: when its statuses and buttons need more room
      * than there is beside the clock, the statuses show only icons and values, and if that is not
      * enough the last ones step aside (until the screen is built again).
      */
-    fun fitTop() {
+    private fun fitTopUnguarded() {
         with(h) {
             if (fitting || h.kidsCtl.kidsOn || topRow.width == 0) return
             fitting = true
@@ -135,8 +139,10 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun placeClock() = guard { placeClockUnguarded() }
+
     /** The clock on the left in the top row, or over it in the middle; the date and the weather beside it as chosen. */
-    fun placeClock() {
+    private fun placeClockUnguarded() {
         with(h) {
             (clockCol.parent as? ViewGroup)?.removeView(clockCol)
             if (cfg.clockCenter) {
@@ -152,8 +158,10 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun named(v: View, name: String): View = guarded({ v }) { namedUnguarded(v, name) }
+
     /** A corner button with its name under it; the name brightens with the button. */
-    fun named(v: View, name: String): View {
+    private fun namedUnguarded(v: View, name: String): View {
         with(h) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -177,8 +185,10 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun syncNames() = guard { syncNamesUnguarded() }
+
     /** The favourites' names, each under its tile (Settings › Home screen › Favorites row). */
-    fun syncNames() {
+    private fun syncNamesUnguarded() {
         with(h) {
             favNames.removeAllViews()
             if (!cfg.appNames || !cfg.favoritesRow || favRow.childCount == 0 || favRow.getChildAt(0).tag !is String) {
@@ -238,7 +248,9 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun onMinute() {
+    fun onMinute() = guard { onMinuteUnguarded() }
+
+    private fun onMinuteUnguarded() {
         with(h) {
             val now = ZonedDateTime.now()
             clock.text = now.format(timeFmt)
@@ -258,7 +270,9 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun refreshStatus() {
+    fun refreshStatus() = guard { refreshStatusUnguarded() }
+
+    private fun refreshStatusUnguarded() {
         with(h) {
             val client = ha ?: return
             for ((item, view) in chipViews.toList()) {

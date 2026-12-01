@@ -216,4 +216,23 @@ class CoreTest {
         assertEquals(1080, tall[3])
         assertEquals(1920 - 720, tall[0])
     }
+
+    @Test
+    fun afterACrash() {
+        val now = 50 * Recovery.WINDOW_MS
+        val min = 60_000L
+        // the first: started again
+        assertEquals(Recovery.Action.RESTART, Recovery.after(listOf(now), now, false))
+        // a second within ten minutes: safe mode
+        assertEquals(Recovery.Action.RESTART_SAFE, Recovery.after(listOf(now - 3 * min, now), now, false))
+        // one long ago does not count
+        assertEquals(Recovery.Action.RESTART, Recovery.after(listOf(now - 11 * min, now), now, false))
+        // in safe mode, or too many: the TV's own home screen
+        assertEquals(Recovery.Action.STOCK_HOME, Recovery.after(listOf(now), now, true))
+        assertEquals(Recovery.Action.STOCK_HOME, Recovery.after(listOf(now - 4 * min, now - 3 * min, now - 2 * min, now), now, false))
+        assertEquals(listOf(now - min, now), Recovery.recent(listOf(now - 20 * min, now - min, now), now))
+        // a part rests after a few failures
+        assertFalse(Recovery.partOff(Recovery.PART_FAILS - 1))
+        assertTrue(Recovery.partOff(Recovery.PART_FAILS))
+    }
 }

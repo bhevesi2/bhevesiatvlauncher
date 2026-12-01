@@ -95,8 +95,10 @@ class FavoritesRow(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun endMove() = guard { endMoveUnguarded() }
+
     /** OK or Back: the favourite is put down and the new order kept. */
-    fun endMove() {
+    private fun endMoveUnguarded() {
         with(h) {
             val tile = moving ?: return
             moving = null
@@ -151,8 +153,10 @@ class FavoritesRow(h: HomeActivity) : HomePart(h) {
 
     internal val folderCallout by lazy { FolderCallout(0f, h.dp(9f).toFloat(), h.dp(5f).toFloat()) }
 
+    fun placeCallout() = guard { placeCalloutUnguarded() }
+
     /** A band across the whole screen, its point over the folder's tile. */
-    fun placeCallout() {
+    private fun placeCalloutUnguarded() {
         with(h) {
             val tile = folderOpen ?: return
             val c = folderCallout
@@ -167,8 +171,10 @@ class FavoritesRow(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun closeFolder(refocus: Boolean) = guard { closeFolderUnguarded(refocus) }
+
     /** The folder's row goes; with [refocus] the folder's own tile gets the focus back. */
-    fun closeFolder(refocus: Boolean) {
+    private fun closeFolderUnguarded(refocus: Boolean) {
         with(h) {
             val tile = folderOpen ?: return
             folderOpen = null

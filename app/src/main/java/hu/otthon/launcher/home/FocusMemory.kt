@@ -13,7 +13,9 @@ class FocusMemory(h: HomeActivity) : HomePart(h) {
     /** The cursor's place before an app came to the front ([onPause]); used once, when the TV comes back. */
     internal var returnTo: String? = null
 
-    fun focusHome(fav: Int = 0) {
+    fun focusHome(fav: Int = 0) = guard { focusHomeUnguarded(fav) }
+
+    private fun focusHomeUnguarded(fav: Int) {
         with(h) {
             focusTag?.let { t ->
                 focusTag = null

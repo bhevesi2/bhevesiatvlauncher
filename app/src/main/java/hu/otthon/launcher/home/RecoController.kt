@@ -45,11 +45,13 @@ class RecoController(h: HomeActivity) : HomePart(h) {
 
     internal var recoLoading = false
 
+    fun buildReco() = guard { buildRecoUnguarded() }
+
     /**
      * The recommendations live just below the bottom row, outside the screen. Down on the bottom
      * row slides the page up so the bottom row sits at the top and the rows fill the rest.
      */
-    fun buildReco() {
+    private fun buildRecoUnguarded() {
         with(h) {
             recoBox = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -160,7 +162,9 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun expand() {
+    fun expand() = guard { expandUnguarded() }
+
+    private fun expandUnguarded() {
         with(h) {
             if (expanded || reco.firstFocusable == null) return
             expanded = true
@@ -185,7 +189,9 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun collapse(moveFocus: Boolean) {
+    fun collapse(moveFocus: Boolean) = guard { collapseUnguarded(moveFocus) }
+
+    private fun collapseUnguarded(moveFocus: Boolean) {
         with(h) {
             if (!expanded) return
             expanded = false
@@ -249,8 +255,10 @@ class RecoController(h: HomeActivity) : HomePart(h) {
 
     internal var lastRows: List<Reco.Row>? = null
 
+    fun feedLive(rows: List<Reco.Row>) = guard { feedLiveUnguarded(rows) }
+
     /** Gives each live tile the pictures its app recommends now. */
-    fun feedLive(rows: List<Reco.Row>) {
+    private fun feedLiveUnguarded(rows: List<Reco.Row>) {
         with(h) {
             lastRows = rows
             ambient.rowsChanged()
@@ -264,7 +272,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
      * An app published new recommendations: in front, the rows are read again; behind a menu or
      * the screensaver, they are read and their pictures fetched ahead (never while watching).
      */
-    internal val onRecoChanged: () -> Unit = {
+    internal val onRecoChanged: () -> Unit = { guard {
         if (h.resumed) {
             // not while someone is looking through the rows (they would be built again under them):
             // the next time the rows are opened they are read again anyway
@@ -277,10 +285,12 @@ class RecoController(h: HomeActivity) : HomePart(h) {
             val custom = h.cfg.recoOrder
             Bg.run({ Reco.prefetch(app, Reco.load(app, order, hidden, watchNext, custom)) }) { }
         }
-    }
+    } }
+
+    fun loadReco() = guard { loadRecoUnguarded() }
 
     /** Reads the apps' rows in the background; the first rows are the favorites' apps. */
-    fun loadReco() {
+    private fun loadRecoUnguarded() {
         with(h) {
             if (h.kidsCtl.kidsOn) {
                 loadKidsReco()

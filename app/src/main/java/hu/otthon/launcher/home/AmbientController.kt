@@ -34,22 +34,28 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
     fun install(root: View) {
         if (installed) return
         installed = true
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> onFocus(now) }
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> guard { onFocus(now) } }
     }
 
+    fun resume() = guard { resumeUnguarded() }
+
     /** Back in front: the background follows where the focus is now. */
-    fun resume() {
+    private fun resumeUnguarded() {
         onFocus(h.window?.decorView?.findFocus())
     }
 
+    fun rowsChanged() = guard { rowsChangedUnguarded() }
+
     /** New recommendations: an app on the screen without pictures until now gets them. */
-    fun rowsChanged() {
+    private fun rowsChangedUnguarded() {
         val a = app ?: return
         if (shown < 0 && pending == null && h.backdrop.live() != null && pictures(a).isNotEmpty()) next(gen)
     }
 
+    fun pause() = guard { pauseUnguarded() }
+
     /** Another screen in front: nothing takes turns behind it. */
-    fun pause() {
+    private fun pauseUnguarded() {
         stop()
         // on the way back the app's pictures start again from the first
         target = null

@@ -27,7 +27,9 @@ import hu.otthon.launcher.ui.rounded
 class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     internal var npPicture: String? = null
 
-    fun buildNowPlaying() {
+    fun buildNowPlaying() = guard { buildNowPlayingUnguarded() }
+
+    private fun buildNowPlayingUnguarded() {
         with(h) {
             npCard = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -138,7 +140,9 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun refreshNowPlaying() {
+    fun refreshNowPlaying() = guard { refreshNowPlayingUnguarded() }
+
+    private fun refreshNowPlayingUnguarded() {
         with(h) {
             val client = ha ?: return
             if (h.kidsCtl.kidsOn || !cfg.haEnabled) return

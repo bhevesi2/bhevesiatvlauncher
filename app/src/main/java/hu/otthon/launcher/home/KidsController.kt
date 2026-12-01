@@ -22,7 +22,7 @@ class KidsController(h: HomeActivity) : HomePart(h) {
 
     internal var kidsSentToSleep = ""
 
-    internal val onProfile: () -> Unit = {
+    internal val onProfile: () -> Unit = { guard {
         h.signature = ""
         if (h.resumed) {
             h.reload()
@@ -30,9 +30,11 @@ class KidsController(h: HomeActivity) : HomePart(h) {
             h.recos.loadReco()
             h.topBar.onMinute()
         }
-    }
+    } }
 
-    fun bindKids() {
+    fun bindKids() = guard { bindKidsUnguarded() }
+
+    private fun bindKidsUnguarded() {
         with(h) {
             val apps = cfg.kids.apps.mapNotNull { Apps.one(this, it) }
             kidsHome.bind(cfg, apps) { app ->
@@ -44,8 +46,10 @@ class KidsController(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun updateKids(force: Boolean) = guard { updateKidsUnguarded(force) }
+
     /** Time left and the sleep screen; Home Assistant's helpers are read at most once a minute. */
-    fun updateKids(force: Boolean) {
+    private fun updateKidsUnguarded(force: Boolean) {
         with(h) {
             val c = cfg
             val app = applicationContext
@@ -172,8 +176,10 @@ class KidsController(h: HomeActivity) : HomePart(h) {
 
     internal var pinAskedAt = 0L
 
+    fun askProfile() = guard { askProfileUnguarded() }
+
     /** Shows "Who's watching?" when the TV has just woken up or started. */
-    fun askProfile() {
+    private fun askProfileUnguarded() {
         with(h) {
             if (!Profile.askPending(this, cfg)) {
                 if (picker.visibility == View.VISIBLE && !cfg.kids.on) picker.visibility = View.GONE

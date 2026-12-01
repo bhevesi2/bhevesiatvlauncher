@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import hu.otthon.launcher.ui.CachedShader
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.ui.mixKey
@@ -203,7 +204,12 @@ class LandscapeView(context: Context) : View(context) {
         }
     }
 
+    // a background or a clock that cannot be drawn steps aside; the screen goes on without it
     override fun onDraw(canvas: Canvas) {
+        if (!Guard.draw("LandscapeView", canvas) { drawUnguarded(canvas) }) post { visibility = GONE }
+    }
+
+    private fun drawUnguarded(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val s = maxOf(w / 1920f, h / 1080f)

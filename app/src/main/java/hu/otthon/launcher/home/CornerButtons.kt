@@ -25,8 +25,11 @@ import hu.otthon.launcher.ui.label
 class CornerButtons(h: HomeActivity) : HomePart(h) {
     internal var hintFor: View? = null
 
+    fun iconButton(icon: Int, name: String, above: Boolean, onClick: () -> Unit): ImageView =
+        guarded({ ImageView(h).apply { visibility = View.GONE } }) { iconButtonUnguarded(icon, name, above, onClick) }
+
     /** Round icon-only button; no name label (the icons speak for themselves). */
-    fun iconButton(icon: Int, name: String, above: Boolean, onClick: () -> Unit): ImageView {
+    private fun iconButtonUnguarded(icon: Int, name: String, above: Boolean, onClick: () -> Unit): ImageView {
         with(h) {
             val v = ImageView(this)
             v.setImageResource(icon)
@@ -48,7 +51,9 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun addIcon(row: LinearLayout, v: View) {
+    fun addIcon(row: LinearLayout, v: View) = guard { addIconUnguarded(row, v) }
+
+    private fun addIconUnguarded(row: LinearLayout, v: View) {
         with(h) {
             val lp = if (v is ImageView) LinearLayout.LayoutParams(dp(40f), dp(40f)) else LinearLayout.LayoutParams(-2, -2)
             if (row.childCount > 0) lp.leftMargin = dp(8f)
@@ -209,7 +214,9 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun sceneIcon(item: HaItem): Int {
+    fun sceneIcon(item: HaItem): Int = guarded({ 0 }) { sceneIconUnguarded(item) }
+
+    private fun sceneIconUnguarded(item: HaItem): Int {
         with(h) {
             val e = item.entity + " " + item.label.lowercase()
             return when {

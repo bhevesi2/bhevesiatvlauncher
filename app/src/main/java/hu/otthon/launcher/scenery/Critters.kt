@@ -11,6 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.base.LowRam
 
 /**
@@ -260,8 +261,11 @@ class CritterLayer(ctx: Context, private val platforms: () -> List<View>) :
             val now = SystemClock.uptimeMillis()
             val dt = min(0.1f, (now - last) / 1000f)
             last = now
-            update(dt)
-            render()
+            // an error in them stops the critters, not the home screen
+            if (!Guard.run("Critters") { update(dt); render() }) {
+                running = false
+                return
+            }
             // about 30 frames a second is plenty for them and kind to the TV
             postDelayed(this, 33L)
         }

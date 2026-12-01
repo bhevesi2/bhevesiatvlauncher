@@ -1,5 +1,6 @@
 package hu.otthon.launcher.settings
 
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.SettingsActivity
 
 /**
@@ -8,6 +9,12 @@ import hu.otthon.launcher.SettingsActivity
  * inside `with(ui)`, and keeps its own state; it knows nothing of the other parts but their names.
  */
 abstract class SettingsPart(protected val ui: SettingsActivity) {
+    /** The part's name, in the log and for [Guard]. */
+    val part: String = javaClass.simpleName
+
+    /** Builds a page of this part behind its wall; false when it failed (the rest of the settings work on). */
+    fun build(page: () -> Unit): Boolean = Guard.run(part, page)
+
     /** The part's page in the menu. */
     abstract fun root()
 
