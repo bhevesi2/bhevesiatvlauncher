@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.time.ZonedDateTime
+import hu.otthon.launcher.home.AmbientController
 import hu.otthon.launcher.home.AnalogClock
 import hu.otthon.launcher.apps.AppTile
 import hu.otthon.launcher.apps.Apps
@@ -82,6 +83,7 @@ class HomeActivity : Activity() {
     internal val kidsCtl = KidsController(this)
     internal val favs = FavoritesRow(this)
     internal val focusMem = FocusMemory(this)
+    internal val ambient = AmbientController(this)
 
     internal lateinit var cfg: Config
     internal var ha: HaApi? = null
@@ -231,6 +233,7 @@ class HomeActivity : Activity() {
         // must not cut the page to its own first screenful, or the rows stay invisible
         root.clipChildren = false
         rootView = root
+        ambient.install(root)
         root.setBackgroundColor(Color.BLACK)
         backdrop = Backdrop(this)
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
@@ -723,6 +726,8 @@ class HomeActivity : Activity() {
         markUpdate()
         checkUpdates()
         recos.loadReco()
+        // after the focus is put back: the background follows it
+        Bg.main.post { ambient.resume() }
         if (ha != null) {
             Bg.main.post(statusLoop)
             Bg.main.post(npLoop)
@@ -739,6 +744,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        ambient.pause()
         // where the cursor was, to put it back there when the TV comes back from an app
         focusMem.returnTo = (currentFocus?.tag as? String)?.takeIf { !kidsCtl.kidsOn }
         // another app in front: a favourite being moved is put down where it is, a folder closes

@@ -173,4 +173,47 @@ class CoreTest {
         assertEquals(600, Schema.Kids.limit.get(JSONObject().put("limit", 9999)))
         assertEquals("Kids", Schema.Kids.name.get(JSONObject().put("name", "  ")))
     }
+
+    @Test
+    fun coloursFromPictures() {
+        assertEquals(0xFFFF0000.toInt(), Vivid.fromHsv(0f, 1f, 1f))
+        assertEquals(0xFF00FF00.toInt(), Vivid.fromHsv(120f, 1f, 1f))
+        val hsv = FloatArray(3)
+        Vivid.toHsv(0xFF0000FF.toInt(), hsv)
+        assertEquals(240f, hsv[0], 0.01f)
+        assertEquals(1f, hsv[1], 0.01f)
+        // a red banner with a white logo: red, fully bright
+        val red = IntArray(100) { if (it < 80) 0xFFD81F26.toInt() else 0xFFFFFFFF.toInt() }
+        val c = Vivid.of(red)!!
+        Vivid.toHsv(c, hsv)
+        assertTrue(hsv[0] < 5f || hsv[0] > 355f)
+        assertEquals(1f, hsv[2], 0.01f)
+        // grey and see-through pictures have no colour of their own
+        assertNull(Vivid.of(IntArray(100) { 0xFF808080.toInt() }))
+        assertNull(Vivid.of(IntArray(100) { 0x20FF0000 }))
+        assertEquals(0x80FF0000.toInt(), Vivid.mix(0xFFFF0000.toInt(), 0x00FF0000, 0.5f))
+        assertEquals(0xFF000000.toInt() or 0x7F7F7F, Vivid.mix(0xFF000000.toInt(), 0xFFFEFEFE.toInt(), 0.5f))
+        Vivid.toHsv(Vivid.dim(0xFFFF0000.toInt(), 0.5f), hsv)
+        assertEquals(0.5f, hsv[2], 0.01f)
+    }
+
+    @Test
+    fun liveBackgroundTimesAndPlaces() {
+        assertEquals(-1, Ambient.next(-1, 0))
+        assertEquals(0, Ambient.next(-1, 3))
+        assertEquals(0, Ambient.next(2, 3))
+        assertEquals(1f, Ambient.glowLeft(Ambient.HOLD_MS))
+        assertEquals(0.5f, Ambient.glowLeft(Ambient.HOLD_MS + Ambient.BACK_MS / 2), 0.001f)
+        assertEquals(0f, Ambient.glowLeft(Ambient.HOLD_MS + Ambient.BACK_MS))
+        // a wide picture: the hero area at the top right, touching the right edge
+        val wide = Ambient.place(1920, 1080, 16f / 9f)
+        assertEquals(1920, wide[2])
+        assertEquals(0, wide[1])
+        assertEquals(1920 - (1920 * 0.68f).toInt(), wide[4])
+        assertTrue(wide[2] - wide[0] >= wide[6] - wide[4] && wide[3] - wide[1] >= wide[7] - wide[5])
+        // a poster: the full height at the right edge
+        val tall = Ambient.place(1920, 1080, 2f / 3f)
+        assertEquals(1080, tall[3])
+        assertEquals(1920 - 720, tall[0])
+    }
 }

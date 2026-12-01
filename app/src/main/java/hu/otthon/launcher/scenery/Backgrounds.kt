@@ -51,12 +51,16 @@ object Backgrounds {
             list.add(Option("foto:${it.name}", title(it.name), if (n > 4) "Your photos: $n, a new one every hour" else "Your photos"))
         }
         if (Config.load(ctx).nas != null) list.add(Option(NasWallpapers.KEY, "Wallpapers (NAS)", NasWallpapers.describe(ctx)))
+        list.add(Option(LIVE, "Live recommendations", "Follows the focused app, like Google TV"))
         list.add(Option("alpine", "Alpine lake", "Illustration"))
         list.add(Option("hills", "Rolling hills", "Illustration"))
         return list
     }
 
     private fun title(name: String) = name.replace('_', ' ').replace('-', ' ').replaceFirstChar { it.uppercase() }
+
+    /** Google TV's background: a dark gradient that follows the focused app and its recommendations ([LiveRecoView]). */
+    const val LIVE = "live_reco"
 
     fun isPhoto(key: String) = key.startsWith("asset:") || key.startsWith("foto:") || key == NasWallpapers.KEY
 

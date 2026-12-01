@@ -26,6 +26,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         useLayer = ctx is HomeActivity || !LowRam.lite
     }
     private val snow = SnowView(ctx)
+    private val live = LiveRecoView(ctx).apply { visibility = GONE }
     private val photoA = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
     private val photoB = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
     private val dimView = View(ctx)
@@ -44,6 +45,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         // no black underneath: the landscape or the photo always covers the whole screen, and
         // every full-screen layer is painted again in every frame of a cursor move
         addView(landscape, LayoutParams(-1, -1))
+        addView(live, LayoutParams(-1, -1))
         addView(photoA, LayoutParams(-1, -1))
         addView(photoB, LayoutParams(-1, -1))
         addView(snow, LayoutParams(-1, -1))
@@ -67,8 +69,15 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
 
     private var nasLooking = false
 
+    /**
+     * The "Live recommendations" background, on the home screen while it is the one chosen: the
+     * home screen tells it which app has the focus. Null otherwise.
+     */
+    fun live(): LiveRecoView? = live.takeIf { it.visibility == VISIBLE && context is HomeActivity }
+
     /** The home screen, while another screen is in front on a weak TV: its photos let go. */
     fun release() {
+        live.clear()
         gen++
         key = null
         photoA.setImageDrawable(null)
@@ -88,6 +97,14 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
                 GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2633.toInt(), 0xFF0B0F14.toInt())
             )
             return
+        }
+        if (chosen == Backgrounds.LIVE) {
+            showLive()
+            return
+        }
+        if (live.visibility != GONE) {
+            live.clear()
+            live.visibility = GONE
         }
         // Christmas mode brings its own landscapes, a different one every hour
         // the NAS set: when its folder is due for another look, look first, then show
@@ -143,6 +160,29 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         } else {
             showLandscape(bg, phase, anim)
         }
+    }
+
+    /**
+     * Google TV's background in place of the landscape or the photos. Christmas mode keeps its
+     * cursor and critters but not its landscapes here: this background was chosen on purpose.
+     */
+    private fun showLive() {
+        if (key == Backgrounds.LIVE) return
+        key = Backgrounds.LIVE
+        gen++
+        snow.active = false
+        landscape.setWinter(null)
+        landscape.visibility = View.GONE
+        for (ph in listOf(photoA, photoB)) {
+            ph.animate().cancel()
+            ph.alpha = 0f
+            ph.setImageDrawable(null)
+            ph.visibility = View.GONE
+        }
+        front = null
+        live.visibility = View.VISIBLE
+        live.bringToFront()
+        dimView.bringToFront()
     }
 
     private fun showLandscape(style: String, p: Phase, animate: Boolean) {

@@ -89,6 +89,27 @@ class StartTest {
         home()
     }
 
+    /** The "Live recommendations" background: the home screen starts with it, and it follows the focus. */
+    @Test
+    fun homeLiveBackground() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { r -> r.put("background", "live_reco") }
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        idle()
+        frame(c.get())
+        org.junit.Assert.assertNotNull("the live background is on the home screen", c.get().backdrop.live())
+        // moving the focus round the screen: the background follows without trouble
+        c.get().window.decorView.findFocus()?.let { f ->
+            f.focusSearch(android.view.View.FOCUS_RIGHT)?.requestFocus()
+            f.focusSearch(android.view.View.FOCUS_DOWN)?.requestFocus()
+        }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(20))
+        frame(c.get())
+        c.pause().stop().destroy()
+        idle()
+        ConfigStore.edit(ctx) { r -> r.remove("background") }
+    }
+
     @Test
     fun homeKidsProfile() {
         val ctx = RuntimeEnvironment.getApplication()

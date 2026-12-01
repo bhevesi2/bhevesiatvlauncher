@@ -253,6 +253,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     fun feedLive(rows: List<Reco.Row>) {
         with(h) {
             lastRows = rows
+            ambient.rowsChanged()
             for (t in liveTiles) {
                 t.setPrograms(rows.flatMap { r -> r.programs.filter { it.pkg == t.app.pkg || (r.pkg == t.app.pkg && it.pkg.isBlank()) } })
             }

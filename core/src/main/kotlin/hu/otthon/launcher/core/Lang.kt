@@ -233,6 +233,7 @@ object Lang {
         "Home screen" to "Kezdőképernyő",
         "Idle" to "Tétlen",
         "Illustration" to "Illusztráció",
+        "Follows the focused app, like Google TV" to "A kijelölt apphoz igazodik, mint a Google TV",
         "In every app" to "Minden appban",
         "In every app, the launcher watches the colour buttons through an accessibility service, switched on over ADB by Home Assistant's Android TV integration. Only buttons that have an action are taken over; the others keep working as before in the apps, for example for teletext or the programme guide." to "A launcher minden appban egy kisegítő szolgáltatással figyeli a színes gombokat; ezt a Home Assistant Android TV integrációja kapcsolja be ADB-n. Csak azokat a gombokat veszi át, amelyekhez van művelet; a többi az appokban a megszokott módon működik, például teletexthez vagy a műsorújsághoz.",
         "Infrared remote that reaches the amplifier" to "Infraadó, amely eléri az erősítőt",

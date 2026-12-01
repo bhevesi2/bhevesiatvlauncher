@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.widget.FrameLayout
@@ -19,6 +18,7 @@ import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.ui.Neighbors
+import hu.otthon.launcher.core.Vivid
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -91,27 +91,7 @@ object AppColors {
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
         bmp.recycle()
-        val hsv = FloatArray(3)
-        var x = 0.0
-        var y = 0.0
-        var sat = 0.0
-        var weight = 0.0
-        for (c in px) {
-            if ((c ushr 24) < 160) continue
-            Color.colorToHSV(c, hsv)
-            if (hsv[2] < 0.2f || hsv[1] < 0.18f) continue
-            val wgt = (hsv[1] * hsv[1] * hsv[2]).toDouble()
-            val rad = Math.toRadians(hsv[0].toDouble())
-            x += Math.cos(rad) * wgt
-            y += Math.sin(rad) * wgt
-            sat += hsv[1] * wgt
-            weight += wgt
-        }
-        if (weight < px.size * 0.012) return NEUTRAL
-        var hue = Math.toDegrees(Math.atan2(y, x)).toFloat()
-        if (hue < 0) hue += 360f
-        val s = (sat / weight * 1.1).toFloat().coerceIn(0.5f, 0.92f)
-        return Color.HSVToColor(floatArrayOf(hue, s, 1f))
+        return Vivid.of(px) ?: NEUTRAL
     }
 }
 
