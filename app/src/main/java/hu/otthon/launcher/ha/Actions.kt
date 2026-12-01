@@ -29,7 +29,7 @@ object Actions {
     }
 
     /** Runs the default action for toggles and one-shot entities. Background thread only. */
-    fun fire(client: HaClient, item: HaItem) {
+    fun fire(client: HaApi, item: HaItem) {
         when (item.domain) {
             "scene", "script" -> client.call(item.domain, "turn_on", item.entity)
             "button", "input_button" -> client.call(item.domain, "press", item.entity)

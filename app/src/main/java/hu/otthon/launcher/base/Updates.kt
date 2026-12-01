@@ -9,8 +9,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.OffsetDateTime
 import hu.otthon.launcher.tv.Adb
-import hu.otthon.launcher.HomeActivity
-import hu.otthon.launcher.KeyService
 import hu.otthon.launcher.tv.LocalAdb
 
 /**

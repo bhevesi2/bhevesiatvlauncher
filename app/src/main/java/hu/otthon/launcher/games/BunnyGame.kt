@@ -21,7 +21,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
 import hu.otthon.launcher.base.Lang

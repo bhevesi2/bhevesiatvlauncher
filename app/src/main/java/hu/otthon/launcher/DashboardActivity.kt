@@ -35,7 +35,7 @@ import hu.otthon.launcher.dash.DashTile
 import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.Forecast
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.ui.Look
@@ -54,7 +54,7 @@ import hu.otthon.launcher.ui.weatherIcon
 class DashboardActivity : PanelActivity() {
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val historyExec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())

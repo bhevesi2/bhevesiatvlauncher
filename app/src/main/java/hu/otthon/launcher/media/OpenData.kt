@@ -20,7 +20,7 @@ import hu.otthon.launcher.base.Lang
  * film, and the year matches when the file has one), so a namesake does not slip in. Kept in the
  * same tables as TMDB's, with negative ids. Background thread.
  */
-object OpenData {
+object OpenData : MetadataSource {
     const val AGENT = "OtthonLauncher/1.0 (Android TV home screen; film library)"
 
     // ---------- TVmaze ----------
@@ -37,6 +37,9 @@ object OpenData {
     }
 
     /** The series [title] on TVmaze; its id (negative) when found and kept, else null. */
+    override fun find(ctx: Context, series: Boolean, title: String, year: Int?, lang: String): Long? =
+        if (series) series(ctx, title, year) else film(ctx, title, year)
+
     fun series(ctx: Context, title: String, year: Int?): Long? {
         val found = JSONArray(maze("/search/shows?q=" + enc(title)) ?: return null)
         val want = MusicInfo.norm(title)

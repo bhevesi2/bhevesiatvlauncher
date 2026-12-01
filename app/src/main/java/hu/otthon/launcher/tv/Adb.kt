@@ -5,7 +5,7 @@ import org.json.JSONObject
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.ui.label
 
 /**
@@ -92,7 +92,7 @@ object Adb {
     }
 
     /** This TV among Home Assistant's players: the ADB integration names it after its address. */
-    private fun findTv(client: HaClient): String? {
+    private fun findTv(client: HaApi): String? {
         val players = client.states().filter { it.domain == "media_player" }
         val ip = Apps.localIp()?.replace('.', '_')
         return players.firstOrNull { ip != null && it.id.contains(ip) }?.id

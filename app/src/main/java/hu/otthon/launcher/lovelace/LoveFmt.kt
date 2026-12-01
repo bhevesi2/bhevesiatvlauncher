@@ -9,10 +9,8 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.base.Lang
-import hu.otthon.launcher.scenery.eye
 import hu.otthon.launcher.ui.weatherIcon
 
 /** How Home Assistant puts states, numbers and times into words, and the colours it gives them. */

@@ -6,7 +6,7 @@ import android.os.PowerManager
 import org.json.JSONObject
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Prefs
@@ -77,7 +77,7 @@ object TvState {
     } catch (e: Exception) { null }?.trim()?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
     /** Sends the state when it changed, or when five minutes passed. Background thread only. */
-    fun report(ctx: Context, cfg: Config, client: HaClient, force: Boolean = false) {
+    fun report(ctx: Context, cfg: Config, client: HaApi, force: Boolean = false) {
         if (!cfg.reportState) return
         val st = state(ctx)
         val now = System.currentTimeMillis()

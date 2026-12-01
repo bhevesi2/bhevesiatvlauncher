@@ -28,7 +28,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ha.Detection
 import hu.otthon.launcher.dash.DetectionCard
 import hu.otthon.launcher.ha.Frigate
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.dash.LiveVideo
 import hu.otthon.launcher.ui.Look
@@ -47,7 +47,7 @@ import hu.otthon.launcher.ui.rounded
 class CamerasActivity : PanelActivity() {
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 

@@ -19,7 +19,6 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
-import hu.otthon.launcher.tv.Controllers
 import hu.otthon.launcher.lovelace.EvenGrid
 import hu.otthon.launcher.lovelace.FocusBox
 import hu.otthon.launcher.ui.FocusGlide

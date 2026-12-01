@@ -32,7 +32,7 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
@@ -82,7 +82,7 @@ class MaActivity : PanelActivity() {
     private class Player(val id: String, val name: String, val state: String)
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
     private var gen = 0

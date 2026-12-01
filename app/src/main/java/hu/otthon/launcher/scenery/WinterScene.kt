@@ -17,7 +17,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.CachedShader
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.base.Phase

@@ -34,7 +34,7 @@ fun sameOrigin(url: String, base: String): Boolean = try {
 } catch (e: Exception) { false }
 
 /** Minimal Home Assistant REST client. Call only from background threads. */
-class HaClient(private val base: String, private val token: String) {
+class HaClient(private val base: String, private val token: String) : HaApi {
 
     private fun open(path: String, readMs: Int = 6000): HttpURLConnection {
         val foreign = path.startsWith("http") && !sameOrigin(path, base)
@@ -58,13 +58,9 @@ class HaClient(private val base: String, private val token: String) {
         }
     }
 
-    fun state(entity: String): JSONObject = getJson("/api/states/$entity")
+    override fun state(entity: String): JSONObject = getJson("/api/states/$entity")
 
-    fun call(domain: String, service: String, entity: String) {
-        call(domain, service, JSONObject().put("entity_id", entity))
-    }
-
-    fun call(domain: String, service: String, data: JSONObject, readMs: Int = 6000) {
+    override fun call(domain: String, service: String, data: JSONObject, readMs: Int) {
         val c = open("/api/services/$domain/$service", readMs)
         try {
             c.requestMethod = "POST"
@@ -78,7 +74,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Fires an event on Home Assistant's event bus (POST /api/events/<type>). */
-    fun fireEvent(type: String, data: JSONObject) {
+    override fun fireEvent(type: String, data: JSONObject) {
         val c = open("/api/events/$type")
         try {
             c.requestMethod = "POST"
@@ -95,7 +91,7 @@ class HaClient(private val base: String, private val token: String) {
      * Sets the state of an entity of the launcher's own (POST /api/states): Home Assistant shows
      * it like any sensor until it restarts, so it is sent again now and then.
      */
-    fun setState(entity: String, state: String, attributes: JSONObject) {
+    override fun setState(entity: String, state: String, attributes: JSONObject) {
         val c = open("/api/states/$entity")
         try {
             c.requestMethod = "POST"
@@ -109,7 +105,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Calls a service that answers with data (Music Assistant's library, search) and returns that answer. */
-    fun callResponse(domain: String, service: String, data: JSONObject, readMs: Int = 15000): JSONObject {
+    override fun callResponse(domain: String, service: String, data: JSONObject, readMs: Int): JSONObject {
         val c = open("/api/services/$domain/$service?return_response", readMs)
         try {
             c.requestMethod = "POST"
@@ -125,7 +121,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Renders a template in Home Assistant and returns the text. Needs an administrator's token. */
-    fun template(template: String): String {
+    override fun template(template: String): String {
         val c = open("/api/template", 10000)
         try {
             c.requestMethod = "POST"
@@ -139,12 +135,10 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Server info: version, latitude, longitude. Throws if the API does not answer. */
-    fun config(): JSONObject = getJson("/api/config")
-
-    fun ping(): String = config().optString("version", "?")
+    override fun config(): JSONObject = getJson("/api/config")
 
     /** Every entity with its friendly name and state, read as a stream to keep memory low. */
-    fun states(): List<EntityInfo> {
+    override fun states(): List<EntityInfo> {
         val c = open("/api/states", 20000)
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
@@ -189,7 +183,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** State changes of one entity over the last [hours], oldest first. */
-    fun history(entity: String, hours: Int): List<Pair<Long, String>> {
+    override fun history(entity: String, hours: Int): List<Pair<Long, String>> {
         val end = Instant.now()
         val start = end.minusSeconds(hours * 3600L)
         val path = "/api/history/period/$start?filter_entity_id=$entity&end_time=$end&minimal_response&no_attributes"
@@ -227,7 +221,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Calendars: entity id and name. */
-    fun calendars(): List<Pair<String, String>> {
+    override fun calendars(): List<Pair<String, String>> {
         val c = open("/api/calendars")
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
@@ -241,10 +235,8 @@ class HaClient(private val base: String, private val token: String) {
         }
     }
 
-    data class Event(val summary: String, val start: java.time.LocalDateTime, val allDay: Boolean, val calendar: String)
-
     /** Events of a calendar between two times, in the TV's time zone. */
-    fun events(calendar: String, name: String, from: Instant, to: Instant): List<Event> {
+    override fun events(calendar: String, name: String, from: Instant, to: Instant): List<HaApi.Event> {
         val c = open("/api/calendars/$calendar?start=$from&end=$to", 10000)
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
@@ -260,17 +252,15 @@ class HaClient(private val base: String, private val token: String) {
                     time.isNotBlank() -> OffsetDateTime.parse(time).atZoneSameInstant(zone).toLocalDateTime()
                     else -> return@mapNotNull null
                 }
-                Event(o.optString("summary", ""), start, date.isNotBlank(), name)
+                HaApi.Event(o.optString("summary", ""), start, date.isNotBlank(), name)
             }
         } finally {
             c.disconnect()
         }
     }
 
-    data class TodoItem(val uid: String, val summary: String)
-
     /** Items still to do on a to-do list. */
-    fun todoItems(entity: String): List<TodoItem> {
+    override fun todoItems(entity: String): List<HaApi.TodoItem> {
         val c = open("/api/services/todo/get_items?return_response", 10000)
         try {
             c.requestMethod = "POST"
@@ -282,7 +272,7 @@ class HaClient(private val base: String, private val token: String) {
             val arr = root.optJSONObject("service_response")?.optJSONObject(entity)?.optJSONArray("items") ?: return emptyList()
             return (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                TodoItem(o.optString("uid"), o.optString("summary"))
+                HaApi.TodoItem(o.optString("uid"), o.optString("summary"))
             }
         } finally {
             c.disconnect()
@@ -290,10 +280,9 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Daily forecast from a weather entity. */
-    fun forecast(entity: String): List<Forecast> = forecast(entity, "daily")
 
     /** Forecast of a weather entity: "daily" or "hourly". */
-    fun forecast(entity: String, type: String): List<Forecast> {
+    override fun forecast(entity: String, type: String): List<Forecast> {
         val c = open("/api/services/weather/get_forecasts?return_response", 12000)
         try {
             c.requestMethod = "POST"
@@ -317,7 +306,7 @@ class HaClient(private val base: String, private val token: String) {
     }
 
     /** Fetches an image; with maxW > 0 it is downsampled to roughly that width. */
-    fun bitmap(path: String, maxW: Int = 0, readMs: Int = 6000): Bitmap? {
+    override fun bitmap(path: String, maxW: Int, readMs: Int): Bitmap? {
         val c = open(path, readMs)
         try {
             if (c.responseCode != 200) return null

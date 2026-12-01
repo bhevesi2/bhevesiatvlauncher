@@ -38,7 +38,7 @@ object Frigate {
     private val cams = HashMap<String, Cam?>()
 
     /** Reads the camera's attributes once (background thread). */
-    fun cam(client: HaClient, entity: String): Cam? {
+    fun cam(client: HaApi, entity: String): Cam? {
         synchronized(cams) { if (cams.containsKey(entity)) return cams[entity] }
         val a = try { client.state(entity).optJSONObject("attributes") } catch (e: Exception) { return null }
         val name = a?.optString("camera_name").orEmpty()

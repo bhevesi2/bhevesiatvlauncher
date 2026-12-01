@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.Normalizer
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.Prefs
 
 /**
@@ -130,7 +130,7 @@ object MusicInfo {
      * albums and fetches what is not kept yet. Slow on purpose: TheAudioDB's free key allows 30
      * questions a minute, a library of a few hundred albums takes half an hour or so.
      */
-    fun prefetch(ctx: Context, client: HaClient?, force: Boolean = false) {
+    fun prefetch(ctx: Context, client: HaApi?, force: Boolean = false) {
         if (client == null || prefetching) return
         val p = Prefs.of(ctx)
         if (!p.getBoolean("ma_present", true)) return

@@ -15,7 +15,6 @@ import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.PopupService
 import hu.otthon.launcher.home.QuickPanel
 import hu.otthon.launcher.base.Schema
-import hu.otthon.launcher.ui.dp
 
 /**
  * The red, green, yellow and blue buttons of the remote, each with a Home Assistant action: a

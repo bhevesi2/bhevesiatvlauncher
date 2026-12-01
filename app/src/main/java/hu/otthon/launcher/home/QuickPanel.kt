@@ -34,7 +34,7 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.tv.Inputs
@@ -189,7 +189,7 @@ object QuickPanel {
         private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         private var inSub = false
         private var popupsOn = cfg.popups
-        private val ha: HaClient? = cfg.client()
+        private val ha: HaApi? = cfg.client()
 
         init {
             isFocusable = false

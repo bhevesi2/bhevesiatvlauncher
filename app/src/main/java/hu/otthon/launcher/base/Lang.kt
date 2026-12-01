@@ -4,20 +4,6 @@ import android.content.Context
 import android.widget.TextView
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import hu.otthon.launcher.apps.Apps
-import hu.otthon.launcher.tv.Controllers
-import hu.otthon.launcher.apps.Folders
-import hu.otthon.launcher.ha.Frigate
-import hu.otthon.launcher.games.Games
-import hu.otthon.launcher.tv.Inputs
-import hu.otthon.launcher.kids.Kids
-import hu.otthon.launcher.ui.Look
-import hu.otthon.launcher.games.RetroArch
-import hu.otthon.launcher.storage.Storage
-import hu.otthon.launcher.scenery.bunny
-import hu.otthon.launcher.scenery.carrot
-import hu.otthon.launcher.ui.chip
-import hu.otthon.launcher.ui.label
 
 /**
  * The launcher's language: English (the default) or Hungarian, chosen in Settings › Appearance.

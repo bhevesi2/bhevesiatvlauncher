@@ -97,46 +97,21 @@ object Storage {
     /** One thing in a folder. [path] is from the share's root (or the drive's root, for USB). */
     data class Entry(val name: String, val path: String, val dir: Boolean, val size: Long, val modified: Long)
 
-    private val SKIP = Regex("^[.@#]|^\\\$RECYCLE|^System Volume Information$", RegexOption.IGNORE_CASE)
+    internal val SKIP = Regex("^[.@#]|^\\\$RECYCLE|^System Volume Information$", RegexOption.IGNORE_CASE)
 
     /**
      * What is in [dir] of [p] (folders first, then files, by name); for USB, [dir] is an absolute
      * path, or "" for the list of drives. Background thread.
      */
-    fun list(ctx: Context, p: Place, dir: String): List<Entry> {
-        val out = ArrayList<Entry>()
-        if (!p.smb) {
-            if (dir.isEmpty()) {
-                for (r in MediaLib.usbRoots(ctx)) out.add(Entry(r.name, r.absolutePath, true, 0L, r.lastModified()))
-                return out
-            }
-            for (f in File(dir).listFiles() ?: emptyArray()) {
-                if (SKIP.containsMatchIn(f.name)) continue
-                out.add(Entry(f.name, f.absolutePath, f.isDirectory, if (f.isDirectory) 0L else f.length(), f.lastModified()))
-            }
-        } else {
-            MediaLib.openShareWith(p.src, password(ctx, p)).use { s ->
-                for (f in s.share.list(dir.replace('/', '\\'))) {
-                    val name = f.fileName
-                    if (name == "." || name == ".." || SKIP.containsMatchIn(name)) continue
-                    val isDir = (f.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
-                    out.add(Entry(name, if (dir.isEmpty()) name else "$dir\\$name", isDir, if (isDir) 0L else f.endOfFile, f.lastWriteTime.toEpochMillis()))
-                }
-            }
-        }
-        return out.sortedWith(compareBy({ !it.dir }, { it.name.lowercase() }))
-    }
+    fun list(ctx: Context, p: Place, dir: String): List<Entry> =
+        files(ctx, p).list(dir).sortedWith(compareBy({ !it.dir }, { it.name.lowercase() }))
 
     /** The bytes of a file (a picture to show), at most [max] of them. Background thread. */
-    fun read(ctx: Context, p: Place, path: String, max: Long = 40L shl 20): ByteArray? {
-        if (!p.smb) return File(path).takeIf { it.length() <= max }?.readBytes()
-        MediaLib.openShareWith(p.src, password(ctx, p)).use { s ->
-            s.share.openFile(path, java.util.EnumSet.of(com.hierynomus.msdtyp.AccessMask.GENERIC_READ), null,
-                com.hierynomus.mssmb2.SMB2ShareAccess.ALL, com.hierynomus.mssmb2.SMB2CreateDisposition.FILE_OPEN, null).use { f ->
-                if (f.fileInformation.standardInformation.endOfFile > max) return null
-                return f.inputStream.use { it.readBytes() }
-            }
-        }
+    fun read(ctx: Context, p: Place, path: String, max: Long = 40L shl 20): ByteArray? = files(ctx, p).read(path, max)
+
+    /** What reads a place's files: the USB drives or a share. Tests replace it. */
+    @Volatile var files: (Context, Place) -> FileSource = { ctx, p ->
+        if (p.smb) SmbFiles(p.src, password(ctx, p)) else UsbFiles(ctx)
     }
 
     /** The kind of a file by its name: "video", "picture" or "". */

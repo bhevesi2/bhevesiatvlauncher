@@ -45,7 +45,7 @@ import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.base.Follow
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ui.Glow
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.home.HomeSlots
 import hu.otthon.launcher.tv.Inputs
@@ -90,7 +90,7 @@ import hu.otthon.launcher.ui.weatherIcon
 class HomeActivity : Activity() {
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private var signature = ""
 
     private lateinit var backdrop: Backdrop
@@ -1650,7 +1650,7 @@ class HomeActivity : Activity() {
     @Volatile private var ownMaAt = 0L
 
     /** Background thread. */
-    private fun findOwnMa(client: HaClient): List<String> {
+    private fun findOwnMa(client: HaApi): List<String> {
         val ip = Apps.localIp()?.replace('.', '_') ?: ""
         val adb = cfg.adbEntity ?: ""
         val t = "{% set ma = integration_entities('music_assistant') | select('match', 'media_player') | list %}" +

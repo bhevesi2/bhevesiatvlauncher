@@ -13,7 +13,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import hu.otthon.launcher.base.Bg
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Prefs

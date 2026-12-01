@@ -34,7 +34,6 @@ import hu.otthon.launcher.base.FavStore
 import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.apps.Folders
-import hu.otthon.launcher.ha.Frigate
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.home.HomeSlots
@@ -48,7 +47,6 @@ import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.lovelace.Lovelace
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
-import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.ui.PanelActivity

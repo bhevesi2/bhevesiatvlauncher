@@ -30,7 +30,8 @@ import hu.otthon.launcher.lovelace.FlowRow
 import hu.otthon.launcher.lovelace.FocusBox
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.lovelace.GridFlow
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.Ha
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.lovelace.HaMeta
 import hu.otthon.launcher.ui.IconView
 import hu.otthon.launcher.base.Lang
@@ -63,7 +64,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         private set
 
     private lateinit var cfg: Config
-    private var client: HaClient? = null
+    private var client: HaApi? = null
     private var live: LiveHa? = null
     private val exec = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
@@ -331,7 +332,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
             showMessage("Home Assistant is not set up yet. Open Settings › Home Assistant.")
             return
         }
-        client = HaClient(url, token)
+        client = Ha.connect(url, token)
         live = LiveHa(url, token, { changed(it) }, { on -> link.text = if (on) "" else Lang.tr("Reconnecting…") }).start()
         tick()
         load(path, keepView = true)

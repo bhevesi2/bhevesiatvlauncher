@@ -9,8 +9,6 @@ import org.json.JSONObject
 import java.time.ZonedDateTime
 import kotlin.math.cos
 import kotlin.math.sin
-import hu.otthon.launcher.apps.Apps
-import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.base.Schema
 
 /**

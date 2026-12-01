@@ -9,13 +9,11 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.CrashLog
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.Ha
 import hu.otthon.launcher.ha.HaSocket
 import hu.otthon.launcher.ha.HaWs
 import hu.otthon.launcher.base.Lang
-import hu.otthon.launcher.ui.dp
 
 /**
  * The lasting link to Home Assistant while a dashboard is open: the states of its entities
@@ -148,7 +146,7 @@ class LiveHa(
             // no live link at the moment: the same over REST
             val body = JSONObject(data?.toString() ?: "{}")
             target?.let { t -> for (k in t.keys()) body.put(k, t.opt(k)) }
-            val err = try { HaClient(base, token).call(domain, service, body); null } catch (e: Exception) { e.message ?: "failed" }
+            val err = try { Ha.connect(base, token).call(domain, service, body); null } catch (e: Exception) { e.message ?: "failed" }
             main.post { done(err) }
         }
     }

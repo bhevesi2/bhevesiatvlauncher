@@ -9,7 +9,8 @@ import java.io.File
 import java.io.InputStream
 import hu.otthon.launcher.tv.AmpRemote
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.Ha
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.home.HomeSlots
 import hu.otthon.launcher.kids.Kids
 import hu.otthon.launcher.storage.NasSource
@@ -129,7 +130,7 @@ data class Config(
     val haEnabled: Boolean get() = haOn && !haUrl.isNullOrBlank() && !haToken.isNullOrBlank()
 
     /** A Home Assistant client, or null when Home Assistant is not set up or switched off. */
-    fun client(): HaClient? = if (haEnabled) HaClient(haUrl!!, haToken!!) else null
+    fun client(): HaApi? = if (haEnabled) Ha.connect(haUrl!!, haToken!!) else null
 
     /** The live stream of a camera entity, or null when live video is off. */
     fun stream(camera: String): String? {

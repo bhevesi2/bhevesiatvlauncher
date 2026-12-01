@@ -22,7 +22,7 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.PanelActivity
@@ -61,7 +61,7 @@ class MusicActivity : PanelActivity() {
     }
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
     private var active = false
@@ -415,7 +415,7 @@ class MusicActivity : PanelActivity() {
     }
 
     /** The Roon zones, from Home Assistant; without them, every player that is playing right now. */
-    private fun findZones(client: HaClient): List<String> {
+    private fun findZones(client: HaApi): List<String> {
         val roon = try {
             val text = client.template("{{ integration_entities('roon') | select('match', 'media_player') | list | tojson }}")
             val arr = JSONArray(text.trim())

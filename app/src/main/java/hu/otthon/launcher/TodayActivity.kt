@@ -26,7 +26,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.dash.DashTile
 import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.ha.Forecast
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.ui.PanelActivity
@@ -44,7 +44,7 @@ import hu.otthon.launcher.ui.weatherIcon
 class TodayActivity : PanelActivity() {
 
     private lateinit var cfg: Config
-    private var ha: HaClient? = null
+    private var ha: HaApi? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
     private var active = false
@@ -66,9 +66,9 @@ class TodayActivity : PanelActivity() {
     private class Data {
         var attention = ArrayList<Pair<String, String>>()
         var hourly: List<Forecast> = emptyList()
-        var events: List<HaClient.Event> = emptyList()
+        var events: List<HaApi.Event> = emptyList()
         var calendarsOk = true
-        val todos = ArrayList<Triple<HaItem, String, List<HaClient.TodoItem>?>>()
+        val todos = ArrayList<Triple<HaItem, String, List<HaApi.TodoItem>?>>()
         var people = ArrayList<Pair<String, String>>()
         var weather: JSONObject? = null
         var sun: JSONObject? = null
@@ -317,7 +317,7 @@ class TodayActivity : PanelActivity() {
         return box
     }
 
-    private fun done(list: String, item: HaClient.TodoItem) {
+    private fun done(list: String, item: HaApi.TodoItem) {
         val client = ha ?: return
         try {
             exec.execute {

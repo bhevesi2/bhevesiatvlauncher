@@ -1,0 +1,124 @@
+package hu.otthon.launcher
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.time.Instant
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ha.EntityInfo
+import hu.otthon.launcher.ha.Forecast
+import hu.otthon.launcher.ha.Ha
+import hu.otthon.launcher.ha.HaApi
+import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.media.MetadataSource
+import hu.otthon.launcher.storage.FileSource
+import hu.otthon.launcher.storage.Storage
+
+/**
+ * The places where the launcher reaches outside (Home Assistant, the files, the film lookups) can be
+ * answered by a test: each is reached through one replaceable entry ([Ha.connect], [Storage.files],
+ * [MediaLib.metadata]), and the code behind it works the same with what a test gives it.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SeamTest {
+    private val ctx: Context get() = RuntimeEnvironment.getApplication()
+    private val haBefore = Ha.connect
+    private val filesBefore = Storage.files
+    private val metadataBefore = MediaLib.metadata
+
+    @After
+    fun restore() {
+        Ha.connect = haBefore
+        Storage.files = filesBefore
+        MediaLib.metadata = metadataBefore
+    }
+
+    @Test
+    fun homeAssistantComesFromConnect() {
+        var asked: Pair<String, String>? = null
+        val fake = FakeHa()
+        Ha.connect = { url, token -> asked = url to token; fake }
+        val cfg = Config.parse(JSONObject().put("ha_url", "http://ha.local:8123/").put("ha_token", "t0k"))
+        assertSame(fake, cfg.client())
+        assertEquals("http://ha.local:8123" to "t0k", asked)
+        assertEquals("2026.12", cfg.client()!!.ping())
+        // switched off: no client at all
+        assertNull(Config.parse(JSONObject().put("ha_url", "http://ha.local:8123").put("ha_token", "t0k").put("ha_on", false)).client())
+    }
+
+    @Test
+    fun filesListedFoldersFirstByName() {
+        Storage.files = { _, _ ->
+            object : FileSource {
+                override fun list(dir: String) = listOf(
+                    Storage.Entry("b.jpg", "b.jpg", false, 10, 0), Storage.Entry("Zene", "Zene", true, 0, 0),
+                    Storage.Entry("a.mkv", "a.mkv", false, 20, 0), Storage.Entry("filmek", "filmek", true, 0, 0)
+                )
+                override fun read(path: String, max: Long) = if (path == "a.mkv") byteArrayOf(1, 2, 3) else null
+            }
+        }
+        val place = Storage.Place("usb", Storage.Use.LIBRARY, MediaLib.Source("usb", "USB", "usb", "", "", "", ""))
+        assertEquals(listOf("filmek", "Zene", "a.mkv", "b.jpg"), Storage.list(ctx, place, "").map { it.name })
+        assertEquals(3, Storage.read(ctx, place, "a.mkv")!!.size)
+    }
+
+    @Test
+    fun titlesAskedOfTheSourcesInTurn() {
+        val db = MediaLib.Db.of(ctx).writableDatabase
+        db.delete("files", null, null)
+        db.delete("misses", null, null)
+        fun file(path: String, title: String) = db.insert("files", null, ContentValues().apply {
+            put("source", "t"); put("path", path); put("series", 0); put("title", title); put("seen", 1)
+        })
+        file("a.mkv", "Known only to the second")
+        file("b.mkv", "Not reachable now")
+        val asked = ArrayList<String>()
+        val first = object : MetadataSource {
+            override fun find(ctx: Context, series: Boolean, title: String, year: Int?, lang: String): Long? {
+                asked.add("1:$title")
+                if (title == "Not reachable now") throw java.io.IOException("offline")
+                return null
+            }
+        }
+        val second = object : MetadataSource {
+            override fun find(ctx: Context, series: Boolean, title: String, year: Int?, lang: String): Long? {
+                asked.add("2:$title"); return 42L
+            }
+        }
+        MediaLib.metadata = { listOf(first, second) }
+        assertEquals(1, MediaLib.enrich(ctx))
+        assertEquals(listOf("1:Known only to the second", "2:Known only to the second", "1:Not reachable now"), asked)
+        db.rawQuery("SELECT title, tmdb FROM files ORDER BY path", null).use { c ->
+            c.moveToNext(); assertEquals(42L, c.getLong(1))
+            // not reachable: neither found nor kept as a miss, asked again next time
+            c.moveToNext(); assertEquals(true, c.isNull(1))
+        }
+        db.rawQuery("SELECT COUNT(*) FROM misses", null).use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+    }
+
+    private class FakeHa : HaApi {
+        override fun state(entity: String) = JSONObject()
+        override fun call(domain: String, service: String, data: JSONObject, readMs: Int) {}
+        override fun fireEvent(type: String, data: JSONObject) {}
+        override fun setState(entity: String, state: String, attributes: JSONObject) {}
+        override fun callResponse(domain: String, service: String, data: JSONObject, readMs: Int) = JSONObject()
+        override fun template(template: String) = ""
+        override fun config(): JSONObject = JSONObject().put("version", "2026.12")
+        override fun states() = emptyList<EntityInfo>()
+        override fun history(entity: String, hours: Int) = emptyList<Pair<Long, String>>()
+        override fun calendars() = emptyList<Pair<String, String>>()
+        override fun events(calendar: String, name: String, from: Instant, to: Instant) = emptyList<HaApi.Event>()
+        override fun todoItems(entity: String) = emptyList<HaApi.TodoItem>()
+        override fun forecast(entity: String, type: String) = emptyList<Forecast>()
+        override fun bitmap(path: String, maxW: Int, readMs: Int): Bitmap? = null
+    }
+}

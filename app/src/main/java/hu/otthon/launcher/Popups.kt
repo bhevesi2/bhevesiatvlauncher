@@ -29,7 +29,7 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
-import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.ha.HaWatch
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.base.Lang
@@ -158,7 +158,7 @@ class PopupService : Service() {
     private lateinit var worker: HandlerThread
     private lateinit var bg: Handler
     private var cfg: Config? = null
-    private var client: HaClient? = null
+    private var client: HaApi? = null
     private val last = HashMap<String, String>()
     private var primed = false
 
@@ -386,7 +386,7 @@ class PopupService : Service() {
     } catch (e: Exception) { null }
 
     /** The last day's notifications and alerts from Home Assistant's history, into the list. */
-    private fun backfill(c: Config, api: HaClient) {
+    private fun backfill(c: Config, api: HaApi) {
         if (backfilling) return
         backfilling = true
         backfilledAt = System.currentTimeMillis()
@@ -576,7 +576,7 @@ class PopupService : Service() {
      * same text sent twice still counts as new. A notification older than two minutes is not shown
      * (the TV was just switched on, or the service just started).
      */
-    private fun checkNote(c: Config, api: HaClient, screenOn: Boolean) {
+    private fun checkNote(c: Config, api: HaApi, screenOn: Boolean) {
         val raw = try { api.state(c.notifyEntity).optString("state") } catch (e: Exception) { null } ?: return
         val before = lastNote
         lastNote = raw
