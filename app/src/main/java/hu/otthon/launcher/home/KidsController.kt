@@ -1,0 +1,218 @@
+package hu.otthon.launcher.home
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import hu.otthon.launcher.tv.Adb
+import hu.otthon.launcher.apps.Apps
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.HomeActivity
+import hu.otthon.launcher.kids.KidsTime
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.kids.PinGuard
+import hu.otthon.launcher.kids.PinPad
+import hu.otthon.launcher.ui.Popup
+import hu.otthon.launcher.kids.Profile
+import hu.otthon.launcher.ui.label
+
+/** The kids profile on the home screen: switching profiles, the time left and bedtime, sending the TV to sleep, the PIN. */
+class KidsController(h: HomeActivity) : HomePart(h) {
+    internal var kidsOn = false
+
+    internal var kidsAsleepSince = 0L
+
+    internal var kidsSentToSleep = ""
+
+    internal val onProfile: () -> Unit = {
+        h.signature = ""
+        if (h.resumed) {
+            h.reload()
+            h.critters?.setCount(h.cfg.critters, h.cfg.christmas)
+            h.recos.loadReco()
+            h.topBar.onMinute()
+        }
+    }
+
+    fun bindKids() {
+        with(h) {
+            val apps = cfg.kids.apps.mapNotNull { Apps.one(this, it) }
+            kidsHome.bind(cfg, apps) { app ->
+                if (!Apps.launch(this, app.pkg)) kidsHome.say("${app.label} does not open 🙈")
+            }
+            kidsHome.reco.onHold = null
+            kidsHome.firstTile()?.requestFocus() ?: kidsHome.avatar.requestFocus()
+            updateKids(force = true)
+    }
+    }
+
+    /** Time left and the sleep screen; Home Assistant's helpers are read at most once a minute. */
+    fun updateKids(force: Boolean) {
+        with(h) {
+            val c = cfg
+            val app = applicationContext
+            Bg.run({
+                KidsTime.refresh(c, force)
+                KidsTime.status(app, c)
+            }) { st ->
+                if (st == null || !kidsOn) return@run
+                kidsHome.showStatus(st)
+                sleepTvLater(st)
+            }
+    }
+    }
+
+    /**
+     * Ten minutes after the sleep screen came up for bedtime or the end of the day's time, the TV
+     * goes to sleep too (once a day, through Home Assistant's ADB connection).
+     */
+    fun sleepTvLater(st: KidsTime.Status) {
+        with(h) {
+            val r = st.blocked
+            if (r != KidsTime.Reason.BEDTIME && r != KidsTime.Reason.USED_UP) {
+                kidsAsleepSince = 0L
+                return
+            }
+            val now = System.currentTimeMillis()
+            if (kidsAsleepSince == 0L) kidsAsleepSince = now
+            val today = java.time.LocalDate.now().toString() + r.name
+            if (now - kidsAsleepSince >= 10 * 60_000L && kidsSentToSleep != today && cfg.haEnabled) {
+                kidsSentToSleep = today
+                Adb.run(this, cfg, "input keyevent KEYCODE_SLEEP") { }
+            }
+    }
+    }
+
+    /** The avatar on the kids screen: back to the grown-ups' profile, with the PIN. */
+    fun leaveKids() {
+        with(h) {
+            withPin({ kidsHome.say("That's not the PIN 🔒") }) { Profile.set(this, false) }
+    }
+    }
+
+    /**
+     * Asks for the PIN (Home Assistant's newest one, read first) and runs [ok] when it is right.
+     * Without a PIN [ok] runs straight away.
+     */
+    /** The sleep screen's "More time": a grown-up's PIN, then how much. Only on this TV. */
+    fun moreKidsTime() {
+        with(h) {
+            withPin({ kidsHome.say("That's not the PIN") }, Lang.tr("More time")) {
+                val minutes = listOf(15, 30, 60)
+                Popup.menu(this, Lang.tr("More time"), listOf("+15 min", "+30 min", "+1 h")) { i ->
+                    KidsTime.grant(this, minutes[i])
+                    updateKids(force = false)
+                    kidsHome.say("🎁 +" + (if (minutes[i] == 60) "1 h" else "${minutes[i]} min"))
+                }
+            }
+    }
+    }
+
+    fun withPin(wrong: () -> Unit, ok: () -> Unit) = with(h) {
+        withPin(wrong, null, ok)
+    }
+
+    fun withPin(wrong: () -> Unit, title: String?, ok: () -> Unit) {
+        with(h) {
+            // one PIN question at a time; one left open by a failure does not block the next for long
+            val now = android.os.SystemClock.uptimeMillis()
+            if (pinAsked && now - pinAskedAt < 20_000L) return
+            // too many wrong tries: a while before the next one (a 4-digit PIN is not to be guessed)
+            val wait = PinGuard.waitSeconds(this)
+            if (wait > 0) {
+                val text = Lang.tr("Too many wrong tries: try again in") + " " + (if (wait >= 60) "${(wait + 59) / 60} min" else "$wait s")
+                if (kidsOn) kidsHome.say(text) else picker.say(text)
+                return
+            }
+            pinAsked = true
+            pinAskedAt = now
+            val c = cfg
+            val app = applicationContext
+            val kept = try { KidsTime.pin(this, c) } catch (e: Exception) { CrashLog.note(e); "" }
+            val head = title ?: "${c.kids.mainName}'s profile"
+            // The PIN Home Assistant has now: asked in the background while the PIN is typed (a slow
+            // Home Assistant must not keep the question from coming up).
+            fun fresh(then: (String?) -> Unit) = Bg.run({ KidsTime.refresh(c, true); KidsTime.pin(app, c) }) { p -> then(p) }
+            fun ask(pin: String) {
+                try {
+                    var latest: String? = null
+                    fresh { p -> latest = p?.takeIf { it.isNotBlank() } }
+                    PinPad.ask(this, head, "Enter the PIN", closed = { pinAsked = false }) { entered ->
+                        fun right() { PinGuard.right(this); ok() }
+                        fun bad() { PinGuard.wrong(this); wrong() }
+                        when {
+                            // the PIN kept on this TV counts until Home Assistant's newest is in
+                            entered == latest || (latest == null && entered == pin) -> right()
+                            // changed in Home Assistant this moment: asked once more before it counts as wrong
+                            else -> fresh { p -> if (p != null && p.isNotBlank() && entered == p) right() else bad() }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // the question could not come up: nothing is left waiting for it
+                    pinAsked = false
+                    CrashLog.note(e)
+                }
+            }
+            if (kept.isNotBlank()) {
+                ask(kept)
+                return
+            }
+            // no PIN kept on this TV yet: Home Assistant may have one, so it is asked first
+            fresh { p ->
+                val pin = p ?: ""
+                if (pin.isBlank() || isFinishing) {
+                    pinAsked = false
+                    if (pin.isBlank() && !isFinishing) ok()
+                    return@fresh
+                }
+                ask(pin)
+            }
+    }
+    }
+
+    internal var pinAsked = false
+
+    internal var pinAskedAt = 0L
+
+    /** Shows "Who's watching?" when the TV has just woken up or started. */
+    fun askProfile() {
+        with(h) {
+            if (!Profile.askPending(this, cfg)) {
+                if (picker.visibility == View.VISIBLE && !cfg.kids.on) picker.visibility = View.GONE
+                return
+            }
+            if (picker.visibility == View.VISIBLE) return
+            critters?.paused = true
+            picker.show(cfg.kids, kidsOn)
+    }
+    }
+
+    fun pick(kids: Boolean) {
+        with(h) {
+            fun done() {
+                Profile.clearAsk(this)
+                picker.hide()
+                critters?.paused = h.recos.expanded
+                if (kids != kidsOn) Profile.set(this, kids)
+            }
+            if (kids) done() else withPin({ picker.say("That's not the PIN") }) { done() }
+    }
+    }
+}
