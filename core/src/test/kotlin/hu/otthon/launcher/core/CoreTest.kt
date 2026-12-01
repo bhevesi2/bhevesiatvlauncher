@@ -235,4 +235,26 @@ class CoreTest {
         assertFalse(Recovery.partOff(Recovery.PART_FAILS - 1))
         assertTrue(Recovery.partOff(Recovery.PART_FAILS))
     }
+
+    @Test
+    fun howAGameRuns() {
+        val A = GameEngine
+        // heavy by name, by its file's name, or by size
+        assertTrue(A.heavy("GTA", "Games\\gta.zip", 5_000_000))
+        assertTrue(A.heavy("Game", "Games\\tomb_raider.zip", 5_000_000))
+        assertTrue(A.heavy("Big one", "x.zip", 70L * 1024 * 1024))
+        assertFalse(A.heavy("Prince of Persia", "pop.zip", 1_000_000))
+        // automatic: RetroArch for the heavy ones only
+        assertEquals(A.RETROARCH, A.pick(null, A.AUTO, true, true))
+        assertEquals(A.BUILTIN, A.pick(null, A.AUTO, true, false))
+        // for every game
+        assertEquals(A.RETROARCH, A.pick(null, A.RETROARCH, true, false))
+        assertEquals(A.BUILTIN, A.pick(null, A.BUILTIN, true, true))
+        // the game's own choice comes first
+        assertEquals(A.BUILTIN, A.pick(A.BUILTIN, A.RETROARCH, true, true))
+        assertEquals(A.RETROARCH, A.pick(A.RETROARCH, A.BUILTIN, true, false))
+        // without RetroArch: built in, whatever was chosen
+        assertEquals(A.BUILTIN, A.pick(A.RETROARCH, A.RETROARCH, false, true))
+        assertEquals(A.AUTO, Schema.gamesEngine.get(JSONObject()))
+    }
 }

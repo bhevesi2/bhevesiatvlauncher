@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Environment
 import java.io.File
+import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.core.GameEngine
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.core.Schema
 
 /**
  * The fast way for heavy DOS games: RetroArch with its DOSBox Pure core, which turns DOS code into
@@ -66,28 +69,22 @@ object RetroArch {
         return try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (e: Exception) { false }
     }
 
-    // ---------- which way a game runs ----------
+    // ---------- which way a game runs ([GameEngine]) ----------
 
-    private val HEAVY = Regex("gta|grand\\s*theft|quake|duke nukem 3d|carmageddon|tomb raider|need for speed|nfs|blood|shadow warrior|redneck|" +
-        "descent|screamer|fifa|nba live|nhl 9|3dfx|voodoo|glide|tie fighter|x-wing|diablo|fallout|syndicate wars|magic carpet|" +
-        "destruction derby|interstate|mechwarrior|terminal velocity|hexen|heretic|rise of the triad|dark forces|outlaws|" +
-        "settlers ii|warcraft ii|command & conquer|command and conquer|red alert|theme hospital|dungeon keeper|sim city 2000|simcity 2000",
-        RegexOption.IGNORE_CASE)
+    /** The game's own choice: "builtin", "retroarch", or null when it follows the one for every game. */
+    fun ownEngine(ctx: Context, g: Games.Game): String? = Prefs.of(ctx).getString("game_engine_" + g.id, null)
 
-    /** "builtin" or "retroarch": chosen by hand for the game, or RetroArch for the games known to be heavy. */
-    fun engine(ctx: Context, g: Games.Game): String {
-        Prefs.of(ctx).getString("game_engine_" + g.id, null)?.let { return it }
-        if (!installed(ctx)) return "builtin"
-        return if (heavy(g)) "retroarch" else "builtin"
-    }
+    /** The one for every game, from the settings: automatic, RetroArch or built in. */
+    fun allEngine(ctx: Context): String = try { Schema.gamesEngine.get(ConfigStore.read(ctx)) } catch (e: Exception) { GameEngine.AUTO }
 
-    /** Known to need more than the built-in DOS gives: by name, or by size. */
-    fun heavy(g: Games.Game): Boolean {
-        val name = g.title.replace(Regex("[._-]+"), " ") + " " + g.path.substringAfterLast('\\').replace(Regex("[._-]+"), " ")
-        return HEAVY.containsMatchIn(name) || g.size > 60L * 1024 * 1024
-    }
+    /** "builtin" or "retroarch": how this game runs now. [all] can be given when asked for many games at once. */
+    fun engine(ctx: Context, g: Games.Game, all: String = allEngine(ctx)): String =
+        GameEngine.pick(ownEngine(ctx, g), all, installed(ctx), heavy(g))
 
-    fun setEngine(ctx: Context, g: Games.Game, engine: String) {
-        Prefs.of(ctx).edit().putString("game_engine_" + g.id, engine).apply()
+    fun heavy(g: Games.Game): Boolean = GameEngine.heavy(g.title, g.path, g.size)
+
+    /** The game's own choice; null: it follows the one for every game again. */
+    fun setEngine(ctx: Context, g: Games.Game, engine: String?) {
+        Prefs.of(ctx).edit().apply { if (engine == null) remove("game_engine_" + g.id) else putString("game_engine_" + g.id, engine) }.apply()
     }
 }

@@ -22,6 +22,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.lovelace.EvenGrid
 import hu.otthon.launcher.lovelace.FocusBox
 import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.core.GameEngine
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ui.IconView
 import hu.otthon.launcher.core.Lang
@@ -37,8 +38,9 @@ import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
 /**
- * The DOS games of the NAS's "Games" folder, as covers. OK starts one ([DosActivity]); Hold OK
- * offers the rest: which program starts it, forgetting its saves, copying it again.
+ * The DOS games of the NAS's "Games" folder, as covers. OK starts one, built in ([DosActivity]) or
+ * in RetroArch, as [RetroArch.engine] says (written under the cover); Hold OK offers the rest:
+ * which way it runs, which program starts it, forgetting its saves, copying it again.
  */
 class GamesActivity : PanelActivity() {
     private lateinit var backdrop: Backdrop
@@ -130,15 +132,19 @@ class GamesActivity : PanelActivity() {
         }
         message.visibility = View.GONE
         var refocus: View? = null
+        // the one for every game, read once for the whole list
+        val all = RetroArch.allEngine(this)
+        val fast = RetroArch.installed(this)
         for (g in list) {
-            val card = card(g)
+            val card = card(g, if (fast) RetroArch.engine(this, g, all) else null)
             grid.addView(card)
             if (g.id == focusedId) refocus = card
         }
         afterEnter { (refocus ?: grid.getChildAt(0))?.requestFocus() }
     }
 
-    private fun card(g: Games.Game): View {
+    /** A game's cover, its name, and under it the way it runs ([engine]; null: no RetroArch, so no choice to show). */
+    private fun card(g: Games.Game, engine: String?): View {
         val box = FocusBox(this, dp(10f).toFloat(), 0x14FFFFFF)
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(6f), dp(6f), dp(6f), dp(8f))
@@ -159,6 +165,11 @@ class GamesActivity : PanelActivity() {
             setPadding(dp(2f), dp(7f), dp(2f), 0)
         }, 1)
         box.addView(name)
+        if (engine != null) {
+            box.addView(box.ink(label(engineName(engine), 10f, if (engine == GameEngine.RETROARCH) C.ON else C.TEXT3).apply {
+                setPadding(dp(2f), dp(2f), dp(2f), 0)
+            }, 2))
+        }
         box.clickable({ play(g) }, { more(g) })
         val app = applicationContext
         val w = dp(200f)
@@ -187,7 +198,7 @@ class GamesActivity : PanelActivity() {
     /** Built in, or the fast way (RetroArch) for the heavy games. */
     private fun play(g: Games.Game) {
         android.util.Log.i("OtthonGames", "play ${g.title}: ${RetroArch.engine(this, g)}, RetroArch ${RetroArch.pkg(this) ?: "not seen"}")
-        if (RetroArch.engine(this, g) == "retroarch" && RetroArch.installed(this)) playFast(g) else DosActivity.start(this, g)
+        if (RetroArch.engine(this, g) == GameEngine.RETROARCH) playFast(g) else DosActivity.start(this, g)
     }
 
     private var busy = false
@@ -229,10 +240,29 @@ class GamesActivity : PanelActivity() {
                 }
                 1 -> if (!RetroArch.openApp(this)) showMessage("RetroArch would not start")
                 2 -> if (g != null) {
-                    RetroArch.setEngine(this, g, "builtin")
+                    RetroArch.setEngine(this, g, GameEngine.BUILTIN)
                     DosActivity.start(this, g)
                 }
             }
+        }
+    }
+
+    private fun engineName(engine: String) = Lang.tr(if (engine == GameEngine.RETROARCH) "RetroArch" else "Built-in DOS")
+
+    /** Which way this game runs: as for every game (the settings), or its own way. */
+    private fun chooseEngine(g: Games.Game) {
+        val all = RetroArch.allEngine(this)
+        val asAll = GameEngine.pick(null, all, true, RetroArch.heavy(g))
+        val own = RetroArch.ownEngine(this, g)
+        val items = listOf(
+            Lang.tr("As for every game") + "  ·  " + engineName(asAll),
+            Lang.tr("RetroArch (fast, for the heavy games)"),
+            Lang.tr("Built-in DOS")
+        )
+        val now = when (own) { GameEngine.RETROARCH -> 1; GameEngine.BUILTIN -> 2; else -> 0 }
+        Popup.menu(this, Lang.tr("Run with") + "  ·  " + g.title, items, now) { k ->
+            RetroArch.setEngine(this, g, when (k) { 1 -> GameEngine.RETROARCH; 2 -> GameEngine.BUILTIN; else -> null })
+            fill(shown)
         }
     }
 
@@ -241,15 +271,12 @@ class GamesActivity : PanelActivity() {
         val engine = RetroArch.engine(this, g)
         val items = ArrayList(listOf("Play", "Which program starts the game", "Forget the saves", "Copy again from the NAS"))
         if (fast) {
-            items.add(if (engine == "retroarch") "Run with: fast (RetroArch)" else "Run with: built-in DOS")
+            items.add(Lang.tr("Run with") + ": " + engineName(engine))
             items.add("RetroArch's DOSBox Pure core")
         }
         Popup.menu(this, g.title, items.map { Lang.tr(it) }) { i ->
             when (i) {
-                4 -> {
-                    RetroArch.setEngine(this, g, if (engine == "retroarch") "builtin" else "retroarch")
-                    more(g)
-                }
+                4 -> chooseEngine(g)
                 5 -> coreSetup(null)
                 0 -> play(g)
                 1 -> {

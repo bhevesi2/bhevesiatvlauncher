@@ -2,8 +2,11 @@ package hu.otthon.launcher.settings
 
 import android.content.Intent
 import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.tv.Controllers
 import hu.otthon.launcher.ControllersActivity
+import hu.otthon.launcher.core.GameEngine
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.base.LowRam
@@ -12,6 +15,8 @@ import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.games.RetroArch
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.label
 
@@ -71,6 +76,21 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             }.forward()
             note("The connected game controllers, their batteries, pairing a new one, and a test of every button.")
             row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { storage.lookForGames() }
+            if (RetroArch.installed(this)) {
+                val ways = listOf(
+                    GameEngine.AUTO to ("Automatic" to "RetroArch for the heavy games (GTA, Quake, Tomb Raider…), built-in DOS for the rest"),
+                    GameEngine.RETROARCH to ("RetroArch" to "Every game in RetroArch: fast, its own saves"),
+                    GameEngine.BUILTIN to ("Built-in DOS" to "Every game in the launcher: no other app, slower for the heavy ones")
+                )
+                val now = RetroArch.allEngine(this)
+                row("DOS games run with", Lang.tr(ways.firstOrNull { it.first == now }?.second?.first ?: "Automatic")) {
+                    choose("DOS games run with", ways.map { it.second }, ways.indexOfFirst { it.first == now }) { i ->
+                        ConfigStore.edit(this) { Schema.gamesEngine.put(it, ways[i].first) }
+                        cfg = Config.load(this)
+                    }
+                }.forward()
+                note("A game's own choice (hold OK on its cover in Games) comes before this. Built-in DOS and RetroArch keep their saves apart.")
+            }
             note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
     }
     }

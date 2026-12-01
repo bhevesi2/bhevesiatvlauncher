@@ -66,6 +66,9 @@ object Schema {
     val recoHidden = words("reco_hidden")
     val recoOrder = words("reco_order")
 
+    // Games: how the DOS games run (a game's own choice comes first)
+    val gamesEngine = choice("games_engine", GameEngine.AUTO, GameEngine.CHOICES)
+
     // Remote
     val SETTINGS_KEY_MODES = listOf("auto", "quick", "display_sound", "settings", "tv")
     val settingsKey = choice("settings_key", "auto", SETTINGS_KEY_MODES)
