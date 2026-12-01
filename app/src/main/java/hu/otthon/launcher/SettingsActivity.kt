@@ -64,6 +64,7 @@ class SettingsActivity : PanelActivity() {
             return true
         }
         if (moveKey(event)) return true
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && edgeKey(event.keyCode)) return true
         // stepping right into the page before it was built: build it now
         if (navPending >= 0 && event.action == android.view.KeyEvent.ACTION_DOWN &&
             event.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -607,6 +608,35 @@ class SettingsActivity : PanelActivity() {
         "button", "input_button" -> "Button"
         "todo" -> s.optString("state").toIntOrNull()?.let { if (it == 1) "1 item" else "$it items" } ?: "–"
         else -> Fmt.value(entity, s)
+    }
+
+    /**
+     * The panel's two columns, walked like two lists: ▶ from the menu goes to the page's first row
+     * (the page chosen now, built at once if the cursor came to it just now), and ▲ ▼ stop at
+     * either end of a column instead of jumping over to the other one. ◀ from the page goes back
+     * to the menu (each row's left neighbour is the chosen menu entry).
+     */
+    private fun edgeKey(code: Int): Boolean {
+        val f = currentFocus ?: return false
+        val navAt = navViews.indexOf(f)
+        val rows = paneRows()
+        return when (code) {
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (navAt < 0) return false
+                if (navPending >= 0 || navAt != navIndex) {
+                    Bg.main.removeCallbacks(navShow)
+                    navPending = -1
+                    showRoot(navAt, true)
+                } else if (rows.isNotEmpty()) {
+                    scroll.scrollTo(0, 0)
+                    rows[0].requestFocus()
+                }
+                true
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> navAt == 0 || (rows.isNotEmpty() && f === rows[0])
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> navAt == navViews.size - 1 || (rows.isNotEmpty() && f === rows[rows.size - 1])
+            else -> false
+        }
     }
 
     /** Moves an element of a JSON array from one place to another. */

@@ -1758,25 +1758,54 @@ class HomeActivity : Activity() {
     private fun withPin(wrong: () -> Unit, ok: () -> Unit) = withPin(wrong, null, ok)
 
     private fun withPin(wrong: () -> Unit, title: String?, ok: () -> Unit) {
-        // one PIN question at a time: OK pressed again while Home Assistant is asked opens no second one
-        if (pinAsked) return
+        // one PIN question at a time; one left open by a failure does not block the next for long
+        val now = android.os.SystemClock.uptimeMillis()
+        if (pinAsked && now - pinAskedAt < 20_000L) return
         pinAsked = true
+        pinAskedAt = now
         val c = cfg
         val app = applicationContext
-        Bg.run({ KidsTime.refresh(c, true); KidsTime.pin(app, c) }) { p ->
-            val pin = p ?: KidsTime.pin(this, c)
+        val kept = try { KidsTime.pin(this, c) } catch (e: Exception) { CrashLog.note(e); "" }
+        val head = title ?: "${c.kids.mainName}'s profile"
+        // The PIN Home Assistant has now: asked in the background while the PIN is typed (a slow
+        // Home Assistant must not keep the question from coming up).
+        fun fresh(then: (String?) -> Unit) = Bg.run({ KidsTime.refresh(c, true); KidsTime.pin(app, c) }) { p -> then(p) }
+        fun ask(pin: String) {
+            try {
+                var latest: String? = null
+                fresh { p -> latest = p?.takeIf { it.isNotBlank() } }
+                PinPad.ask(this, head, "Enter the PIN", closed = { pinAsked = false }) { entered ->
+                    when {
+                        // the PIN kept on this TV counts until Home Assistant's newest is in
+                        entered == latest || (latest == null && entered == pin) -> ok()
+                        // changed in Home Assistant this moment: asked once more before it counts as wrong
+                        else -> fresh { p -> if (p != null && p.isNotBlank() && entered == p) ok() else wrong() }
+                    }
+                }
+            } catch (e: Exception) {
+                // the question could not come up: nothing is left waiting for it
+                pinAsked = false
+                CrashLog.note(e)
+            }
+        }
+        if (kept.isNotBlank()) {
+            ask(kept)
+            return
+        }
+        // no PIN kept on this TV yet: Home Assistant may have one, so it is asked first
+        fresh { p ->
+            val pin = p ?: ""
             if (pin.isBlank() || isFinishing) {
                 pinAsked = false
-                if (pin.isBlank()) ok()
-                return@run
+                if (pin.isBlank() && !isFinishing) ok()
+                return@fresh
             }
-            PinPad.ask(this, title ?: "${c.kids.mainName}'s profile", "Enter the PIN", closed = { pinAsked = false }) { entered ->
-                if (entered == pin) ok() else wrong()
-            }
+            ask(pin)
         }
     }
 
     private var pinAsked = false
+    private var pinAskedAt = 0L
 
     /** Shows "Who's watching?" when the TV has just woken up or started. */
     private fun askProfile() {

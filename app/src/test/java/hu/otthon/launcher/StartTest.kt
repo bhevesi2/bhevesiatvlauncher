@@ -146,4 +146,62 @@ class StartTest {
         org.junit.Assert.assertEquals(KidsTime.Reason.USED_UP, KidsTime.status(ctx, cfg).blocked)
         home()
     }
+
+    private fun views(v: android.view.View): List<android.view.View> =
+        listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
+
+    private fun press(a: android.app.Activity, code: Int) {
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        a.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        idle()
+    }
+
+    /** ▶ from the menu lands on the page's first row (also right after stepping onto the entry); ▲ there stays. */
+    @Test
+    fun settingsColumns() {
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        idle()
+        frame(c.get())
+        val a = c.get()
+        val entry = views(a.window.decorView).first { it is android.widget.TextView && it.text.toString() == "Smart home" }
+        entry.requestFocus()
+        idle()
+        // straight away, before the page would have been built by itself
+        press(a, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        frame(a)
+        val f = a.currentFocus!!
+        val pane = f.parent as android.view.ViewGroup
+        val rows = (0 until pane.childCount).map { pane.getChildAt(it) }.filter { it.isFocusable }
+        org.junit.Assert.assertSame("the page's first row", rows.first(), f)
+        org.junit.Assert.assertTrue("the chosen page", views(pane).any { it is android.widget.TextView && it.text.toString() == "Connection" })
+        press(a, android.view.KeyEvent.KEYCODE_DPAD_UP)
+        org.junit.Assert.assertSame("▲ on the first row stays", f, a.currentFocus)
+        rows.last().requestFocus()
+        press(a, android.view.KeyEvent.KEYCODE_DPAD_DOWN)
+        org.junit.Assert.assertSame("▼ on the last row stays", rows.last(), a.currentFocus)
+        c.pause().stop().destroy()
+    }
+
+    /** At bedtime the sleep screen's "More time" asks for the PIN at once, and again after Back. */
+    @Test
+    fun kidsSleepAsksPin() {
+        val ctx = RuntimeEnvironment.getApplication()
+        KidsStore.edit(ctx) { it.put("enabled", true); it.put("bedtime", "00:00"); it.put("on_wake", "kids") }
+        Secrets.put(ctx, "kids_pin", "1234")
+        Profile.set(ctx, true)
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        idle()
+        frame(c.get())
+        val more = views(c.get().window.decorView).first { it is android.widget.TextView && it.text.toString() == "More time (grown-up)" }
+        org.junit.Assert.assertTrue("the sleep screen is up", more.isShown)
+        repeat(2) {
+            more.performClick()
+            idle()
+            val d = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            org.junit.Assert.assertTrue("the PIN question is up", d != null && d.isShowing)
+            d.dismiss()
+            idle()
+        }
+        c.pause().stop().destroy()
+    }
 }
