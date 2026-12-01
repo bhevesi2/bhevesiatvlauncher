@@ -172,7 +172,10 @@ class KeyService : AccessibilityService() {
      * watches until it starts again ([Guard]). A remote that stops working is the worst that
      * could happen here.
      */
-    override fun onKeyEvent(event: KeyEvent): Boolean = Guard.get("KeyService", { false }) { key(event) }
+    override fun onKeyEvent(event: KeyEvent): Boolean = filter(event)
+
+    /** The button behind the service's wall: true only when it was handled here (also for the tests). */
+    internal fun filter(event: KeyEvent): Boolean = Guard.get("KeyService", { false }) { key(event) }
 
     private fun key(event: KeyEvent): Boolean {
         // Home Assistant's "nobody here" warning is on screen: any button keeps the TV on

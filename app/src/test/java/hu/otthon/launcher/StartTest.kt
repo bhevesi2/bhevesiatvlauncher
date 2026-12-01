@@ -146,7 +146,7 @@ class StartTest {
         try {
             val svc = Robolectric.setupService(KeyService::class.java)
             for (code in listOf(android.view.KeyEvent.KEYCODE_PROG_RED, android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_SETTINGS)) {
-                org.junit.Assert.assertFalse(svc.onKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)))
+                org.junit.Assert.assertFalse(svc.filter(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code)))
             }
             org.junit.Assert.assertTrue(hu.otthon.launcher.base.Guard.off("KeyService"))
         } finally {
