@@ -27,7 +27,7 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
 
     /** Round icon-only button; no name label (the icons speak for themselves). */
     fun iconButton(icon: Int, name: String, above: Boolean, onClick: () -> Unit): ImageView {
-        return with(h) {
+        with(h) {
             val v = ImageView(this)
             v.setImageResource(icon)
             v.setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
@@ -210,7 +210,7 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
     }
 
     fun sceneIcon(item: HaItem): Int {
-        return with(h) {
+        with(h) {
             val e = item.entity + " " + item.label.lowercase()
             return when {
                 item.icon == "film" || e.contains("movie") || e.contains("cinema") -> R.drawable.ic_film

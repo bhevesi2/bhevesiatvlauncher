@@ -105,7 +105,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
      * the Music Assistant player last used on this TV's Music screen.
      */
     fun npEntity(): String? {
-        return with(h) {
+        with(h) {
             if (h.kidsCtl.kidsOn) return null
             cfg.nowPlaying?.let { return it }
             val p = Prefs.of(this)
@@ -123,7 +123,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
 
     /** Background thread. */
     fun findOwnMa(client: HaApi): List<String> {
-        return with(h) {
+        with(h) {
             val ip = Apps.localIp()?.replace('.', '_') ?: ""
             val adb = cfg.adbEntity ?: ""
             val t = "{% set ma = integration_entities('music_assistant') | select('match', 'media_player') | list %}" +

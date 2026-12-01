@@ -25,6 +25,12 @@ import hu.otthon.launcher.core.Schema
  * "low") overrides it all.
  */
 object LowRam {
+    /** A cache that gives its memory back when asked; [alsoWhenLow]: already when memory runs low, not only when it is critical. */
+    private class Cache(val alsoWhenLow: Boolean, val trim: () -> Unit)
+
+    // first, so a cache that registers while this object is still being set up finds the list there
+    private val caches = java.util.concurrent.CopyOnWriteArrayList<Cache>()
+
     const val LOW = 0
     const val MEDIUM = 1
     const val HIGH = 2
@@ -103,11 +109,6 @@ object LowRam {
             lite && level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> caches.filter { it.alsoWhenLow }.forEach { it.trim() }
         }
     }
-
-    /** A cache that gives its memory back when asked; [alsoWhenLow]: already when memory runs low, not only when it is critical. */
-    private class Cache(val alsoWhenLow: Boolean, val trim: () -> Unit)
-
-    private val caches = java.util.concurrent.CopyOnWriteArrayList<Cache>()
 
     /** The caches tell this of themselves (the app icons, the recommendations' pictures, ...), so it needs to know none of them. */
     fun register(alsoWhenLow: Boolean, trim: () -> Unit) {

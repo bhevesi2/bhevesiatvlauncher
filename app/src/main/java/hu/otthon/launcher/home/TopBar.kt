@@ -32,7 +32,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
 
     /** The statuses, together in one glass capsule, with thin lines between them. True when it has any. */
     fun fillChips(): Boolean {
-        return with(h) {
+        with(h) {
             chipsRow.removeAllViews()
             chipViews.clear()
             weatherChipView = null
@@ -87,7 +87,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     internal var fitting = false
 
     fun chipText(item: HaItem): String {
-        return with(h) {
+        with(h) {
             val s = chipStates[item.entity]
             return when {
                 s == null -> if (chipsCompact || item.label.isBlank()) "–" else "${item.label} –"
@@ -154,7 +154,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
 
     /** A corner button with its name under it; the name brightens with the button. */
     fun named(v: View, name: String): View {
-        return with(h) {
+        with(h) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -226,7 +226,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
 
     fun statusIcon(item: HaItem): Int {
-        return with(h) {
+        with(h) {
             val e = item.entity
             return when {
                 item.icon == "cloud" || item.domain == "weather" || e.contains("outdoor") || e.contains("garden") || e.contains("outside") -> R.drawable.ic_cloud

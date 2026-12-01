@@ -335,7 +335,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
      * it was moved to on the home screen. Background thread.
      */
     fun withLibrary(ctx: Context, rows: List<Reco.Row>, on: Boolean, custom: List<String>): List<Reco.Row> {
-        return with(h) {
+        with(h) {
             if (!on) return rows
             val lib = try { MediaLib.newRow(ctx) } catch (e: Exception) { null } ?: return rows
             val out = rows.toMutableList()
