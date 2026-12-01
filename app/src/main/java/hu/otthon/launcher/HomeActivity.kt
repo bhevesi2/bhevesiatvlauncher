@@ -233,7 +233,6 @@ class HomeActivity : Activity() {
         // must not cut the page to its own first screenful, or the rows stay invisible
         root.clipChildren = false
         rootView = root
-        ambient.install(root)
         root.setBackgroundColor(Color.BLACK)
         backdrop = Backdrop(this)
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
@@ -356,6 +355,8 @@ class HomeActivity : Activity() {
         root.addView(picker, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
+        // only now: the background, the rows and the kids' screen it looks at are all there
+        ambient.install(root)
         // the background always covers the window: no need to paint the window's black under it
         window.setBackgroundDrawable(null)
     }

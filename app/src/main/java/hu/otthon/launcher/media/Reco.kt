@@ -303,19 +303,20 @@ object Reco {
         }
     }
 
-    fun loadPicture(ctx: Context, uri: String, width: Int, pkg: String = "", done: (Bitmap) -> Unit) {
+    fun loadPicture(ctx: Context, uri: String, width: Int, pkg: String = "", keep: Boolean = true, done: (Bitmap) -> Unit) {
         val app = ctx.applicationContext
         pictureThreads.execute {
-            val b = try { picture(app, uri, width, pkg) } catch (e: Throwable) { if (e !is Exception) CrashLog.note(e); null }
+            val b = try { picture(app, uri, width, pkg, keep) } catch (e: Throwable) { if (e !is Exception) CrashLog.note(e); null }
             if (b != null) Bg.main.post { done(b) }
         }
     }
 
     /**
      * A programme's picture, made about [width] pixels wide: from memory, from the TV's storage,
-     * or downloaded (and kept). Background thread only.
+     * or downloaded (and kept). [keep] false: not kept in memory (a big picture for the background,
+     * which would push the cards' pictures out). Background thread only.
      */
-    fun picture(ctx: Context, uri: String, width: Int, pkg: String = ""): Bitmap? {
+    fun picture(ctx: Context, uri: String, width: Int, pkg: String = "", keep: Boolean = true): Bitmap? {
         val bucket = RecoDisk.bucket(width)
         val k = key(uri, width)
         val changed = synchronized(staleUris) { staleUris.remove(uri) }
@@ -331,7 +332,7 @@ object Reco {
         } else {
             b = try { RecoDisk.fetch(ctx, uri, bucket, pkg, ask = false) } catch (e: Exception) { null } ?: return null
         }
-        synchronized(pictures) { pictures[k] = b }
+        if (keep) synchronized(pictures) { pictures[k] = b }
         return b
     }
 

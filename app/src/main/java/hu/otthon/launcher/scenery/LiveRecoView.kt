@@ -43,6 +43,8 @@ class LiveRecoView(ctx: Context) : View(ctx) {
     private var front: Pic? = null
     private var back: Pic? = null
     private var frontAlpha = 0f
+    /** How visible the picture fading out was when the new one started (it fades from there). */
+    private var backStart = 1f
     private var picAnim: ValueAnimator? = null
     private var gen = 0
 
@@ -90,10 +92,10 @@ class LiveRecoView(ctx: Context) : View(ctx) {
     private fun currentStrength() = strengthFrom + (strengthTo - strengthFrom) * glowMix
 
     /**
-     * Shows [src] (with [aspect], width / height) instead of the picture on screen, fading; null
+     * Shows [src] (placed by its own shape) instead of the picture on screen, fading; null
      * fades the picture out. [done] hears the new picture's own colour once it is on screen.
      */
-    fun picture(src: Bitmap?, aspect: Float, done: ((Int?) -> Unit)? = null) {
+    fun picture(src: Bitmap?, done: ((Int?) -> Unit)? = null) {
         val g = ++gen
         if (src == null || width == 0 || height == 0) {
             swapTo(null)
@@ -101,18 +103,30 @@ class LiveRecoView(ctx: Context) : View(ctx) {
         }
         val w = width
         val h = height
-        Bg.run({ compose(src, aspect, w, h) }) { pic ->
-            if (g != gen || pic == null) return@run
+        // on the slower threads: Home Assistant's calls do not wait for a picture
+        Bg.slow({ compose(src, w, h) }) { pic ->
+            if (g != gen || pic == null) return@slow
             swapTo(pic)
             done?.invoke(pic.color)
         }
     }
 
     private fun swapTo(pic: Pic?) {
-        picAnim?.cancel()
-        if (pic == null && front == null) return
-        // what is on screen now fades out as the new one fades in
-        back = if (front != null && frontAlpha >= 0.5f) front else back ?: front
+        // a fade cut short ends here, not in its own listener (which would drop what is still on screen)
+        val old = picAnim
+        picAnim = null
+        old?.cancel()
+        if (pic == null && front == null && back == null) return
+        // what is most visible now fades out, from where it is, as the new one fades in
+        val frontSeen = if (front != null) frontAlpha else 0f
+        val backSeen = if (back != null) backStart * (1f - frontAlpha) else 0f
+        if (frontSeen >= backSeen) {
+            back = front
+            backStart = frontSeen
+        } else {
+            backStart = backSeen
+        }
+        if (backStart <= 0.01f) back = null
         front = pic
         frontAlpha = 0f
         val d = ms(Ambient.FADE_MS)
@@ -128,6 +142,8 @@ class LiveRecoView(ctx: Context) : View(ctx) {
             addUpdateListener { frontAlpha = it.animatedValue as Float; invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (picAnim !== animation) return
+                    picAnim = null
                     // what faded out is no longer drawn, and its memory goes
                     back = null
                     if (pic == null) front = null
@@ -141,7 +157,9 @@ class LiveRecoView(ctx: Context) : View(ctx) {
     /** Lets go of the pictures (the home screen behind another, or memory short); the glow stays. */
     fun clear() {
         gen++
-        picAnim?.cancel()
+        val old = picAnim
+        picAnim = null
+        old?.cancel()
         front = null
         back = null
         frontAlpha = 0f
@@ -152,8 +170,10 @@ class LiveRecoView(ctx: Context) : View(ctx) {
      * The picture cut to its place, its left and bottom fading out, at full size (three quarters on
      * a weak TV, drawn back up), with its colour. Background thread.
      */
-    private fun compose(src: Bitmap, aspect: Float, w: Int, h: Int): Pic? = try {
-        val r = Ambient.place(w, h, if (aspect > 0f) aspect else src.width.toFloat() / src.height)
+    private fun compose(src: Bitmap, w: Int, h: Int): Pic? = try {
+        // the picture's own shape: an app may say 16:9 and send a poster
+        val aspect = src.width.toFloat() / src.height.coerceAtLeast(1)
+        val r = Ambient.place(w, h, aspect)
         val scale = if (lite) 0.75f else 1f
         val cw = ((r[6] - r[4]) * scale).toInt().coerceAtLeast(1)
         val ch = ((r[7] - r[5]) * scale).toInt().coerceAtLeast(1)
@@ -205,7 +225,7 @@ class LiveRecoView(ctx: Context) : View(ctx) {
             }
             canvas.drawRect(0f, 0f, w, h, glowPaint)
         }
-        back?.let { draw(canvas, it, 1f - frontAlpha) }
+        back?.let { draw(canvas, it, backStart * (1f - frontAlpha)) }
         front?.let { draw(canvas, it, frontAlpha) }
     }
 

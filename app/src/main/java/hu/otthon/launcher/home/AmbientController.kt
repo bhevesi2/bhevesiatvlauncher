@@ -23,6 +23,8 @@ import hu.otthon.launcher.media.Reco
 class AmbientController(h: HomeActivity) : HomePart(h) {
     private var gen = 0
     private var app: AppEntry? = null
+    /** The app the focus went to last (it may still be settling), so the same app is not started twice. */
+    private var target: String? = null
     private var shown = -1
     private var color = 0
     private var installed = false
@@ -50,6 +52,7 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
     fun pause() {
         stop()
         // on the way back the app's pictures start again from the first
+        target = null
         app = null
         shown = -1
     }
@@ -73,24 +76,27 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
         when {
             a != null -> {
                 // the same app again (back from its menu, say): what it shows goes on
-                if (a.pkg == app?.pkg) return
+                if (a.pkg == target) return
+                target = a.pkg
                 stop()
                 val g = gen
                 later(Ambient.SETTLE_MS) { if (g == gen) showApp(a) }
             }
             v != null && (h.isInside(v, h.recoBox) || h.isInside(v, h.kidsHome)) -> {
                 // the recommendation rows: the last colour stays, the picture goes
+                target = null
                 stop()
                 app = null
                 shown = -1
-                live.picture(null, 0f)
+                live.picture(null)
                 if (color != 0) live.glow(color, 1f)
             }
             else -> {
+                target = null
                 stop()
                 app = null
                 shown = -1
-                live.picture(null, 0f)
+                live.picture(null)
                 if (color != 0) live.glow(color, 0f, Ambient.BACK_MS, Ambient.HOLD_MS)
             }
         }
@@ -118,7 +124,7 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
         shown = -1
         color = AppColors.of(a)
         live.glow(color, 1f)
-        if (pictures(a).isEmpty()) live.picture(null, 0f) else next(gen)
+        if (pictures(a).isEmpty()) live.picture(null) else next(gen)
     }
 
     /** The app's recommendations with a picture; none in the kids profile or with the animations off. */
@@ -131,11 +137,15 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
             .take(Ambient.MAX_PICTURES)
     }
 
-    /** About as wide as the picture is drawn; a little smaller on a weak TV. */
+    /** About as wide as the picture is drawn; smaller below the high memory tier. */
     private fun width(aspect: Float): Int {
         val m = h.resources.displayMetrics
         val w = if (aspect in 0.01f..0.999f) (m.heightPixels * aspect).toInt() else (m.widthPixels * 0.72f).toInt()
-        return if (LowRam.lite) w * 3 / 4 else w
+        return when {
+            LowRam.lite -> w * 3 / 5
+            LowRam.on -> w * 3 / 4
+            else -> w
+        }
     }
 
     /** The next picture in turn; the one after it is fetched meanwhile, to be ready. */
@@ -148,9 +158,10 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
         val uri = p.image ?: return
         // the turn comes even when a picture cannot be had
         if (list.size > 1) later(Ambient.CYCLE_MS) { next(g) }
-        Reco.loadPicture(h, uri, width(p.aspect), p.pkg) { b ->
+        // not kept in the rows' memory: these are big, and would push the cards' pictures out
+        Reco.loadPicture(h, uri, width(p.aspect), p.pkg, keep = false) { b ->
             if (g != gen) return@loadPicture
-            h.backdrop.live()?.picture(b, p.aspect) { c ->
+            h.backdrop.live()?.picture(b) { c ->
                 // the glow takes the picture's own colour, as Google TV's does
                 if (g == gen && c != null) {
                     color = c
@@ -159,7 +170,7 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
             }
             if (list.size > 1) {
                 val n = list[Ambient.next(shown, list.size)]
-                n.image?.let { Reco.loadPicture(h, it, width(n.aspect), n.pkg) { } }
+                n.image?.let { Reco.loadPicture(h, it, width(n.aspect), n.pkg, keep = false) { } }
             }
         }
     }
