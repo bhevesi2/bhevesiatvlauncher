@@ -17,6 +17,7 @@ import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.base.Follow
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Motion
