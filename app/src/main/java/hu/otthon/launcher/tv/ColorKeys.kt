@@ -14,6 +14,7 @@ import hu.otthon.launcher.KeyService
 import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.PopupService
 import hu.otthon.launcher.home.QuickPanel
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.ui.dp
 
 /**
@@ -109,7 +110,7 @@ object SettingsKey {
      * the quick settings; "display_sound" / "settings": a page of the TV's settings; "tv": always
      * leave it to the TV.
      */
-    val MODES = listOf("auto", "quick", "display_sound", "settings", "tv")
+    val MODES = Schema.SETTINGS_KEY_MODES
 
     private val CODES = setOf(KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_NOTIFICATION)
 

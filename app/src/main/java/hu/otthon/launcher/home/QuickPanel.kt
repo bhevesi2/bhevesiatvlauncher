@@ -49,6 +49,7 @@ import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.RowView
 import hu.otthon.launcher.tv.RunningApps
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.tv.SleepTimer
@@ -571,7 +572,7 @@ object QuickPanel {
                 if (cfg.popupTriggers.isNotEmpty()) tiles.add(Tile("Camera alerts", if (popupsOn) "On" else "Off") { t ->
                     popupsOn = !popupsOn
                     val on = popupsOn
-                    ConfigStore.edit(ctx) { r -> ConfigStore.obj(r, "popups").put("enabled", on) }
+                    ConfigStore.edit(ctx) { r -> Schema.popups.put(r, on) }
                     PopupService.sync(ctx)
                     t.value(if (on) "On" else "Off")
                 })

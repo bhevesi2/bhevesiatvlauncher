@@ -61,6 +61,7 @@ import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.home.QuickPanel
 import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.ui.RowView
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.base.Secrets
 import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.tv.SettingsKey
@@ -803,7 +804,7 @@ class SettingsActivity : PanelActivity() {
     private fun slotsPart() {
         val l = cfg.slots
         add(SegmentRow(this, "Button names", listOf("Icon only", "Icon and name"), if (cfg.buttonLabels) 1 else 0) { i ->
-            ConfigStore.edit(this) { it.put("button_labels", i == 1) }
+            ConfigStore.edit(this) { Schema.buttonLabels.put(it, i == 1) }
             cfg = Config.load(this)
         })
         note("With names, each button in the corners has its short name under it, so it is clear what it opens.")
@@ -843,7 +844,7 @@ class SettingsActivity : PanelActivity() {
             }
         }
         section("More")
-        action("Reset the buttons", l.custom) { edit(close = true) { r -> r.remove("home_bottom"); r.remove("home_top") } }
+        action("Reset the buttons", l.custom) { edit(close = true) { r -> r.remove(Schema.HOME_BOTTOM); r.remove(Schema.HOME_TOP) } }
         note("Back to the corners as they came: all apps, library, games, cameras and music at the bottom; the status bar, Today and the quick settings at the top.")
         inlineNote("OK on a button: move it, put it in the other corner, or take it off. The status bar only fits at the top; the quick settings stay, as the settings open from them.")
     }
@@ -864,7 +865,7 @@ class SettingsActivity : PanelActivity() {
         val options = Backgrounds.options(this)
         row("Picture set", options.firstOrNull { it.key == cfg.background }?.title ?: cfg.background) {
             choose("Picture set", options.map { it.title to it.subtitle }, options.indexOfFirst { it.key == cfg.background }) { i ->
-                ConfigStore.edit(this) { it.put("background", options[i].key) }
+                ConfigStore.edit(this) { Schema.background.put(it, options[i].key) }
                 cfg = Config.load(this)
             }
         }.forward()
@@ -878,7 +879,7 @@ class SettingsActivity : PanelActivity() {
         nasSection()
         add(SliderRow(this, "Darkening", cfg.dim, 0f, 0.9f, 0.05f, { "${Math.round(it * 100)}%" }) { v ->
             backdrop.setDim(v)
-            ConfigStore.edit(this) { it.put("dim", Math.round(v * 100) / 100.0) }
+            ConfigStore.edit(this) { Schema.dim.put(it, v) }
         })
         val phases = listOf(Phase.HAJNAL, Phase.NAPPAL, Phase.ALKONY, Phase.EJSZAKA)
         val previewed = Prefs.phaseOverride(this)
@@ -890,25 +891,25 @@ class SettingsActivity : PanelActivity() {
         section("Motion")
         val levels = listOf("full", "reduced", "off")
         add(SegmentRow(this, "Animations", listOf("Full", "Reduced", "Off"), levels.indexOf(cfg.animations).coerceAtLeast(0)) { i ->
-            ConfigStore.edit(this) { it.put("animations", levels[i]) }
+            ConfigStore.edit(this) { Schema.animations.put(it, levels[i]) }
             cfg = Config.load(this)
         })
         note("Reduced keeps only short fades. Off also stops the gliding cursor and the smooth scrolling.")
-        toggle("OLED pixel shift", cfg.pixelShift) { on -> edit { it.put("pixel_shift", on) } }
+        toggle("OLED pixel shift", cfg.pixelShift) { on -> edit { Schema.pixelShift.put(it, on) } }
         note("For OLED screens: the home screen moves by a pixel or two every minute, so nothing stays in one place long enough to burn in. LCD screens (the TCL) don't need it.")
         section("Little visitors")
         add(SegmentRow(this, "Bears and bunnies", listOf("Off", "A few", "Lots"), cfg.critters) { i ->
-            ConfigStore.edit(this) { it.put("critters", i) }
+            ConfigStore.edit(this) { Schema.critters.put(it, i) }
             cfg = Config.load(this)
         })
         note("They walk along the tops of the tiles and buttons on the home screen, sit down now and then, and hop from one to the next.")
-        toggle("Christmas", cfg.christmas) { on -> edit { it.put("christmas", on) } }
+        toggle("Christmas", cfg.christmas) { on -> edit { Schema.christmas.put(it, on) } }
         note("Reindeer take the place of the bears and bunnies, Santa's sleigh flies across the screen now and then, and the app tiles light up with a string of fairy lights instead of the glow.")
         section("Language")
         add(SegmentRow(this, "Language", listOf("English", "Magyar"), if (Lang.hu) 1 else 0) { i ->
             val code = if (i == 1) "hu" else "en"
             if ((code == "hu") != Lang.hu) {
-                ConfigStore.edit(this) { it.put("language", code) }
+                ConfigStore.edit(this) { Schema.language.put(it, code) }
                 cfg = Config.load(this)
                 recreate()
             }
@@ -917,10 +918,10 @@ class SettingsActivity : PanelActivity() {
     }
 
     private fun favoritesPage() {
-        toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { it.put("favorites_row", on) } }
+        toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { Schema.favoritesRow.put(it, on) } }
         note("Hidden: the home screen shows no row of apps; the apps are under All apps. The favorites are kept for when the row is switched on again.")
         if (cfg.favoritesRow) {
-            toggle("App names under the tiles", cfg.appNames) { on -> edit { it.put("app_names", on) } }
+            toggle("App names under the tiles", cfg.appNames) { on -> edit { Schema.appNames.put(it, on) } }
             note("For apps whose banner has no name, or only a small one.")
         }
         section("Order")
@@ -982,16 +983,16 @@ class SettingsActivity : PanelActivity() {
 
     private fun camerasPage() {
         section("Camera wall")
-        entityList("cameras", { r -> ConfigStore.array(r, "cameras") }, cfg.cameras, "Add camera", "camera", false)
+        entityList("cameras", { r -> ConfigStore.array(r, Schema.CAMERAS) }, cfg.cameras, "Add camera", "camera", false)
         note("Every camera listed here is on the camera wall, in this order.")
         toggle("Live video instead of pictures", cfg.liveVideo) { on ->
-            edit { r -> ConfigStore.obj(r, "live").put("enabled", on) }
+            edit { r -> Schema.liveVideo.put(r, on) }
         }
         note("Full screen and the pop-ups play the cameras' video from Frigate's RTSP restream; the camera wall stays pictures. If a stream does not start within ten seconds, pictures are shown as before.")
         if (cfg.liveVideo) advanced("live") {
             row("Stream address", cfg.liveUrl) {
                 Popup.text(this, "Stream address", cfg.liveUrl, "{host}: Home Assistant's address, {camera}: the camera's name") { v ->
-                    edit { r -> ConfigStore.obj(r, "live").put("url", v.ifBlank { Config.DEFAULT_LIVE_URL }) }
+                    edit { r -> Schema.liveUrl.put(r, v.ifBlank { Schema.DEFAULT_LIVE_URL }) }
                 }
             }
             note("Frigate's add-on only offers the restream when its port 8554 is open.")
@@ -1000,7 +1001,7 @@ class SettingsActivity : PanelActivity() {
 
         section("Pop-ups")
         toggle("Show cameras over other apps", cfg.popups) { on ->
-            edit { r -> ConfigStore.obj(r, "popups").put("enabled", on) }
+            edit { r -> Schema.popups.put(r, on) }
             PopupService.sync(this)
         }
         note("When one of the sensors below turns on, its camera appears in the bottom right corner for a while, over whatever is on. While it is up, Back closes it, OK opens the camera full screen and any other key just closes it.")
@@ -1017,20 +1018,20 @@ class SettingsActivity : PanelActivity() {
         }
         val lengths = listOf(10, 20, 30, 60)
         add(SegmentRow(this, "Show for", lengths.map { "$it s" }, lengths.indexOf(cfg.popupSeconds).let { if (it < 0) 1 else it }) { i ->
-            ConfigStore.edit(this) { r -> ConfigStore.obj(r, "popups").put("seconds", lengths[i]) }
+            ConfigStore.edit(this) { r -> Schema.popupSeconds.put(r, lengths[i]) }
             cfg = Config.load(this)
             PopupService.sync(this)
         })
         val triggers = cfg.popupTriggers
         // the first edit writes the automatic list into the settings file, so it can be changed
         fun list(r: JSONObject): JSONArray {
-            val o = ConfigStore.obj(r, "popups")
-            if (!o.has("triggers")) {
+            val o = ConfigStore.obj(r, Schema.POPUPS)
+            if (!o.has(Schema.TRIGGERS)) {
                 val a = JSONArray()
                 triggers.forEach { a.put(JSONObject().put("entity", it.entity).put("camera", it.camera)) }
-                o.put("triggers", a)
+                o.put(Schema.TRIGGERS, a)
             }
-            return o.getJSONArray("triggers")
+            return o.getJSONArray(Schema.TRIGGERS)
         }
         section("Pop up when")
         if (triggers.isEmpty()) row("No sensors yet")
@@ -1069,15 +1070,13 @@ class SettingsActivity : PanelActivity() {
             val custom = cfg.inputNames[inp.id]
             toggle((custom ?: inp.name) + (inp.device?.let { "  ·  $it" } ?: ""), !hidden, onLong = {
                 Popup.text(this, "Input name", custom ?: inp.name, "Empty: use the TV's name (${inp.name})") { v ->
-                    edit { r -> if (v.isBlank()) ConfigStore.obj(r, "input_names").remove(inp.id) else ConfigStore.obj(r, "input_names").put(inp.id, v) }
+                    edit { r -> if (v.isBlank()) ConfigStore.obj(r, Schema.INPUT_NAMES).remove(inp.id) else ConfigStore.obj(r, Schema.INPUT_NAMES).put(inp.id, v) }
                 }
             }) { show ->
                 edit { r ->
                     val set = cfg.inputsHidden.toMutableSet()
                     if (show) set.remove(inp.id) else set.add(inp.id)
-                    val a = JSONArray()
-                    set.forEach { a.put(it) }
-                    r.put("inputs_hidden", a)
+                    Schema.inputsHidden.put(r, set.toList())
                 }
             }
         }
@@ -1091,12 +1090,12 @@ class SettingsActivity : PanelActivity() {
             expand("color_$key", title, item?.title ?: "Nothing") {
                 row(if (item == null) "Choose an action" else "Choose another action") {
                     pick(title, ColorKeys.DOMAINS) { entity, name ->
-                        edit { r -> ConfigStore.obj(r, "color_keys").put(key, JSONObject().put("entity", entity).put("label", name)) }
+                        edit { r -> ConfigStore.obj(r, Schema.COLOR_KEYS).put(key, JSONObject().put("entity", entity).put("label", name)) }
                     }
                 }
                 if (item?.entity != ColorKeys.QUICK) row("Open the quick settings") {
                     // for remotes without a gear button
-                    edit { r -> ConfigStore.obj(r, "color_keys").put(key, JSONObject().put("entity", ColorKeys.QUICK).put("label", "Quick settings")) }
+                    edit { r -> ConfigStore.obj(r, Schema.COLOR_KEYS).put(key, JSONObject().put("entity", ColorKeys.QUICK).put("label", "Quick settings")) }
                     if (!KeyService.isOn(this) && cfg.haEnabled) {
                         Adb.run(this, cfg, ColorKeys.enableCommand(this)) { r -> if (r != Adb.Result.OK) toast(Adb.explain(r)) }
                     }
@@ -1104,10 +1103,10 @@ class SettingsActivity : PanelActivity() {
                 if (item != null) {
                     row("Name", item.title) {
                         Popup.text(this, "Name", item.label, "Shown when the button is pressed") { v ->
-                            edit { r -> ConfigStore.obj(r, "color_keys").optJSONObject(key)?.put("label", v) }
+                            edit { r -> ConfigStore.obj(r, Schema.COLOR_KEYS).optJSONObject(key)?.put("label", v) }
                         }
                     }
-                    row("Nothing") { edit { r -> ConfigStore.obj(r, "color_keys").remove(key) } }
+                    row("Nothing") { edit { r -> ConfigStore.obj(r, Schema.COLOR_KEYS).remove(key) } }
                 }
             }
         }
@@ -1124,7 +1123,7 @@ class SettingsActivity : PanelActivity() {
         val cur = modes.indexOf(cfg.settingsKey).coerceAtLeast(0)
         row("Gear button opens", names[cur]) {
             choose("Gear button opens", names.map { it to null }, cur) { i ->
-                ConfigStore.edit(this) { it.put("settings_key", modes[i]) }
+                ConfigStore.edit(this) { Schema.settingsKey.put(it, modes[i]) }
                 cfg = Config.load(this)
                 if (modes[i] != "tv" && !KeyService.isOn(this) && cfg.haEnabled) {
                     Adb.run(this, cfg, ColorKeys.enableCommand(this)) { r -> if (r != Adb.Result.OK) toast(Adb.explain(r)) }
@@ -1144,7 +1143,7 @@ class SettingsActivity : PanelActivity() {
         val amp = cfg.amp
         row("Volume buttons work", if (amp == null) "The TV" else "The amplifier · ${amp.remote}") {
             pick("Infrared remote that reaches the amplifier", "remote") { entity, _ ->
-                edit { r -> ConfigStore.obj(r, "amp_volume").put("remote", entity) }
+                edit { r -> ConfigStore.obj(r, Schema.AMP).put("remote", entity) }
                 if (!KeyService.isOn(this)) {
                     Adb.run(this, cfg, ColorKeys.enableCommand(this)) { r -> if (r != Adb.Result.OK) toast(Adb.explain(r)) }
                 }
@@ -1177,11 +1176,11 @@ class SettingsActivity : PanelActivity() {
             row("Learn mute") { learn("Mute", amp.mute) }
             row("Commands saved as", amp.device) {
                 Popup.text(this, "Commands saved as", amp.device, "The device name in the Broadlink, e.g. ${AmpRemote.DEVICE}") { v ->
-                    if (v.isNotBlank()) edit { r -> ConfigStore.obj(r, "amp_volume").put("device", v.trim()) }
+                    if (v.isNotBlank()) edit { r -> ConfigStore.obj(r, Schema.AMP).put("device", v.trim()) }
                 }
             }
         }
-        row("Give the volume buttons back to the TV") { edit { r -> r.remove("amp_volume") } }
+        row("Give the volume buttons back to the TV") { edit { r -> r.remove(Schema.AMP) } }
         note("The volume and mute buttons go to the amplifier in every app; holding a button keeps stepping. The amplifier tells nothing back, so the corner sign shows the direction, not the level. Set the TV's optical output to a fixed level, so the TV does not turn the sound down before the amplifier.")
     }
 
@@ -1189,7 +1188,7 @@ class SettingsActivity : PanelActivity() {
         val nas = cfg.nas
         go("storage", "Wallpapers from a network folder", nas?.label ?: "Not set")
         if (nas != null && cfg.background != NasWallpapers.KEY) row("Use these wallpapers") {
-            edit { it.put("background", NasWallpapers.KEY) }
+            edit { Schema.background.put(it, NasWallpapers.KEY) }
         }
         note("Pictures for a part of the day have a word for it in their name or folder: hajnal / dawn, nappal / day, alkony / dusk, éjszaka / night (others suit any time). Pictures with karácsony / christmas in their name or folder are for Christmas mode. Whatever is in the folder is used; the launcher looks again every half hour.")
     }
@@ -1203,7 +1202,7 @@ class SettingsActivity : PanelActivity() {
         }
         if (!on && cfg.kids.on) {
             // the service stays: the kids profile's app lock needs it
-            edit { it.put("color_keys_everywhere", false) }
+            edit { Schema.colorKeysEverywhere.put(it, false) }
             return
         }
         toast(if (on) "Switching on…" else "Switching off…")
@@ -1215,7 +1214,7 @@ class SettingsActivity : PanelActivity() {
                     on -> toast("The colour buttons now work in every app")
                     else -> toast("The colour buttons now work on the home screen only")
                 }
-                edit { it.put("color_keys_everywhere", on && (r == Adb.Result.OK)) }
+                edit { Schema.colorKeysEverywhere.put(it, on && (r == Adb.Result.OK)) }
             }, 1500)
         }
     }
@@ -1240,7 +1239,7 @@ class SettingsActivity : PanelActivity() {
         note("The streaming apps' rows below the home screen, reached with Down on the bottom row.")
         section("Look")
         add(SegmentRow(this, "Tiles", listOf("Standard", "Live"), if (cfg.design == "live") 1 else 0) { i ->
-            ConfigStore.edit(this) { it.put("design", if (i == 1) "live" else "standard") }
+            ConfigStore.edit(this) { Schema.design.put(it, if (i == 1) "live" else "standard") }
             cfg = Config.load(this)
         })
         note("Live: taller favourite tiles that show what each app recommends right now, with the app's badge in the corner. The tile under the cursor moves on to the next recommendation every few seconds. Standard: the apps' own banners.")
@@ -1260,19 +1259,19 @@ class SettingsActivity : PanelActivity() {
     private fun clockPage() {
         section("Clock")
         add(SegmentRow(this, "Style", listOf("Digital", "Analog"), if (cfg.clockStyle == "analog") 1 else 0) { i ->
-            ConfigStore.edit(this) { it.put("clock", if (i == 1) "analog" else "digital") }
+            ConfigStore.edit(this) { Schema.clock.put(it, if (i == 1) "analog" else "digital") }
             cfg = Config.load(this)
         })
         note("Analog: a thin ring with two hands, drawn once a minute.")
         add(SegmentRow(this, "Time format", listOf("24 h", "12 h"), if (cfg.clock24) 0 else 1) { i ->
-            ConfigStore.edit(this) { it.put("clock_format", if (i == 1) "12" else "24") }
+            ConfigStore.edit(this) { Schema.clock24.put(it, i != 1) }
             cfg = Config.load(this)
             render(focusedRow() ?: 0)
         })
         note("13:05 or 1:05. The kids screen's clock follows it too.")
-        toggle("Date below the clock", cfg.clockDate) { on -> edit { it.put("clock_date", on) } }
+        toggle("Date below the clock", cfg.clockDate) { on -> edit { Schema.clockDate.put(it, on) } }
         add(SegmentRow(this, "Position", listOf("Left", "Centre"), if (cfg.clockCenter) 1 else 0) { i ->
-            ConfigStore.edit(this) { it.put("clock_position", if (i == 1) "center" else "left") }
+            ConfigStore.edit(this) { Schema.clockCenter.put(it, i == 1) }
             cfg = Config.load(this)
         })
         note("Centre: the clock in the middle of the top, the background framed around it. The buttons stay in the top right corner.")
@@ -1280,8 +1279,8 @@ class SettingsActivity : PanelActivity() {
         val place = if (!cfg.weatherChip) 0 else if (cfg.weatherByClock) 2 else 1
         add(SegmentRow(this, "Weather", listOf("Off", "Status bar", "Beside the clock"), place) { i ->
             ConfigStore.edit(this) { r ->
-                r.put("weather_chip", i != 0)
-                if (i != 0) r.put("weather_place", if (i == 2) "clock" else "bar")
+                Schema.weatherChip.put(r, i != 0)
+                if (i != 0) Schema.weatherByClock.put(r, i == 2)
             }
             cfg = Config.load(this)
         })
@@ -1292,7 +1291,7 @@ class SettingsActivity : PanelActivity() {
     private fun statusPage() {
         if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Connection).")
         add(SegmentRow(this, "Style", listOf("Full", "Compact"), if (cfg.statusCompact) 1 else 0) { i ->
-            ConfigStore.edit(this) { it.put("status_style", if (i == 1) "compact" else "full") }
+            ConfigStore.edit(this) { Schema.statusCompact.put(it, i == 1) }
             cfg = Config.load(this)
         })
         note("Full: the name and the value (“Living room 21.5°”). Compact: the icon and the value only. When the full ones do not fit beside the clock, the bar turns compact by itself, and if that is still too wide the last ones step aside.")
@@ -1300,7 +1299,7 @@ class SettingsActivity : PanelActivity() {
         go("clock", "Weather", weatherWhere)
         note("Where the weather shows is set with the clock: Home screen › Clock and weather.")
         section("Statuses  ·  up to 4")
-        entityList("status", { r -> ConfigStore.array(r, "status") }, cfg.status, "Add status", "", false, max = 4)
+        entityList("status", { r -> ConfigStore.array(r, Schema.STATUS) }, cfg.status, "Add status", "", false, max = 4)
         note("Any Home Assistant entity: a temperature, the gate, the power use. OK on one moves, renames or removes it.")
     }
 
@@ -1308,7 +1307,7 @@ class SettingsActivity : PanelActivity() {
         if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Connection).")
         section("Quick actions  ·  up to 6")
         entityList(
-            "scenes", { r -> ConfigStore.array(r, "scenes") }, cfg.scenes, "Add quick action",
+            "scenes", { r -> ConfigStore.array(r, Schema.SCENES) }, cfg.scenes, "Add quick action",
             "scene,script,light,switch,input_boolean,button,input_button,automation,fan", false, max = 6
         )
         note("A scene, a script, a light or switch to turn on or off, a button to press. OK on one moves, renames or removes it.")
@@ -1317,29 +1316,29 @@ class SettingsActivity : PanelActivity() {
     private fun nowPlayingPage() {
         row("Media player", cfg.nowPlaying ?: "None") {
             pick("Choose media player", "media_player") { entity, name ->
-                edit { r -> r.put("now_playing", entity); if (r.optString("now_playing_label").isBlank()) r.put("now_playing_label", name) }
+                edit { r -> Schema.nowPlaying.put(r, entity); if (r.optString(Schema.nowPlayingLabel.key).isBlank()) Schema.nowPlayingLabel.put(r, name) }
             }
         }
         note("The card only shows while this player is playing. On the card, OK plays or pauses and Hold OK opens Music zones.")
         if (cfg.nowPlaying != null) {
             row("Card label", cfg.nowPlayingLabel) {
-                Popup.text(this, "Card label", cfg.nowPlayingLabel) { v -> edit { it.put("now_playing_label", v) } }
+                Popup.text(this, "Card label", cfg.nowPlayingLabel) { v -> edit { Schema.nowPlayingLabel.put(it, v) } }
             }
-            row("Remove the card") { edit { it.remove("now_playing") } }
+            row("Remove the card") { edit { Schema.nowPlaying.clear(it) } }
         }
         row("Music zones", "Roon") { open(Intent(this, MusicActivity::class.java)) }
         note("Every Roon zone with playback buttons; OK on a zone puts it on the home screen.")
     }
 
     private fun recoPage() {
-        toggle("Show recommendations", cfg.recommendations) { on -> edit { it.put("recommendations", on) } }
+        toggle("Show recommendations", cfg.recommendations) { on -> edit { Schema.recommendations.put(it, on) } }
         note("The streaming apps' rows below the home screen; Down on the bottom row slides up to them.")
         if (!cfg.recommendations) return
-        toggle("Continue watching", cfg.recoWatchNext) { on -> edit { it.put("reco_watch_next", on) } }
+        toggle("Continue watching", cfg.recoWatchNext) { on -> edit { Schema.recoWatchNext.put(it, on) } }
         note("What you started watching in the apps, as the first row.")
-        toggle("New in the library", cfg.recoLibrary) { on -> edit { it.put("reco_library", on) } }
+        toggle("New in the library", cfg.recoLibrary) { on -> edit { Schema.recoLibrary.put(it, on) } }
         note("The films and series added to the library in the last two months, as a row after Continue watching; OK opens the title in the library.")
-        toggle("“Recommendations” mark at the bottom", cfg.recoMarker) { on -> edit { it.put("reco_marker", on) } }
+        toggle("“Recommendations” mark at the bottom", cfg.recoMarker) { on -> edit { Schema.recoMarker.put(it, on) } }
         note("The small mark at the bottom edge of the home screen that shows there are rows below. Down on the bottom row reaches them either way.")
         section("Apps")
         val list = publishers
@@ -1359,13 +1358,13 @@ class SettingsActivity : PanelActivity() {
                     edit { r ->
                         val set = cfg.recoHidden.toMutableSet()
                         if (on) set.remove(pkg) else set.add(pkg)
-                        r.put("reco_hidden", JSONArray().apply { set.forEach { put(it) } })
+                        Schema.recoHidden.put(r, set.toList())
                     }
                 }
             }
         }
         section("Row order")
-        action("Reset the row order", cfg.recoOrder.isNotEmpty()) { edit { it.remove("reco_order") } }
+        action("Reset the row order", cfg.recoOrder.isNotEmpty()) { edit { Schema.recoOrder.clear(it) } }
         note("On the home screen, hold OK on a recommendation to move its row up or down.")
     }
 
@@ -1397,7 +1396,7 @@ class SettingsActivity : PanelActivity() {
 
     private fun notifyPage() {
         toggle("Show Home Assistant notifications", cfg.notify) { on ->
-            edit { r -> ConfigStore.obj(r, "notify").put("enabled", on) }
+            edit { r -> Schema.notify.put(r, on) }
             PopupService.sync(this)
         }
         note("Short messages from Home Assistant's \"TV notification\" script appear as a card in the top right corner for a few seconds, over whatever is on. The card takes no keys: the remote keeps working in the app.")
@@ -1414,7 +1413,7 @@ class SettingsActivity : PanelActivity() {
         }
         val lengths = listOf(8, 12, 20, 30)
         add(SegmentRow(this, "Show for", lengths.map { "$it s" }, lengths.indexOf(cfg.notifySeconds).let { if (it < 0) 1 else it }) { i ->
-            ConfigStore.edit(this) { r -> ConfigStore.obj(r, "notify").put("seconds", lengths[i]) }
+            ConfigStore.edit(this) { r -> Schema.notifySeconds.put(r, lengths[i]) }
             cfg = Config.load(this)
             PopupService.sync(this)
         })
@@ -1422,7 +1421,7 @@ class SettingsActivity : PanelActivity() {
         advanced("notify") {
             row("Text helper", cfg.notifyEntity) {
                 pick("Helper the notifications are written to", "input_text") { entity, _ ->
-                    edit { r -> ConfigStore.obj(r, "notify").put("entity", entity) }
+                    edit { r -> Schema.notifyEntity.put(r, entity) }
                     PopupService.sync(this)
                 }
             }
@@ -1433,15 +1432,15 @@ class SettingsActivity : PanelActivity() {
     private fun todayPage() {
         section("To-do lists")
         entityList("todo", { r ->
-            if (!r.has("todo_lists")) r.put("todo_lists", JSONArray().put(JSONObject().put("entity", "todo.shopping_list").put("label", "")))
-            ConfigStore.array(r, "todo_lists")
+            if (!r.has(Schema.TODO_LISTS)) r.put(Schema.TODO_LISTS, JSONArray().put(JSONObject().put("entity", "todo.shopping_list").put("label", "")))
+            ConfigStore.array(r, Schema.TODO_LISTS)
         }, cfg.todoLists, "Add to-do list", "todo", false)
         note("Shown on the Today panel, opened with the Today button.")
     }
 
     private fun quickLightsPage() {
         section("Lights")
-        entityList("qlights", { r -> ConfigStore.array(r, "quick_lights") }, cfg.quickLights, "Add a light", "light", false)
+        entityList("qlights", { r -> ConfigStore.array(r, Schema.QUICK_LIGHTS) }, cfg.quickLights, "Add a light", "light", false)
         note("The Home tiles of the quick settings: the cameras, all the lights of the TV's room, and these lights. With none chosen, the light groups of the TV's room are shown (at most four).")
     }
 
@@ -1474,15 +1473,15 @@ class SettingsActivity : PanelActivity() {
         }
         note("What only ADB may do (closing apps, turning the TV off, permissions, updates) the launcher does on the TV's own network ADB once it is allowed; Home Assistant's ADB is used while it is not.")
         row("This TV in Home Assistant", cfg.adbEntity ?: "Automatic") {
-            pick("Choose this TV's Android TV (ADB) player", "media_player") { entity, _ -> edit { it.put("adb_entity", entity) } }
+            pick("Choose this TV's Android TV (ADB) player", "media_player") { entity, _ -> edit { Schema.adbEntity.put(it, entity) } }
         }
         note("The Android TV (ADB) player Home Assistant reaches this TV with.")
         section("Performance")
         val perf = listOf("auto", "high", "medium", "low")
-        val chosen = perf.indexOf(ConfigStore.read(this).optString("performance", "auto")).coerceAtLeast(0)
+        val chosen = perf.indexOf(Schema.performance.get(ConfigStore.read(this))).coerceAtLeast(0)
         add(SegmentRow(this, "Memory tier", listOf("Auto", "High", "Medium", "Low"), chosen) { i ->
             if (i == chosen) return@SegmentRow
-            ConfigStore.edit(this) { it.put("performance", perf[i]) }
+            ConfigStore.edit(this) { Schema.performance.put(it, perf[i]) }
             // the tier is read when the launcher starts: it starts again
             Bg.main.postDelayed({ CrashLog.restartNow(this) }, 300)
         })
@@ -1501,12 +1500,12 @@ class SettingsActivity : PanelActivity() {
 
     // ---------- kids profile ----------
 
-    private fun kidsEdit(block: (JSONObject) -> Unit) = edit { r -> block(ConfigStore.obj(r, "kids")) }
+    private fun kidsEdit(block: (JSONObject) -> Unit) = edit { r -> block(ConfigStore.obj(r, Schema.KIDS)) }
 
     private fun kidsPage() {
         val k = cfg.kids
         toggle("Kids profile", k.on) { on ->
-            kidsEdit { it.put("enabled", on) }
+            kidsEdit { Schema.Kids.on.put(it, on) }
             if (on && KidsTime.pin(this, cfg).isBlank()) askPin()
         }
         note("A profile for the kids: only the apps you choose, on big friendly tiles, and leaving it needs your PIN. An app they may not use (opened by voice search, from another app, or cast from a phone) sends the TV straight back to their screen.")
@@ -1519,11 +1518,11 @@ class SettingsActivity : PanelActivity() {
 
         section("Profiles")
         row("Name", k.name) {
-            Popup.text(this, "Name", k.name, "The kids screen says: Hi, …!") { v -> if (v.isNotBlank()) kidsEdit { it.put("name", v) } }
+            Popup.text(this, "Name", k.name, "The kids screen says: Hi, …!") { v -> if (v.isNotBlank()) kidsEdit { Schema.Kids.name.put(it, v) } }
         }
         row("Kids' picture", avatarName(k.avatar)) { chooseAvatar(true) }
         row("Grown-ups' profile name", k.mainName) {
-            Popup.text(this, "Grown-ups' profile name", k.mainName, "Shown on the profile picker") { v -> if (v.isNotBlank()) kidsEdit { it.put("main_name", v) } }
+            Popup.text(this, "Grown-ups' profile name", k.mainName, "Shown on the profile picker") { v -> if (v.isNotBlank()) kidsEdit { Schema.Kids.mainName.put(it, v) } }
         }
         row("Grown-ups' picture", avatarName(k.mainAvatar)) { chooseAvatar(false) }
         val pin = KidsTime.pin(this, cfg)
@@ -1535,7 +1534,7 @@ class SettingsActivity : PanelActivity() {
         })
         val wakes = listOf("ask", "kids", "last")
         add(SegmentRow(this, "When the TV wakes up", listOf("Who's watching?", "Kids profile", "Last profile"), wakes.indexOf(k.onWake).coerceAtLeast(0)) { i ->
-            KidsStore.edit(this) { it.put("on_wake", wakes[i]); it.remove("start_kids") }
+            KidsStore.edit(this) { Schema.Kids.onWake.put(it, wakes[i]); Schema.Kids.startKids.clear(it) }
             cfg = Config.load(this)
         })
         note("Who's watching? shows the profiles as big round pictures whenever the TV wakes up or starts; the grown-ups' profile then asks for the PIN, so it is never left open for the kids.")
@@ -1564,19 +1563,19 @@ class SettingsActivity : PanelActivity() {
         } else {
             val limits = listOf(0, 30, 45, 60, 90, 120)
             add(SegmentRow(this, "Daily time", listOf("No limit", "30 min", "45 min", "1 h", "1½ h", "2 h"), limits.indexOf(k.limit).coerceAtLeast(0)) { i ->
-                KidsStore.edit(this) { it.put("limit", limits[i]) }
+                KidsStore.edit(this) { Schema.Kids.limit.put(it, limits[i]) }
                 cfg = Config.load(this)
             })
             note("When the day's time is used up, the kids screen shows a sleepy moon instead of the apps, and ten minutes later the TV goes to sleep.")
             val beds = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00")
             add(SegmentRow(this, "Bedtime", listOf("None") + beds.drop(1), beds.indexOf(k.bedtime ?: "").coerceAtLeast(0)) { i ->
-                KidsStore.edit(this) { it.put("bedtime", beds[i]) }
+                KidsStore.edit(this) { Schema.Kids.bedtime.put(it, beds[i]) }
                 cfg = Config.load(this)
             })
             note("After bedtime the kids screen shows a sleepy moon instead of the apps, and ten minutes later the TV goes to sleep.")
             val wakeTimes = listOf("", "06:30", "07:00", "07:30", "08:00")
             add(SegmentRow(this, "Wake-up", listOf("None", "6:30", "7:00", "7:30", "8:00"), wakeTimes.indexOf(k.wake ?: "").coerceAtLeast(0)) { i ->
-                KidsStore.edit(this) { it.put("wake", wakeTimes[i]) }
+                KidsStore.edit(this) { Schema.Kids.wake.put(it, wakeTimes[i]) }
                 cfg = Config.load(this)
             })
             note("Before wake-up the apps stay asleep. With Home Assistant's Kids TV helpers these are set there instead.")
@@ -1592,16 +1591,16 @@ class SettingsActivity : PanelActivity() {
     /** The profile picture: the letter, a built-in picture or a Home Assistant person's photo. */
     private fun chooseAvatar(kids: Boolean) {
         val c = cfg
-        val key = if (kids) "avatar" else "main_avatar"
+        val pref = if (kids) Schema.Kids.avatar else Schema.Kids.mainAvatar
         Avatars.choose(this, c, kids) { choice, person ->
             if (person == null) {
                 if (!choice.startsWith("photo:")) Avatars.forget(this, kids)
-                kidsEdit { it.put(key, choice) }
+                kidsEdit { pref.put(it, choice) }
                 return@choose
             }
             toast("Fetching the picture…")
             Bg.run({ Avatars.savePhoto(this, c, person, kids) }) { ok ->
-                if (ok == true) kidsEdit { it.put(key, choice) } else toast("Couldn't fetch the picture")
+                if (ok == true) kidsEdit { pref.put(it, choice) } else toast("Couldn't fetch the picture")
             }
         }
     }
@@ -1670,7 +1669,7 @@ class SettingsActivity : PanelActivity() {
         }
     }
 
-    private fun dashSections(r: JSONObject): JSONArray = ConfigStore.array(ConfigStore.obj(r, "dashboard"), "sections")
+    private fun dashSections(r: JSONObject): JSONArray = ConfigStore.array(ConfigStore.obj(r, Schema.DASHBOARD), Schema.SECTIONS)
 
     private fun dashboardPage() {
         val chosen = Lovelace.chosen(this)
@@ -1694,11 +1693,11 @@ class SettingsActivity : PanelActivity() {
         section("Weather")
         row("Weather source", cfg.weather ?: "None") {
             pick("Choose weather source", "weather") { entity, _ ->
-                edit { r -> ConfigStore.obj(r, "dashboard").put("weather", entity) }
+                edit { r -> Schema.weather.put(r, entity) }
             }
         }
         note("Used by the weather in the status bar and on the built-in dashboard.")
-        if (cfg.weather != null) row("Remove the weather") { edit { r -> ConfigStore.obj(r, "dashboard").remove("weather") } }
+        if (cfg.weather != null) row("Remove the weather") { edit { r -> Schema.weather.clear(r) } }
         section(if (chosen == Lovelace.BUILT_IN) "Built-in dashboard  ·  sections" else "Built-in dashboard  ·  not shown now")
         orderList("dash", cfg.sections.size, { cfg.sections[it].title }, { i ->
             val s = cfg.sections[i]
@@ -1745,20 +1744,20 @@ class SettingsActivity : PanelActivity() {
 
     private fun haPage() {
         toggle("Use Home Assistant", cfg.haOn) { on ->
-            edit { it.put("ha_on", on) }
+            edit { Schema.haOn.put(it, on) }
             PopupService.sync(this)
         }
         note("Switched off: the launcher works on its own, without the dashboard, cameras, Today panel, quick actions, statuses, the Now playing card, pop-ups and the colour buttons. Everything set up for them is kept.")
         if (!cfg.haOn) return
         section("Connection")
         row("Server address", cfg.haUrl ?: "Not set") {
-            Popup.text(this, "Server address", cfg.haUrl ?: "http://", "http://192.168.1.10:8123") { v -> edit { it.put("ha_url", v) } }
+            Popup.text(this, "Server address", cfg.haUrl ?: "http://", "http://192.168.1.10:8123") { v -> edit { Schema.haUrl.put(it, v) } }
         }
         note("For example http://192.168.1.10:8123")
         val token = cfg.haToken
         row("Access token", if (token == null) "Not set" else "Saved  ·  ends in " + token.takeLast(4)) {
             Popup.text(this, "Long-lived access token", "", "Paste or type the token") { v ->
-                if (v.isNotBlank()) edit { it.put("ha_token", v) }
+                if (v.isNotBlank()) edit { Schema.haToken.put(it, v) }
             }
         }
         note("Tokens are created in Home Assistant under your profile › Security › Long-lived access tokens. It is kept sealed on this TV.")
@@ -1776,7 +1775,7 @@ class SettingsActivity : PanelActivity() {
                 val lat = c?.optDouble("latitude", Double.NaN) ?: Double.NaN
                 val lon = c?.optDouble("longitude", Double.NaN) ?: Double.NaN
                 if (lat.isNaN() || lon.isNaN()) toast("Home Assistant did not return a location")
-                else edit { r -> r.put("lat", Math.round(lat * 100) / 100.0); r.put("lon", Math.round(lon * 100) / 100.0) }
+                else edit { r -> Schema.lat.put(r, Math.round(lat * 100) / 100.0); Schema.lon.put(r, Math.round(lon * 100) / 100.0) }
             }
         }
         note("The background pictures follow the real sunrise and sunset here.")

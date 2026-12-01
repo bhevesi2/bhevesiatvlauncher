@@ -11,6 +11,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.games.Games
+import hu.otthon.launcher.base.Schema
 
 /**
  * The launcher's own buttons on the home screen and where they sit: up to five in the bottom left
@@ -45,8 +46,8 @@ object HomeSlots {
         fun placed(id: String) = id in bottom || id in top
         fun unplaced() = ALL.filter { !placed(it) }
         fun write(r: JSONObject) {
-            r.put("home_bottom", JSONArray(bottom))
-            r.put("home_top", JSONArray(top))
+            r.put(Schema.HOME_BOTTOM, JSONArray(bottom))
+            r.put(Schema.HOME_TOP, JSONArray(top))
         }
     }
 
@@ -55,8 +56,8 @@ object HomeSlots {
     private fun list(a: JSONArray?): List<String>? = a?.let { arr -> (0 until arr.length()).map { arr.optString(it, "") } }
 
     fun from(json: JSONObject): Layout {
-        val b = list(json.optJSONArray("home_bottom"))
-        val t = list(json.optJSONArray("home_top"))
+        val b = list(json.optJSONArray(Schema.HOME_BOTTOM))
+        val t = list(json.optJSONArray(Schema.HOME_TOP))
         if (b == null && t == null) return DEFAULT
         return normalize(b ?: DEFAULT_BOTTOM, t ?: DEFAULT_TOP)
     }

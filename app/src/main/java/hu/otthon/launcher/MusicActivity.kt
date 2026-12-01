@@ -27,6 +27,7 @@ import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.PanelFrame
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -334,7 +335,7 @@ class MusicActivity : PanelActivity() {
             toast("${p.name} is not available")
             return
         }
-        ConfigStore.edit(this) { it.put("now_playing", p.id).put("now_playing_label", "Roon · " + p.name) }
+        ConfigStore.edit(this) { Schema.nowPlaying.put(it, p.id); Schema.nowPlayingLabel.put(it, "Roon · " + p.name) }
         cfg = Config.load(this)
         rows.values.forEach { it.bind() }
         toast("${p.name} is now on the home screen")

@@ -34,10 +34,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.base.Schema
 
 /** Writes the kids profile part of config.json. */
 object KidsStore {
-    fun edit(ctx: Context, block: (JSONObject) -> Unit) = ConfigStore.edit(ctx) { r -> block(ConfigStore.obj(r, "kids")) }
+    fun edit(ctx: Context, block: (JSONObject) -> Unit) = ConfigStore.edit(ctx) { r -> block(ConfigStore.obj(r, Schema.KIDS)) }
 
-    fun setApps(ctx: Context, apps: List<String>) = edit(ctx) { k -> k.put("apps", JSONArray().apply { apps.forEach { put(it) } }) }
+    fun setApps(ctx: Context, apps: List<String>) = edit(ctx) { k -> k.put(Schema.Kids.APPS, JSONArray().apply { apps.forEach { put(it) } }) }
 }

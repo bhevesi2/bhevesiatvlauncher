@@ -105,7 +105,7 @@ object LowRam {
         val p = Prefs.of(ctx)
         val base = auto(gb, am.isLowRamDevice, am.memoryClass)
         val down = p.getInt("tier_down", 0).coerceIn(0, 2)
-        val set = when (json.optString("performance", "auto")) { "high" -> HIGH; "medium" -> MEDIUM; "low" -> LOW; else -> -1 }
+        val set = when (Schema.performance.get(json)) { "high" -> HIGH; "medium" -> MEDIUM; "low" -> LOW; else -> -1 }
         tier = if (set >= 0) set else (base - down).coerceAtLeast(LOW)
         reason = when {
             set >= 0 -> "set in the settings"

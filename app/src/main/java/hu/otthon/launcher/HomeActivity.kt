@@ -74,6 +74,7 @@ import hu.otthon.launcher.media.RecoCard
 import hu.otthon.launcher.media.RecoPanel
 import hu.otthon.launcher.media.RecoWatch
 import hu.otthon.launcher.ui.RowScroller
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.tv.ServiceKeeper
 import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.tv.TvState
@@ -470,7 +471,7 @@ class HomeActivity : Activity() {
             val order = keys.toMutableList()
             order.removeAt(i)
             order.add(to, card.row.key)
-            ConfigStore.edit(this) { r -> r.put("reco_order", org.json.JSONArray().apply { order.forEach { put(it) } }) }
+            ConfigStore.edit(this) { r -> Schema.recoOrder.put(r, order.toList()) }
             cfg = Config.load(this)
             loadReco()
         }
@@ -1174,7 +1175,7 @@ class HomeActivity : Activity() {
             val i = m.removePrefix("scene:").toIntOrNull() ?: return
             val j = i + by
             if (j < 0 || j >= minOf(6, cfg.scenes.size)) return
-            ConfigStore.edit(this) { r -> ConfigStore.swap(ConfigStore.array(r, "scenes"), i, j) }
+            ConfigStore.edit(this) { r -> ConfigStore.swap(ConfigStore.array(r, Schema.SCENES), i, j) }
             homeMoving = "scene:$j"
             focusTag = "scene:$j"
             reload()
@@ -1248,7 +1249,7 @@ class HomeActivity : Activity() {
             carryHint(v)
         })
         acts.add("Remove from the home screen" to {
-            ConfigStore.edit(this) { r -> ConfigStore.array(r, "scenes").remove(i) }
+            ConfigStore.edit(this) { r -> ConfigStore.array(r, Schema.SCENES).remove(i) }
             reload()
         })
         acts.add("Settings for this" to { openSettings(null, "scenes") })

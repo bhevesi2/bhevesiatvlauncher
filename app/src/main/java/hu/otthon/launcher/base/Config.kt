@@ -13,7 +13,6 @@ import hu.otthon.launcher.ha.HaClient
 import hu.otthon.launcher.home.HomeSlots
 import hu.otthon.launcher.kids.Kids
 import hu.otthon.launcher.storage.NasSource
-import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.ui.label
 
 data class HaItem(
@@ -141,10 +140,10 @@ data class Config(
 
     companion object {
         /** Frigate's RTSP restream (port 8554 of the Frigate add-on). */
-        const val DEFAULT_LIVE_URL = "rtsp://{host}:8554/{camera}"
+        const val DEFAULT_LIVE_URL = Schema.DEFAULT_LIVE_URL
 
         /** Where Home Assistant's "TV notification" script puts the latest notification. */
-        const val DEFAULT_NOTIFY_ENTITY = "input_text.tv_notification"
+        const val DEFAULT_NOTIFY_ENTITY = Schema.DEFAULT_NOTIFY_ENTITY
 
         val DEFAULT_FAVORITES = listOf(
             "com.netflix.ninja",
@@ -162,72 +161,73 @@ data class Config(
 
         /** The settings from the settings file's JSON (with its secrets merged back in). */
         fun parse(json: JSONObject): Config {
-            val dash = json.optJSONObject("dashboard") ?: JSONObject()
+            val S = Schema
+            val dash = json.optJSONObject(S.DASHBOARD) ?: JSONObject()
             val names = HashMap<String, String>()
-            json.optJSONObject("input_names")?.let { o -> o.keys().forEach { k -> names[k] = o.optString(k) } }
-            val animations = json.optString("animations", "full").let { if (it == "reduced" || it == "off") it else "full" }
+            json.optJSONObject(S.INPUT_NAMES)?.let { o -> o.keys().forEach { k -> names[k] = o.optString(k) } }
+            val animations = S.animations.get(json)
             Motion.level = when (animations) { "off" -> Motion.OFF; "reduced" -> Motion.REDUCED; else -> Motion.FULL }
-            FocusGlide.festive = json.optBoolean("christmas", false)
-            Lang.set(json.optString("language", "en"))
+            FocusGlide.festive = S.christmas.get(json)
+            Lang.set(S.language.get(json))
             return Config(
-                haUrl = json.optString("ha_url", "").trim().trimEnd('/').ifBlank { null },
-                haToken = json.optString("ha_token", "").trim().ifBlank { null },
-                haOn = json.optBoolean("ha_on", true),
-                lat = json.optDouble("lat", 47.63),
-                lon = json.optDouble("lon", 17.73),
-                favorites = strings(json.optJSONArray("favorites")).ifEmpty { DEFAULT_FAVORITES },
-                status = items(json.optJSONArray("status")),
-                scenes = items(json.optJSONArray("scenes")),
-                cameras = items(json.optJSONArray("cameras")),
-                nowPlaying = json.optString("now_playing", "").ifBlank { null },
-                nowPlayingLabel = json.optString("now_playing_label", "").ifBlank { "Now playing" },
-                background = Backgrounds.normalize(json.optString("background", "alpine")),
-                dim = json.optDouble("dim", 0.7).toFloat().coerceIn(0f, 1f),
-                weather = dash.optString("weather", "").ifBlank { null },
-                sections = sections(dash.optJSONArray("sections")),
-                inputsHidden = strings(json.optJSONArray("inputs_hidden")).toSet(),
+                haUrl = S.haUrl.get(json),
+                haToken = S.haToken.get(json),
+                haOn = S.haOn.get(json),
+                lat = S.lat.get(json),
+                lon = S.lon.get(json),
+                favorites = strings(json.optJSONArray(S.FAVORITES)).ifEmpty { DEFAULT_FAVORITES },
+                status = items(json.optJSONArray(S.STATUS)),
+                scenes = items(json.optJSONArray(S.SCENES)),
+                cameras = items(json.optJSONArray(S.CAMERAS)),
+                nowPlaying = S.nowPlaying.get(json),
+                nowPlayingLabel = S.nowPlayingLabel.get(json),
+                background = S.background.get(json),
+                dim = S.dim.get(json),
+                weather = S.weather.get(json),
+                sections = sections(dash.optJSONArray(S.SECTIONS)),
+                inputsHidden = S.inputsHidden.get(json).toSet(),
                 inputNames = names,
                 animations = animations,
-                adbEntity = json.optString("adb_entity", "").ifBlank { null },
-                popups = (json.optJSONObject("popups") ?: JSONObject()).optBoolean("enabled", true),
-                popupSeconds = (json.optJSONObject("popups") ?: JSONObject()).optInt("seconds", 20).coerceIn(5, 120),
+                adbEntity = S.adbEntity.get(json),
+                popups = S.popups.get(json),
+                popupSeconds = S.popupSeconds.get(json),
                 popupTriggers = popupTriggers(json),
-                notify = (json.optJSONObject("notify") ?: JSONObject()).optBoolean("enabled", true),
-                notifySeconds = (json.optJSONObject("notify") ?: JSONObject()).optInt("seconds", 12).coerceIn(5, 60),
-                notifyEntity = (json.optJSONObject("notify") ?: JSONObject()).optString("entity", "").ifBlank { DEFAULT_NOTIFY_ENTITY },
-                reportState = json.optBoolean("report_state", true),
-                stateEntity = json.optString("state_entity", "").trim().takeIf { it.startsWith("sensor.") },
-                weatherChip = json.optBoolean("weather_chip", true),
-                todoLists = json.optJSONArray("todo_lists")?.let { items(it) } ?: listOf(HaItem("todo.shopping_list", "")),
-                liveVideo = (json.optJSONObject("live") ?: JSONObject()).optBoolean("enabled", false),
-                liveUrl = (json.optJSONObject("live") ?: JSONObject()).optString("url", "").ifBlank { DEFAULT_LIVE_URL },
-                recommendations = json.optBoolean("recommendations", true),
-                recoHidden = strings(json.optJSONArray("reco_hidden")).toSet(),
-                recoWatchNext = json.optBoolean("reco_watch_next", true),
-                recoOrder = strings(json.optJSONArray("reco_order")),
-                critters = json.optInt("critters", 0).coerceIn(0, 2),
-                christmas = json.optBoolean("christmas", false),
-                pixelShift = json.optBoolean("pixel_shift", true),
-                colorKeys = colorKeys(json.optJSONObject("color_keys")),
-                colorKeysEverywhere = json.optBoolean("color_keys_everywhere", false),
-                quickLights = items(json.optJSONArray("quick_lights")),
-                nas = NasSource.from(json.optJSONObject("nas")),
-                amp = AmpRemote.from(json.optJSONObject("amp_volume")),
-                design = json.optString("design", "standard").let { if (it == "live") "live" else "standard" },
-                settingsKey = json.optString("settings_key", "auto").let { if (it in SettingsKey.MODES) it else "auto" },
-                kids = Kids.from(json.optJSONObject("kids")),
+                notify = S.notify.get(json),
+                notifySeconds = S.notifySeconds.get(json),
+                notifyEntity = S.notifyEntity.get(json),
+                reportState = S.reportState.get(json),
+                stateEntity = S.stateEntity.get(json),
+                weatherChip = S.weatherChip.get(json),
+                todoLists = json.optJSONArray(S.TODO_LISTS)?.let { items(it) } ?: listOf(HaItem("todo.shopping_list", "")),
+                liveVideo = S.liveVideo.get(json),
+                liveUrl = S.liveUrl.get(json),
+                recommendations = S.recommendations.get(json),
+                recoHidden = S.recoHidden.get(json).toSet(),
+                recoWatchNext = S.recoWatchNext.get(json),
+                recoOrder = S.recoOrder.get(json),
+                critters = S.critters.get(json),
+                christmas = S.christmas.get(json),
+                pixelShift = S.pixelShift.get(json),
+                colorKeys = colorKeys(json.optJSONObject(S.COLOR_KEYS)),
+                colorKeysEverywhere = S.colorKeysEverywhere.get(json),
+                quickLights = items(json.optJSONArray(S.QUICK_LIGHTS)),
+                nas = NasSource.from(json.optJSONObject(S.NAS)),
+                amp = AmpRemote.from(json.optJSONObject(S.AMP)),
+                design = S.design.get(json),
+                settingsKey = S.settingsKey.get(json),
+                kids = Kids.from(json.optJSONObject(S.KIDS)),
                 slots = HomeSlots.from(json),
-                favoritesRow = json.optBoolean("favorites_row", true),
-                clockStyle = if (json.optString("clock", "digital") == "analog") "analog" else "digital",
-                clock24 = json.optString("clock_format", "24") != "12",
-                clockDate = json.optBoolean("clock_date", true),
-                clockCenter = json.optString("clock_position", "left") == "center",
-                weatherByClock = json.optString("weather_place", "bar") == "clock",
-                statusCompact = json.optString("status_style", "full") == "compact",
-                recoMarker = json.optBoolean("reco_marker", true),
-                buttonLabels = json.optBoolean("button_labels", false),
-                appNames = json.optBoolean("app_names", false),
-                recoLibrary = json.optBoolean("reco_library", true)
+                favoritesRow = S.favoritesRow.get(json),
+                clockStyle = S.clock.get(json),
+                clock24 = S.clock24.get(json),
+                clockDate = S.clockDate.get(json),
+                clockCenter = S.clockCenter.get(json),
+                weatherByClock = S.weatherByClock.get(json),
+                statusCompact = S.statusCompact.get(json),
+                recoMarker = S.recoMarker.get(json),
+                buttonLabels = S.buttonLabels.get(json),
+                appNames = S.appNames.get(json),
+                recoLibrary = S.recoLibrary.get(json)
             )
         }
 
@@ -236,7 +236,7 @@ data class Config(
          * camera wall except indoor ones pops up when Frigate sees a person on it.
          */
         fun popupTriggers(json: JSONObject): List<PopupTrigger> {
-            val arr = json.optJSONObject("popups")?.optJSONArray("triggers")
+            val arr = json.optJSONObject(Schema.POPUPS)?.optJSONArray(Schema.TRIGGERS)
             if (arr != null) {
                 return (0 until arr.length()).mapNotNull { i ->
                     val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -244,7 +244,7 @@ data class Config(
                     if (e.isBlank()) null else PopupTrigger(e, o.optString("camera", "").ifBlank { null } ?: PopupTrigger.cameraFor(e))
                 }
             }
-            return items(json.optJSONArray("cameras"))
+            return items(json.optJSONArray(Schema.CAMERAS))
                 .filter { !it.entity.contains("indoor") }
                 .map { cam -> PopupTrigger("binary_sensor." + cam.entity.substringAfter('.') + "_person_occupancy", cam.entity) }
         }

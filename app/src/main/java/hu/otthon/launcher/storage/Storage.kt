@@ -9,6 +9,7 @@ import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.base.Schema
 import hu.otthon.launcher.ui.label
 
 /**
@@ -89,7 +90,7 @@ object Storage {
                 MediaLib.setPassword(ctx, p.src.id, "")
             }
             Use.GAMES -> Games.setPlace(ctx, null, null)
-            Use.WALLPAPERS -> ConfigStore.edit(ctx) { r -> r.remove("nas") }
+            Use.WALLPAPERS -> ConfigStore.edit(ctx) { r -> r.remove(Schema.NAS) }
         }
     }
 

@@ -19,7 +19,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.CachedShader
-import hu.otthon.launcher.ui.Glow
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.base.Phase
 import hu.otthon.launcher.ui.mixKey

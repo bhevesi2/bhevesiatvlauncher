@@ -35,6 +35,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.base.Schema
 
 /**
  * The kids profile: only the apps a grown-up chose, big friendly tiles, and leaving it needs the
@@ -74,22 +75,22 @@ data class Kids(
 
         fun from(o: JSONObject?): Kids {
             val j = o ?: JSONObject()
-            val arr = j.optJSONArray("apps")
+            val S = Schema.Kids
+            val arr = j.optJSONArray(S.APPS)
             val apps = if (arr == null) SUGGESTED else (0 until arr.length()).mapNotNull { arr.optString(it, "").ifBlank { null } }
             return Kids(
-                on = j.optBoolean("enabled", false),
-                name = j.optString("name", "").ifBlank { "Kids" },
+                on = S.on.get(j),
+                name = S.name.get(j),
                 apps = apps,
-                pin = j.optString("pin", ""),
-                onWake = j.optString("on_wake", "").let { w ->
-                    if (w == "ask" || w == "kids" || w == "last") w else if (j.optBoolean("start_kids", false)) "kids" else "ask"
-                },
-                mainName = j.optString("main_name", "").ifBlank { "Grown-ups" },
-                limit = j.optInt("limit", 0).coerceIn(0, 600),
-                bedtime = j.optString("bedtime", "").ifBlank { null },
-                wake = j.optString("wake", "").ifBlank { null },
-                avatar = j.optString("avatar", "").takeIf { Avatars.isValid(it) } ?: "",
-                mainAvatar = j.optString("main_avatar", "").takeIf { Avatars.isValid(it) } ?: ""
+                pin = S.pin.get(j),
+                // before "on_wake" there was only "start_kids"
+                onWake = if (j.optString(S.onWake.key) == S.onWake.get(j)) S.onWake.get(j) else if (S.startKids.get(j)) "kids" else "ask",
+                mainName = S.mainName.get(j),
+                limit = S.limit.get(j),
+                bedtime = S.bedtime.get(j),
+                wake = S.wake.get(j),
+                avatar = S.avatar.get(j).takeIf { Avatars.isValid(it) } ?: "",
+                mainAvatar = S.mainAvatar.get(j).takeIf { Avatars.isValid(it) } ?: ""
             )
         }
     }

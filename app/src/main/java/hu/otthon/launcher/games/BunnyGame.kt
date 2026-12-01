@@ -25,7 +25,6 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
 import hu.otthon.launcher.base.Lang
-import hu.otthon.launcher.base.Phase
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.scenery.bear
 import hu.otthon.launcher.scenery.bunny
