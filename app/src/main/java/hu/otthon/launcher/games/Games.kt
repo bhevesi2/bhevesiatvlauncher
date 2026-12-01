@@ -213,16 +213,42 @@ object Games {
     /** One copy of a game at a time (the list and the player may ask together). */
     private fun lockOf(id: String): Any = synchronized(preparing) { preparing.getOrPut(id) { Any() } }
 
-    fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File = synchronized(lockOf(g.id)) { prepareNow(ctx, g, progress) }
+    /** The built-in DOS's copy of the game, on the TV (copied from the NAS first when it is not there, or changed). */
+    fun prepare(ctx: Context, g: Game, progress: (String) -> Unit): File =
+        prepareInto(ctx, g, localZip(ctx, g), File(gameDir(ctx, g), "stamp"), progress)
 
-    private fun prepareNow(ctx: Context, g: Game, progress: (String) -> Unit): File {
-        val d = gameDir(ctx, g)
-        val zip = File(d, "game.zip")
-        val stamp = File(d, "stamp")
-        val want = "${g.kind}|${g.size}|${g.modified}"
-        if (zip.exists() && zip.length() > 0 && (try { stamp.readText() } catch (e: Exception) { "" }) == want) return zip
+    /** The built-in DOS's copy, where it is (whether or not it is there now). */
+    fun localZip(ctx: Context, g: Game) = File(gameDir(ctx, g), "game.zip")
+
+    /** What the NAS has of the game now: a copy with another stamp is old. */
+    private fun want(g: Game) = "${g.kind}|${g.size}|${g.modified}"
+
+    /** Whether [zip], stamped in [stamp], is the game as the NAS has it now. */
+    fun current(g: Game, zip: File, stamp: File): Boolean =
+        zip.exists() && zip.length() > 0 && (try { stamp.readText() } catch (e: Exception) { "" }) == want(g)
+
+    /**
+     * The game as one zip at [zip] (stamped in [stamp]), copied once: from the TV's other copy when
+     * that one is current (no NAS needed), else straight from the NAS. One copy of a game at a time.
+     */
+    fun prepareInto(ctx: Context, g: Game, zip: File, stamp: File, progress: (String) -> Unit): File = synchronized(lockOf(g.id)) {
+        prepareNow(ctx, g, zip, stamp, progress)
+    }
+
+    private fun prepareNow(ctx: Context, g: Game, zip: File, stamp: File, progress: (String) -> Unit): File {
+        val want = want(g)
+        if (current(g, zip, stamp)) return zip
+        val tmp = File(zip.parentFile, zip.name + ".part")
+        // the built-in DOS's copy, when current, is closer than the NAS
+        val local = localZip(ctx, g)
+        if (local != zip && current(g, local, File(gameDir(ctx, g), "stamp"))) {
+            local.inputStream().use { inp -> tmp.outputStream().use { out -> copy(inp, out, local.length(), progress) } }
+            zip.delete()
+            if (!tmp.renameTo(zip)) throw IllegalStateException("The game could not be copied")
+            stamp.writeText(want)
+            return zip
+        }
         val src = sourceOf(ctx, g) ?: throw IllegalStateException("The NAS of this game is not set up")
-        val tmp = File(d, "game.zip.part")
         MediaLib.openShare(ctx, src).use { s ->
             if (g.kind == "zip") {
                 s.share.openFile(g.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { f ->
@@ -258,6 +284,7 @@ object Games {
                 }
             }
         }
+        zip.delete()
         if (!tmp.renameTo(zip)) {
             tmp.copyTo(zip, overwrite = true)
             tmp.delete()
@@ -265,6 +292,27 @@ object Games {
         stamp.writeText(want)
         return zip
     }
+
+    /**
+     * Takes the game's copies off the TV (the built-in DOS's and RetroArch's), keeping its saves,
+     * cover and buttons: the next start copies it again. The space freed, in bytes.
+     */
+    fun removeCopies(ctx: Context, g: Game): Long = synchronized(lockOf(g.id)) {
+        var freed = 0L
+        for (f in listOf(localZip(ctx, g), File(gameDir(ctx, g), "game.zip.part")) + RetroArch.copies(ctx, g)) {
+            if (f.exists()) {
+                val n = f.length()
+                if (f.delete()) freed += n
+            }
+        }
+        File(gameDir(ctx, g), "stamp").delete()
+        RetroArch.forgetCopy(ctx, g)
+        freed
+    }
+
+    /** How much the game's copies take on the TV, in bytes. */
+    fun copiesSize(ctx: Context, g: Game): Long =
+        (listOf(localZip(ctx, g)) + RetroArch.copies(ctx, g)).filter { it.exists() }.sumOf { it.length() }
 
     private fun copy(inp: java.io.InputStream, out: java.io.OutputStream, size: Long, progress: ((String) -> Unit)?) {
         val buf = ByteArray(64 * 1024)

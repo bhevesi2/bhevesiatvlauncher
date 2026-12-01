@@ -214,8 +214,8 @@ class GamesActivity : PanelActivity() {
         val app = applicationContext
         Bg.slow({
             try {
-                val z = Games.prepare(app, g) { msg -> runOnUiThread { message.text = g.title + "  ·  " + msg } }
-                RetroArch.stage(app, g, z)
+                // one copy, straight where RetroArch reads it
+                RetroArch.prepare(app, g) { msg -> runOnUiThread { message.text = g.title + "  ·  " + msg } }
             } catch (e: Exception) { e }
         }) { r ->
             busy = false
@@ -269,37 +269,54 @@ class GamesActivity : PanelActivity() {
     private fun more(g: Games.Game) {
         val fast = RetroArch.installed(this)
         val engine = RetroArch.engine(this, g)
-        val items = ArrayList(listOf("Play", "Which program starts the game", "Forget the saves", "Copy again from the NAS"))
-        if (fast) {
-            items.add(Lang.tr("Run with") + ": " + engineName(engine))
-            items.add("RetroArch's DOSBox Pure core")
-        }
-        Popup.menu(this, g.title, items.map { Lang.tr(it) }) { i ->
-            when (i) {
-                4 -> chooseEngine(g)
-                5 -> coreSetup(null)
-                0 -> play(g)
-                1 -> {
-                    val app = applicationContext
-                    Bg.slow({ try { Games.programs(Games.prepare(app, g) { }) } catch (e: Exception) { null } }) { programs ->
-                        if (programs.isNullOrEmpty()) {
-                            Popup.menu(this, g.title, listOf(Lang.tr("There is no program in this game to start (.exe, .com or .bat)"))) { }
-                            return@slow
-                        }
-                        Popup.menu(this, Lang.tr("Which one starts the game?"), programs, programs.indexOf(Games.chosenProgram(this, g) ?: "")) { k ->
-                            Games.setProgram(this, g, programs[k])
-                        }
-                    }
+        val app = applicationContext
+        // what each line does, so the lines can come and go
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        acts.add(Lang.tr("Play") to { play(g) })
+        if (fast) acts.add(Lang.tr("Run with") + ": " + engineName(engine) to { chooseEngine(g) })
+        acts.add(Lang.tr("Which program starts the game") to {
+            // the copy of the way it runs: no second one just to look into it
+            Bg.slow({
+                try {
+                    Games.programs(if (engine == GameEngine.RETROARCH) RetroArch.prepare(app, g) { } else Games.prepare(app, g) { })
+                } catch (e: Exception) { null }
+            }) { programs ->
+                if (programs.isNullOrEmpty()) {
+                    Popup.menu(this, g.title, listOf(Lang.tr("There is no program in this game to start (.exe, .com or .bat)"))) { }
+                    return@slow
                 }
-                2 -> Popup.menu(this, Lang.tr("Forget the saves") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
-                    if (k == 0) Games.forgetSaves(this, g)
+                Popup.menu(this, Lang.tr("Which one starts the game?"), programs, programs.indexOf(Games.chosenProgram(this, g) ?: "")) { k ->
+                    Games.setProgram(this, g, programs[k])
                 }
-                3 -> {
-                    File(Games.gameDir(this, g), "stamp").delete()
-                    File(Games.gameDir(this, g), "cover.img").delete()
-                    File(Games.gameDir(this, g), "cover.none").delete()
-                    fill(shown)
-                }
+            }
+        })
+        acts.add(Lang.tr("Forget the saves") to {
+            Popup.menu(this, Lang.tr("Forget the saves") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
+                if (k == 0) Games.forgetSaves(this, g)
+            }
+        })
+        acts.add(Lang.tr("Copy again from the NAS") to {
+            File(Games.gameDir(this, g), "stamp").delete()
+            RetroArch.forgetCopy(this, g)
+            File(Games.gameDir(this, g), "cover.img").delete()
+            File(Games.gameDir(this, g), "cover.none").delete()
+            fill(shown)
+        })
+        val size = Games.copiesSize(this, g)
+        if (size > 0) acts.add(Lang.tr("Remove from the TV") + "  ·  " + mb(size) to { removeCopies(g) })
+        if (fast) acts.add(Lang.tr("RetroArch's DOSBox Pure core") to { coreSetup(null) })
+        Popup.menu(this, g.title, acts.map { it.first }) { i -> acts.getOrNull(i)?.second?.invoke() }
+    }
+
+    private fun mb(bytes: Long) = if (bytes >= 1024L * 1024 * 1024) "%.1f GB".format(bytes / 1073741824.0) else "${(bytes + 524288) / 1048576} MB"
+
+    /** Takes the game's copies off the TV; its saves, cover and buttons stay, and the next start copies it again. */
+    private fun removeCopies(g: Games.Game) {
+        Popup.menu(this, Lang.tr("Remove from the TV") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
+            if (k != 0) return@menu
+            val app = applicationContext
+            Bg.slow({ Games.removeCopies(app, g) }) { freed ->
+                showMessage(Lang.tr("Removed from the TV: ") + mb(freed ?: 0L) + "  ·  " + Lang.tr("the saves stay, the next start copies it again"))
             }
         }
     }

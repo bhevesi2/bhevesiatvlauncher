@@ -105,6 +105,28 @@ class SeamTest {
         db.rawQuery("SELECT COUNT(*) FROM misses", null).use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
     }
 
+    /** A game's second copy is made from the first (no NAS needed), and both go with "remove from the TV"; the saves stay. */
+    @Test
+    fun gameCopiesMadeOnceAndRemoved() {
+        val g = hu.otthon.launcher.games.Games.Game("t1", "Test game", "nas", "Games\\test.zip", "zip", 3, 1000L, null)
+        val games = hu.otthon.launcher.games.Games
+        val local = games.localZip(ctx, g)
+        local.writeBytes(byteArrayOf(1, 2, 3))
+        java.io.File(games.gameDir(ctx, g), "stamp").writeText("zip|3|1000")
+        games.changes(ctx, g).writeBytes(byteArrayOf(9))
+        val other = java.io.File(ctx.cacheDir, "other/Test game.zip").apply { parentFile!!.mkdirs(); delete() }
+        val stamp = java.io.File(ctx.cacheDir, "other/stamp").apply { delete() }
+        // no NAS is set up: it can only have come from the copy on the TV
+        val out = games.prepareInto(ctx, g, other, stamp, { })
+        assertEquals(listOf<Byte>(1, 2, 3), out.readBytes().toList())
+        org.junit.Assert.assertTrue(games.current(g, other, stamp))
+        // asked again: already there
+        assertSame(other, games.prepareInto(ctx, g, other, stamp, { }))
+        assertEquals(3L, games.removeCopies(ctx, g))
+        org.junit.Assert.assertFalse(local.exists())
+        org.junit.Assert.assertTrue("the saves stay", games.changes(ctx, g).exists())
+    }
+
     private class FakeHa : HaApi {
         override fun state(entity: String) = JSONObject()
         override fun call(domain: String, service: String, data: JSONObject, readMs: Int) {}

@@ -32,19 +32,29 @@ object RetroArch {
     /** Where RetroArch can read the games: its own media folder (it asks for no storage access of its own). */
     private fun folder(p: String) = File(Environment.getExternalStorageDirectory(), "Android/media/$p/RetroArch/games")
 
-    /** Copies the game where RetroArch reads it (once, again when it changed). Background thread. */
-    fun stage(ctx: Context, g: Games.Game, zip: File): File {
+    private fun fileName(g: Games.Game) = g.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { g.id } + ".zip"
+
+    private fun stamp(ctx: Context, g: Games.Game) = File(Games.gameDir(ctx, g), "retroarch.stamp")
+
+    /**
+     * The game where RetroArch reads it, copied once (again when it changed on the NAS): straight
+     * from the NAS, or from the built-in DOS's copy when that one is current. No second copy is
+     * kept in the launcher. Background thread.
+     */
+    fun prepare(ctx: Context, g: Games.Game, progress: (String) -> Unit): File {
         val p = pkg(ctx) ?: throw IllegalStateException("RetroArch is not installed")
         val dir = folder(p)
         if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("The launcher may not write the TV's storage")
-        val safe = g.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { g.id }
-        val out = File(dir, "$safe.zip")
-        if (out.exists() && out.length() == zip.length() && out.lastModified() >= zip.lastModified()) return out
-        val tmp = File(dir, "$safe.zip.part")
-        zip.inputStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
-        out.delete()
-        if (!tmp.renameTo(out)) throw IllegalStateException("The game could not be copied for RetroArch")
-        return out
+        return Games.prepareInto(ctx, g, File(dir, fileName(g)), stamp(ctx, g), progress)
+    }
+
+    /** The game's copies in RetroArch's folders (of every RetroArch installed), whether or not they are there. */
+    fun copies(ctx: Context, g: Games.Game): List<File> =
+        PACKAGES.flatMap { p -> listOf(File(folder(p), fileName(g)), File(folder(p), fileName(g) + ".part")) }
+
+    /** The copy is gone (or should be made again): copied anew next time. */
+    fun forgetCopy(ctx: Context, g: Games.Game) {
+        stamp(ctx, g).delete()
     }
 
     /** Starts the game in RetroArch with DOSBox Pure; false when RetroArch would not start. */
