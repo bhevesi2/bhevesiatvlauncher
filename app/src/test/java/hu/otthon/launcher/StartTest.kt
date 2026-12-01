@@ -172,12 +172,16 @@ class StartTest {
         val a = c.get()
         val entry = views(a.window.decorView).first { it is android.widget.TextView && it.text.toString() == "Smart home" }
         noTouch(a)
-        entry.requestFocus()
+        org.junit.Assert.assertFalse("out of touch mode", entry.isInTouchMode)
+        org.junit.Assert.assertTrue("the menu entry takes focus", entry.requestFocus())
         idle()
+        org.junit.Assert.assertSame("the menu entry has focus", entry, a.currentFocus)
         // straight away, before the page would have been built by itself
         press(a, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
         frame(a)
-        val f = a.currentFocus!!
+        val f = a.currentFocus
+        org.junit.Assert.assertNotNull("something has focus after ▶ (touch mode: " + entry.isInTouchMode + ")", f)
+        f!!
         val pane = f.parent as android.view.ViewGroup
         val rows = (0 until pane.childCount).map { pane.getChildAt(it) }.filter { it.isFocusable }
         org.junit.Assert.assertSame("the page's first row", rows.first(), f)
