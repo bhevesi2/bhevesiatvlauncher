@@ -408,6 +408,7 @@ class HomeActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (handedOver) return super.dispatchKeyEvent(event)
         if (KeyLag.swallow(this, event)) return true
         if (picker.visibility == View.VISIBLE) {
             // a profile has to be chosen; Back does nothing here
@@ -703,6 +704,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (handedOver) return
         CrashLog.entered(this)
         CrashLog.starting = false
         if (builtHu != Lang.hu) {
@@ -757,12 +759,14 @@ class HomeActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (handedOver) return
         // another screen in front: a low-tier TV makes room at once; the others keep everything
         if (LowRam.releasesUnseen) releaseImages()
     }
 
     override fun onPause() {
         super.onPause()
+        if (handedOver) return
         ambient.pause()
         // where the cursor was, to put it back there when the TV comes back from an app
         focusMem.returnTo = (currentFocus?.tag as? String)?.takeIf { !kidsCtl.kidsOn }
@@ -779,6 +783,7 @@ class HomeActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (handedOver) return
         // Home pressed on the home screen itself: back to the first favourite, as always
         if (resumed) focusMem.returnTo = null
         recos.collapse(false)
@@ -808,6 +813,7 @@ class HomeActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (handedOver) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_MENU && !kidsCtl.kidsOn) {
             currentFocus?.takeIf { it.parent === favRow && it.tag is String }?.let { favs.favMenu(it); return true }
         }

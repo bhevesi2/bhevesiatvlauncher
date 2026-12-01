@@ -45,7 +45,22 @@ class RecoController(h: HomeActivity) : HomePart(h) {
 
     internal var recoLoading = false
 
-    fun buildReco() = guard { buildRecoUnguarded() }
+    fun buildReco() {
+        if (!Guard.run(part) { buildRecoUnguarded() }) standIns()
+    }
+
+    /**
+     * The rows could not be built: empty stand-ins in their place, out of sight, so the rest of
+     * the home screen finds what it expects and works on without recommendations.
+     */
+    private fun standIns() {
+        with(h) {
+            recoBox = LinearLayout(this).apply { visibility = View.GONE }
+            recoScroll = ColScroller(this)
+            reco = RecoPanel(this)
+            moreHint = LinearLayout(this).apply { visibility = View.GONE }
+        }
+    }
 
     /**
      * The recommendations live just below the bottom row, outside the screen. Down on the bottom
