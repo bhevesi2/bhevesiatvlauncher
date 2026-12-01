@@ -164,7 +164,8 @@ class StartTest {
         frame(c.get())
         val a = c.get()
         val entry = views(a.window.decorView).first { it is android.widget.TextView && it.text.toString() == "Smart home" }
-        entry.requestFocus()
+        // a TV is never in touch mode: the test window leaves it too
+        entry.requestFocusFromTouch()
         idle()
         // straight away, before the page would have been built by itself
         press(a, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -176,7 +177,7 @@ class StartTest {
         org.junit.Assert.assertTrue("the chosen page", views(pane).any { it is android.widget.TextView && it.text.toString() == "Connection" })
         press(a, android.view.KeyEvent.KEYCODE_DPAD_UP)
         org.junit.Assert.assertSame("▲ on the first row stays", f, a.currentFocus)
-        rows.last().requestFocus()
+        rows.last().requestFocusFromTouch()
         press(a, android.view.KeyEvent.KEYCODE_DPAD_DOWN)
         org.junit.Assert.assertSame("▼ on the last row stays", rows.last(), a.currentFocus)
         c.pause().stop().destroy()
@@ -203,5 +204,18 @@ class StartTest {
             idle()
         }
         c.pause().stop().destroy()
+    }
+
+    /** Three wrong PINs and the next try waits, longer each time; a right one clears it. */
+    @Test
+    fun pinTriesLimited() {
+        val ctx = RuntimeEnvironment.getApplication()
+        org.junit.Assert.assertEquals(listOf(0, 30, 60, 120, 240, 480, 600, 600), listOf(2, 3, 4, 5, 6, 7, 8, 12).map { PinGuard.pause(it) })
+        repeat(2) { PinGuard.wrong(ctx) }
+        org.junit.Assert.assertEquals(0, PinGuard.waitSeconds(ctx))
+        PinGuard.wrong(ctx)
+        org.junit.Assert.assertTrue(PinGuard.waitSeconds(ctx) in 25..30)
+        PinGuard.right(ctx)
+        org.junit.Assert.assertEquals(0, PinGuard.waitSeconds(ctx))
     }
 }

@@ -175,7 +175,8 @@ class FilesActivity : PanelActivity() {
             entries = got
             if (got.isEmpty()) message(Lang.tr("This folder is empty"))
             val fmt = java.text.SimpleDateFormat("yyyy.MM.dd", java.util.Locale.US)
-            for ((i, e) in got.take(1000).withIndex()) {
+            val cap = if (LowRam.on) 300 else 1000
+            for ((i, e) in got.take(cap).withIndex()) {
                 val icon = when {
                     e.dir -> "mdi:folder-outline"
                     Storage.kind(e.name) == "video" -> "mdi:movie-outline"
@@ -186,7 +187,7 @@ class FilesActivity : PanelActivity() {
                     else Storage.size(e.size) + (if (e.modified > 0) "  ·  " + fmt.format(java.util.Date(e.modified)) else "")
                 row(icon, e.name, value) { choose(i) }
             }
-            if (got.size > 1000) message(Lang.tr("Only the first 1000 are shown"))
+            if (got.size > cap) message(Lang.tr("Only the first") + " $cap " + Lang.tr("are shown"))
             list.getChildAt(focus.coerceIn(0, maxOf(0, list.childCount - 1)))?.requestFocus()
             scroll.post { scroll.scrollTo(0, 0) }
         }
@@ -224,7 +225,9 @@ class FilesActivity : PanelActivity() {
         val maxW = resources.displayMetrics.widthPixels
         val maxH = resources.displayMetrics.heightPixels
         Bg.slow({
-            val bytes = try { Storage.read(app, p, e.path) } catch (x: Exception) { null } ?: return@slow null
+            // a picture is read whole before it is made smaller: not too big on a TV short of memory
+            val max = if (LowRam.on) 12L shl 20 else 40L shl 20
+            val bytes = try { Storage.read(app, p, e.path, max) } catch (x: Exception) { null } ?: return@slow null
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             var sample = 1

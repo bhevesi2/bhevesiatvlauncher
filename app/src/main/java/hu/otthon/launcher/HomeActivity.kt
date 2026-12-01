@@ -1761,6 +1761,13 @@ class HomeActivity : Activity() {
         // one PIN question at a time; one left open by a failure does not block the next for long
         val now = android.os.SystemClock.uptimeMillis()
         if (pinAsked && now - pinAskedAt < 20_000L) return
+        // too many wrong tries: a while before the next one (a 4-digit PIN is not to be guessed)
+        val wait = PinGuard.waitSeconds(this)
+        if (wait > 0) {
+            val text = Lang.tr("Too many wrong tries: try again in") + " " + (if (wait >= 60) "${(wait + 59) / 60} min" else "$wait s")
+            if (kidsOn) kidsHome.say(text) else picker.say(text)
+            return
+        }
         pinAsked = true
         pinAskedAt = now
         val c = cfg
@@ -1775,11 +1782,13 @@ class HomeActivity : Activity() {
                 var latest: String? = null
                 fresh { p -> latest = p?.takeIf { it.isNotBlank() } }
                 PinPad.ask(this, head, "Enter the PIN", closed = { pinAsked = false }) { entered ->
+                    fun right() { PinGuard.right(this); ok() }
+                    fun bad() { PinGuard.wrong(this); wrong() }
                     when {
                         // the PIN kept on this TV counts until Home Assistant's newest is in
-                        entered == latest || (latest == null && entered == pin) -> ok()
+                        entered == latest || (latest == null && entered == pin) -> right()
                         // changed in Home Assistant this moment: asked once more before it counts as wrong
-                        else -> fresh { p -> if (p != null && p.isNotBlank() && entered == p) ok() else wrong() }
+                        else -> fresh { p -> if (p != null && p.isNotBlank() && entered == p) right() else bad() }
                     }
                 }
             } catch (e: Exception) {

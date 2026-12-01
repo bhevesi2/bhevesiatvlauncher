@@ -214,7 +214,7 @@ object MediaLib {
     )
 
     /** Every film and series, newest first; a series is one title with its episodes counted. */
-    fun titles(ctx: Context): List<Title> {
+    fun titles(ctx: Context, limit: Int = 0): List<Title> {
         val db = Db.of(ctx).readableDatabase
         val out = ArrayList<Title>()
         db.rawQuery(
@@ -222,7 +222,8 @@ object MediaLib {
                 "MAX(CASE WHEN f.position > 0 AND f.watched = 0 THEN f.position ELSE 0 END), MAX(f.duration), MIN(f.watched), COUNT(*), " +
                 "t.title, t.original, t.overview, t.year, t.rating, t.genres, t.cast_, t.poster, t.backdrop, t.runtime " +
                 "FROM files f LEFT JOIN titles t ON t.tmdb = f.tmdb AND t.series = f.series WHERE f.seen = 1 " +
-                "GROUP BY f.series, CASE WHEN f.tmdb IS NULL THEN f.title ELSE f.tmdb END ORDER BY MAX(f.added) DESC", null
+                "GROUP BY f.series, CASE WHEN f.tmdb IS NULL THEN f.title ELSE f.tmdb END ORDER BY MAX(f.added) DESC" +
+                (if (limit > 0) " LIMIT $limit" else ""), null
         ).use { c ->
             while (c.moveToNext()) {
                 val series = c.getInt(0) == 1
@@ -270,7 +271,7 @@ object MediaLib {
     } catch (e: Exception) { null }
 
     /** The newest titles, for the home screen's "New in the library" row. */
-    fun newest(ctx: Context, max: Int): List<Title> = try { titles(ctx).take(max) } catch (e: Exception) { emptyList() }
+    fun newest(ctx: Context, max: Int): List<Title> = try { titles(ctx, max) } catch (e: Exception) { emptyList() }
 
     /**
      * The home screen's "New in the library" row: the titles added in the last two months, the
