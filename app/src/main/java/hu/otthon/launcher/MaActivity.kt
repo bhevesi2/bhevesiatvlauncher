@@ -2,12 +2,6 @@ package hu.otthon.launcher
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -33,7 +27,7 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.HaApi
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion

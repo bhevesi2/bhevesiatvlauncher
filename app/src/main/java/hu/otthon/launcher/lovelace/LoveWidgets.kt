@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import hu.otthon.launcher.ui.C

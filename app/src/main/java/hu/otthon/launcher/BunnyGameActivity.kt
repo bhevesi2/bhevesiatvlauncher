@@ -1,26 +1,8 @@
 package hu.otthon.launcher
 
 import android.app.Activity
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Bundle
-import android.view.Choreographer
 import android.view.KeyEvent
-import android.view.View
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
 import hu.otthon.launcher.games.BunnyGameView
 import hu.otthon.launcher.base.CrashLog
 

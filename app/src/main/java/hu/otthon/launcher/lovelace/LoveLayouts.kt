@@ -1,17 +1,8 @@
 package hu.otthon.launcher.lovelace
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Typeface
-import android.text.TextPaint
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
 import hu.otthon.launcher.ui.dp
 
 /** Sizes of the native dashboard: one grid row of Home Assistant's sections, and the gap between cards. */

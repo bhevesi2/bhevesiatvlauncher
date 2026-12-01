@@ -1,20 +1,6 @@
 package hu.otthon.launcher.settings
 
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.tv.AmpRemote
 import hu.otthon.launcher.tv.AmpVolume
@@ -25,7 +11,7 @@ import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.KeyService
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.home.QuickPanel
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.SettingsKey

@@ -34,7 +34,7 @@ jobs:
 
       # a build whose checks fail is not released
       - name: Unit tests
-        run: gradle :app:testReleaseUnitTest --no-daemon --stacktrace
+        run: gradle :core:test :app:testReleaseUnitTest --no-daemon --stacktrace
 
       - name: Build release APK
         env:

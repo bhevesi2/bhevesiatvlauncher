@@ -1,25 +1,12 @@
 package hu.otthon.launcher.home
 
-import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.graphics.Color
-import android.os.Bundle
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import java.time.OffsetDateTime
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.apps.AppColors
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
@@ -38,7 +25,7 @@ import hu.otthon.launcher.R
 import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.media.RecoCard
 import hu.otthon.launcher.media.RecoPanel
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.tv.TvState
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label

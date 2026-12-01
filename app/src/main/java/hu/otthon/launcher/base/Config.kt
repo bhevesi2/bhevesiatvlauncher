@@ -1,19 +1,17 @@
 package hu.otthon.launcher.base
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.InputStream
 import hu.otthon.launcher.tv.AmpRemote
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.Ha
 import hu.otthon.launcher.ha.HaApi
-import hu.otthon.launcher.home.HomeSlots
+import hu.otthon.launcher.core.HomeSlots
 import hu.otthon.launcher.kids.Kids
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.storage.NasSource
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.ui.label
 
 data class HaItem(

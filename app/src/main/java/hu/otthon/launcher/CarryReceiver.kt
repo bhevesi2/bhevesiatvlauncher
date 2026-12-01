@@ -3,9 +3,6 @@ package hu.otthon.launcher
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
 import hu.otthon.launcher.base.Carry
 import hu.otthon.launcher.base.CrashLog
 

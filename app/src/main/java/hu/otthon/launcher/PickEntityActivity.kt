@@ -1,6 +1,5 @@
 package hu.otthon.launcher
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
@@ -23,7 +22,7 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ha.EntityInfo
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.RowScroller

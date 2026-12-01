@@ -22,9 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
@@ -40,7 +38,7 @@ import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.tv.Inputs
 import hu.otthon.launcher.kids.KidsLook
 import hu.otthon.launcher.scenery.LandscapeView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
@@ -49,7 +47,7 @@ import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.RowView
 import hu.otthon.launcher.tv.RunningApps
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.tv.SleepTimer

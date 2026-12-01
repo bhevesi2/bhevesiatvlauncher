@@ -1,16 +1,10 @@
 package hu.otthon.launcher.lovelace
 
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import hu.otthon.launcher.base.Fmt
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.weatherIcon
 
 /** How Home Assistant puts states, numbers and times into words, and the colours it gives them. */

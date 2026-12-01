@@ -1,12 +1,8 @@
 package hu.otthon.launcher.base
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.InputStream
 
 /**
  * The Home Assistant token, the network folders' passwords and the TMDB key: in the app's own

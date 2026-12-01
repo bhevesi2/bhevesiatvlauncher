@@ -19,8 +19,8 @@ jobs:
         with:
           gradle-version: "8.7"
       - name: Start-up test
-        run: gradle :app:testDebugUnitTest --no-daemon -i
+        run: gradle :core:test :app:testDebugUnitTest --no-daemon -i
       - name: Report
         if: always()
         run: |
-          for f in app/build/test-results/testDebugUnitTest/*.xml; do echo "== $f"; sed -n '1,400p' "$f" | grep -vE "^\s*$" | head -400; done
+          for f in core/build/test-results/test/*.xml app/build/test-results/testDebugUnitTest/*.xml; do echo "== $f"; sed -n '1,400p' "$f" | grep -vE "^\s*$" | head -400; done

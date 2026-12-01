@@ -18,8 +18,6 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.Executors
 import hu.otthon.launcher.ha.Actions
 import hu.otthon.launcher.ui.Backdrop
@@ -37,7 +35,7 @@ import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.Forecast
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.HaItem
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.ui.PanelActivity

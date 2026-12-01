@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "tv-launcher"
-include(":app")
+include(":app", ":core")

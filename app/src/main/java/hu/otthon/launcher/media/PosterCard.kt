@@ -1,20 +1,12 @@
 package hu.otthon.launcher.media
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
-import android.os.Bundle
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label

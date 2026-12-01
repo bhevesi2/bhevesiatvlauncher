@@ -1,20 +1,9 @@
 package hu.otthon.launcher.tv
 
 import android.content.Context
-import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.hardware.input.InputManager
 import android.os.Build
-import android.os.Bundle
-import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 
 /** The game controllers connected to the TV. */
 object Controllers {

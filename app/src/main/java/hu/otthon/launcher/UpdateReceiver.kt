@@ -3,11 +3,6 @@ package hu.otthon.launcher
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import org.json.JSONObject
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.time.OffsetDateTime
 import hu.otthon.launcher.base.Precompile
 import hu.otthon.launcher.tv.ServiceKeeper
 import hu.otthon.launcher.base.Updates

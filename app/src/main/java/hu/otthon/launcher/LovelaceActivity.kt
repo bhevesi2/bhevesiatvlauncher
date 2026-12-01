@@ -34,7 +34,7 @@ import hu.otthon.launcher.ha.Ha
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.lovelace.HaMeta
 import hu.otthon.launcher.ui.IconView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.lovelace.LiveHa
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.lovelace.LoveCards

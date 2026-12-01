@@ -1,26 +1,11 @@
 package hu.otthon.launcher.settings
 
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.base.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.FilesActivity
 import hu.otthon.launcher.games.Games
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.ui.Popup

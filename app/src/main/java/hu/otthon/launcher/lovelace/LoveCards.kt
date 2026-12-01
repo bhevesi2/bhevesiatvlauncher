@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.IconView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.ui.SwitchDot
 import hu.otthon.launcher.ui.chip

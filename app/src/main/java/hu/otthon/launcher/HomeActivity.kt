@@ -16,10 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import java.time.OffsetDateTime
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.home.AnalogClock
 import hu.otthon.launcher.apps.AppTile
 import hu.otthon.launcher.apps.Apps
@@ -41,12 +38,12 @@ import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ha.HaApi
-import hu.otthon.launcher.home.HomeSlots
+import hu.otthon.launcher.core.HomeSlots
 import hu.otthon.launcher.tv.Inputs
 import hu.otthon.launcher.tv.KeyLag
 import hu.otthon.launcher.home.KidsController
 import hu.otthon.launcher.kids.KidsHome
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.home.LiveTile
 import hu.otthon.launcher.tv.LocalAdb
 import hu.otthon.launcher.ui.Look

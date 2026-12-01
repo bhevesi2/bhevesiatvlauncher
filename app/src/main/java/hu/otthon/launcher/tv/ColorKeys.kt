@@ -1,9 +1,7 @@
 package hu.otthon.launcher.tv
 
-import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.view.KeyEvent
-import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import hu.otthon.launcher.ha.Actions
 import hu.otthon.launcher.apps.Apps
@@ -11,10 +9,10 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.KeyService
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.PopupService
 import hu.otthon.launcher.home.QuickPanel
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 
 /**
  * The red, green, yellow and blue buttons of the remote, each with a Home Assistant action: a

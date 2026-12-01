@@ -32,7 +32,7 @@ import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.ha.HaWatch
 import hu.otthon.launcher.ha.Inbox
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.dash.LiveVideo
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam

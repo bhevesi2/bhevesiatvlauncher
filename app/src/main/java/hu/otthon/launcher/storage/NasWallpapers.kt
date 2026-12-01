@@ -18,7 +18,7 @@ import java.util.EnumSet
 import java.util.concurrent.TimeUnit
 import hu.otthon.launcher.base.Backgrounds
 import hu.otthon.launcher.base.Config
-import hu.otthon.launcher.base.Phase
+import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.ui.label
 

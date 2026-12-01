@@ -1,15 +1,14 @@
 package hu.otthon.launcher.base
 
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.OffsetDateTime
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.tv.LocalAdb
+import hu.otthon.launcher.core.Release
+import hu.otthon.launcher.core.Releases
 
 /**
  * Updates from the project's GitHub releases. Every build's version code is the minute it was
@@ -18,22 +17,6 @@ import hu.otthon.launcher.tv.LocalAdb
  */
 object Updates {
     private const val API = "https://api.github.com/repos/bhevesi2/bhevesiatvlauncher/releases/latest"
-
-    data class Release(val name: String, val minute: Long, val apk: String) {
-        companion object {
-            /** From GitHub's answer about a release; null when it has no APK. */
-            fun from(o: JSONObject): Release? {
-                val assets = o.optJSONArray("assets") ?: return null
-                var apk: String? = null
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    if (a.optString("name").endsWith(".apk")) apk = a.optString("browser_download_url")
-                }
-                val published = OffsetDateTime.parse(o.optString("published_at")).toInstant().toEpochMilli() / 60_000L
-                return Release(o.optString("name").ifBlank { o.optString("tag_name") }, published, apk ?: return null)
-            }
-        }
-    }
 
     /** The newest release, or null if GitHub can't be reached. Background thread only. */
     fun latest(): Release? {
@@ -62,19 +45,8 @@ object Updates {
      */
     fun isNewer(ctx: Context, r: Release): Boolean {
         val installed = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { null }
-        return isNewer(installed, installedMinute(ctx), r)
+        return Releases.isNewer(installed, installedMinute(ctx), r)
     }
-
-    fun isNewer(installedName: String?, installedMinute: Long, r: Release): Boolean {
-        val mine = buildNumber(installedName?.substringAfterLast('.'))
-        val theirs = buildNumber(r.name)
-        return if (mine != null && theirs != null) theirs > mine else isNewer(installedMinute, r)
-    }
-
-    /** The build number in "Build 136" or "136". */
-    fun buildNumber(s: String?): Int? = s?.let { Regex("(\\d+)\\s*$").find(it.trim())?.groupValues?.get(1)?.toIntOrNull() }
-
-    fun isNewer(installedMinute: Long, r: Release): Boolean = r.minute > installedMinute + 15
 
     /** Remembers the last check, so the home screen can mark the settings button. */
     fun remember(ctx: Context, r: Release?) {

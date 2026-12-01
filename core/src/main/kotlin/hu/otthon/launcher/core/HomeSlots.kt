@@ -1,15 +1,7 @@
-package hu.otthon.launcher.home
+package hu.otthon.launcher.core
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.view.View
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZonedDateTime
-import kotlin.math.cos
-import kotlin.math.sin
-import hu.otthon.launcher.base.Schema
 
 /**
  * The launcher's own buttons on the home screen and where they sit: up to five in the bottom left

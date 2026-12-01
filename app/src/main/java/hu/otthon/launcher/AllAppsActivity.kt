@@ -15,7 +15,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.FavStore
 import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.PanelFrame
 import hu.otthon.launcher.ui.Popup

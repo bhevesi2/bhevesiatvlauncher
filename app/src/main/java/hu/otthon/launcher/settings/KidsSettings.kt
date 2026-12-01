@@ -1,20 +1,6 @@
 package hu.otthon.launcher.settings
 
-import android.app.Activity
-import android.content.Intent
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.kids.Avatars
@@ -29,7 +15,7 @@ import hu.otthon.launcher.kids.KidsTime
 import hu.otthon.launcher.kids.PinPad
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.kids.Profile
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.label

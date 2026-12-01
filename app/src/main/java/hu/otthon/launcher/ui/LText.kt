@@ -2,9 +2,7 @@ package hu.otthon.launcher.ui
 
 import android.content.Context
 import android.widget.TextView
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 
 /** A TextView that shows its text in the launcher's language, also when it is set later. */
 class LText(ctx: Context) : TextView(ctx) {

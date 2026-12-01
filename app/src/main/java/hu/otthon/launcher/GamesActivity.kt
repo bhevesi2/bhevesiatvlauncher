@@ -24,7 +24,7 @@ import hu.otthon.launcher.lovelace.FocusBox
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ui.IconView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.Mdi
 import hu.otthon.launcher.media.MediaLib

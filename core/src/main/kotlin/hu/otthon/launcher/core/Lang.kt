@@ -1,7 +1,5 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.core
 
-import android.content.Context
-import android.widget.TextView
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 

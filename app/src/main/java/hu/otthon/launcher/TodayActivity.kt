@@ -17,8 +17,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.Executors
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
@@ -28,7 +26,7 @@ import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.ha.Forecast
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.base.HaItem
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.PanelFrame
 import hu.otthon.launcher.ui.RowView

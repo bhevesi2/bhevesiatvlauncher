@@ -1,4 +1,4 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.core
 
 import org.json.JSONArray
 import org.json.JSONObject

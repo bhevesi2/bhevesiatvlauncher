@@ -19,7 +19,7 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.IconView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.ui.Mdi

@@ -1,14 +1,9 @@
 package hu.otthon.launcher.lovelace
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ha.HaSocket
 import hu.otthon.launcher.ha.HaWs

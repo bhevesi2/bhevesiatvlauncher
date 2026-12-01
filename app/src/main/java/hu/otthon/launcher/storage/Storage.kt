@@ -1,15 +1,13 @@
 package hu.otthon.launcher.storage
 
 import android.content.Context
-import com.hierynomus.msfscc.FileAttributes
 import org.json.JSONObject
-import java.io.File
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Prefs
-import hu.otthon.launcher.base.Schema
+import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.ui.label
 
 /**

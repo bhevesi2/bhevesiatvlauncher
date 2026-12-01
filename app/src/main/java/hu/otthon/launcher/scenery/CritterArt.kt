@@ -1,16 +1,11 @@
 package hu.otthon.launcher.scenery
 
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
-import android.os.SystemClock
-import android.view.View
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.random.Random
 
 // How the critters look: the bears, bunnies and their carrots, the ladders, and at Christmas Santa, the
 // reindeer, the presents and the magic cookies (drawing only; what they do is in Critters.kt).

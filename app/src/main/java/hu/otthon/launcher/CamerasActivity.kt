@@ -1,6 +1,5 @@
 package hu.otthon.launcher
 
-import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
@@ -10,12 +9,10 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
@@ -29,7 +26,7 @@ import hu.otthon.launcher.ha.Detection
 import hu.otthon.launcher.dash.DetectionCard
 import hu.otthon.launcher.ha.Frigate
 import hu.otthon.launcher.ha.HaApi
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.dash.LiveVideo
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.Motion

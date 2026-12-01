@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Toast
 import hu.otthon.launcher.tv.AmpVolume
 import hu.otthon.launcher.tv.AutoOff
 import hu.otthon.launcher.base.Bg

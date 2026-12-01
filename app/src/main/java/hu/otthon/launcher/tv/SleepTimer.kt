@@ -1,30 +1,8 @@
 package hu.otthon.launcher.tv
 
-import android.accessibilityservice.AccessibilityService
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
-import android.view.Gravity
-import android.view.KeyEvent
-import android.view.View
-import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
 

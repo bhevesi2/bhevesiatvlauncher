@@ -1,18 +1,7 @@
 package hu.otthon.launcher.base
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.util.JsonReader
-import android.util.JsonToken
-import org.json.JSONObject
-import java.io.InputStreamReader
-import java.net.HttpURLConnection
-import java.net.URL
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.util.Locale
 import java.util.concurrent.Executors
 
 object Bg {

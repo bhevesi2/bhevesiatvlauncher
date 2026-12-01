@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.View
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.ZonedDateTime
 import kotlin.math.cos
 import kotlin.math.sin

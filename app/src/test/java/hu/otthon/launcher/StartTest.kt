@@ -11,7 +11,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config as Sdk
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
-import hu.otthon.launcher.home.HomeSlots
+import hu.otthon.launcher.core.HomeSlots
 import hu.otthon.launcher.kids.KidsStore
 import hu.otthon.launcher.kids.KidsTime
 import hu.otthon.launcher.media.MediaLib

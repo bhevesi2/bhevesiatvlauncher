@@ -9,6 +9,7 @@ import android.widget.TextView
 import java.io.File
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.HomeActivity
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.dp
 

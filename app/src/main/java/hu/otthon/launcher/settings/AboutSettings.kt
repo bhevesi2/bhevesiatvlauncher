@@ -1,26 +1,13 @@
 package hu.otthon.launcher.settings
 
-import android.app.Activity
 import android.content.Intent
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.BunnyGameActivity
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.tv.LocalAdb
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.core.Release
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.base.Updates
 
@@ -49,7 +36,7 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
     }
     }
 
-    private var release: Updates.Release? = null
+    private var release: Release? = null
 
     private var updating = false
 
@@ -83,7 +70,7 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
     }
     }
 
-    fun install(r: Updates.Release) {
+    fun install(r: Release) {
         with(ui) {
             if (!cfg.haEnabled && !LocalAdb.ready()) {
                 toast("Set up or switch on Home Assistant first, or run update.bat on the PC")

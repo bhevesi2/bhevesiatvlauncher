@@ -6,14 +6,13 @@ import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.ha.Ha
 import hu.otthon.launcher.ha.HaSocket
 import hu.otthon.launcher.ha.HaWs
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 
 /**
  * The lasting link to Home Assistant while a dashboard is open: the states of its entities

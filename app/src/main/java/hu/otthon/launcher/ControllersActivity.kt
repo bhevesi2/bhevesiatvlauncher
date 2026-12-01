@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.hardware.input.InputManager
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.InputDevice
@@ -23,7 +22,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.tv.Controllers
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.IconView
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.Mdi
 import hu.otthon.launcher.ui.PanelActivity

@@ -1,12 +1,7 @@
 package hu.otthon.launcher.base
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.io.InputStream
+import hu.otthon.launcher.core.Phase
 
 object Prefs {
     /**

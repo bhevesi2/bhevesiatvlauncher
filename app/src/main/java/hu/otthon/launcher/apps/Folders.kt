@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.Neighbors
 import hu.otthon.launcher.base.Prefs

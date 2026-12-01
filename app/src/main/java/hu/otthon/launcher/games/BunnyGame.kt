@@ -1,6 +1,5 @@
 package hu.otthon.launcher.games
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,7 +9,6 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.os.Bundle
 import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
@@ -23,7 +21,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.scenery.bear
 import hu.otthon.launcher.scenery.bunny

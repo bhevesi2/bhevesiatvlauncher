@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 
 /**
  * The film library's lookups that need no key, for what TMDB does not know or when there is no

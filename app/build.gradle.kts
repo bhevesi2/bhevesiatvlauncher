@@ -75,6 +75,8 @@ android {
 }
 
 dependencies {
+    // the logic that needs no Android (its own tests run without Robolectric)
+    implementation(project(":core"))
     // Windows (SMB) shares, for the wallpapers on the NAS; Bouncy Castle gives it MD4 for NTLM
     implementation("com.hierynomus:smbj:0.13.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")

@@ -14,7 +14,6 @@ import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import androidx.media3.extractor.avi.AviExtractor
-import hu.otthon.launcher.ui.C
 
 /**
  * Media3's extractors, with the AVI one mended for MPEG-4 video (XviD, DivX), which TV hardware

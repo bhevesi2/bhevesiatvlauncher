@@ -1,14 +1,14 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.core
 
-import hu.otthon.launcher.base.Pref.Companion.choice
-import hu.otthon.launcher.base.Pref.Companion.double
-import hu.otthon.launcher.base.Pref.Companion.flag
-import hu.otthon.launcher.base.Pref.Companion.fraction
-import hu.otthon.launcher.base.Pref.Companion.int
-import hu.otthon.launcher.base.Pref.Companion.named
-import hu.otthon.launcher.base.Pref.Companion.optional
-import hu.otthon.launcher.base.Pref.Companion.text
-import hu.otthon.launcher.base.Pref.Companion.words
+import hu.otthon.launcher.core.Pref.Companion.choice
+import hu.otthon.launcher.core.Pref.Companion.double
+import hu.otthon.launcher.core.Pref.Companion.flag
+import hu.otthon.launcher.core.Pref.Companion.fraction
+import hu.otthon.launcher.core.Pref.Companion.int
+import hu.otthon.launcher.core.Pref.Companion.named
+import hu.otthon.launcher.core.Pref.Companion.optional
+import hu.otthon.launcher.core.Pref.Companion.text
+import hu.otthon.launcher.core.Pref.Companion.words
 
 /**
  * Every key of the settings file, in one place: its type, its default and the words it is stored as.
@@ -28,7 +28,14 @@ object Schema {
 
     // Look
     val language = text("language", "en")
-    val background = text("background", "alpine") { Backgrounds.normalize(it) }
+    val background = text("background", "alpine") { backgroundKey(it) }
+
+    /** The picture set's key, with the old Hungarian keys of the first builds. */
+    fun backgroundKey(k: String): String = when (k) {
+        "alpesi", "" -> "alpine"
+        "domb" -> "hills"
+        else -> k
+    }
     val dim = fraction("dim", 0.7f)
     val animations = choice("animations", "full", listOf("full", "reduced", "off"))
     val design = choice("design", "standard", listOf("standard", "live"))

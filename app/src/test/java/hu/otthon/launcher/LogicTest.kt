@@ -15,10 +15,8 @@ import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.media.FrameRate
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.lovelace.HaMeta
-import hu.otthon.launcher.home.HomeSlots
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.kids.Kids
-import hu.otthon.launcher.base.Lang
 import hu.otthon.launcher.lovelace.LiveHa
 import hu.otthon.launcher.lovelace.LoveCards
 import hu.otthon.launcher.lovelace.LoveCond
@@ -33,8 +31,6 @@ import hu.otthon.launcher.media.RecoDisk
 import hu.otthon.launcher.games.RetroArch
 import hu.otthon.launcher.base.SecretBox
 import hu.otthon.launcher.lovelace.St
-import hu.otthon.launcher.base.Updates
-import hu.otthon.launcher.ha.sameOrigin
 
 /** The parts that decide things without a screen: run by the build before every release. */
 class LogicTest {
@@ -76,20 +72,6 @@ class LogicTest {
         val t = PopupTrigger("binary_sensor.entrance_camera_person_occupancy", "camera.entrance_camera")
         assertEquals("Entrance · person", t.title)
         assertEquals("camera.driveway_camera", PopupTrigger.cameraFor("binary_sensor.driveway_camera_person_occupancy"))
-    }
-
-    @Test
-    fun hungarianTexts() {
-        Lang.set("hu")
-        try {
-            assertEquals("Értesítések", Lang.tr("Notifications"))
-            assertEquals("Értesítések · 3", Lang.tr("Notifications · 3"))
-            assertEquals("Tegnap 21:10", Lang.tr("Yesterday 21:10"))
-            assertEquals("Bejárat · Személy".lowercase(), Lang.tr("Bejárat · person").lowercase())
-        } finally {
-            Lang.set("en")
-        }
-        assertEquals("Notifications", Lang.tr("Notifications"))
     }
 
     @Test
@@ -191,18 +173,6 @@ class LogicTest {
         assertEquals(Triple("NAS", "Media", "Filmek"), MediaLib.parsePath("smb://NAS/Media/Filmek"))
         assertEquals(Triple("NAS", "Media", ""), MediaLib.parsePath("NAS/Media"))
         assertNull(MediaLib.parsePath("\\\\NAS"))
-    }
-
-    @Test
-    fun updateNumbers() {
-        val r = Updates.Release("Build 136", 1000L, "x.apk")
-        // published only 11 minutes after the installed build: still newer by its number
-        assertEquals(true, Updates.isNewer("0.1.135", 989L, r))
-        assertEquals(false, Updates.isNewer("0.1.136", 989L, r))
-        assertEquals(false, Updates.isNewer("0.1.137", 989L, r))
-        // no number to read: by the time
-        assertEquals(true, Updates.isNewer(null, 900L, r))
-        assertEquals(136, Updates.buildNumber("Build 136"))
     }
 
     @Test
@@ -438,19 +408,6 @@ class LogicTest {
     }
 
     @Test
-    fun tokenOnlyToHomeAssistant() {
-        val base = "http://192.168.2.2:8123"
-        assertTrue(sameOrigin("http://192.168.2.2:8123/api/image/x.png", base))
-        assertTrue(sameOrigin("HTTP://192.168.2.2:8123/x", base))
-        assertFalse(sameOrigin("http://192.168.2.2:8123@evil.example/x", base))
-        assertFalse(sameOrigin("http://evil.example/http://192.168.2.2:8123", base))
-        assertFalse(sameOrigin("https://192.168.2.2:8123/x", base))
-        assertFalse(sameOrigin("http://192.168.2.2:8124/x", base))
-        assertTrue(sameOrigin("https://ha.example/x", "https://ha.example:443"))
-        assertFalse(sameOrigin("not a url", base))
-    }
-
-    @Test
     fun profilePictures() {
         assertTrue(Avatars.isValid(""))
         assertTrue(Avatars.isValid("emoji:🦊"))
@@ -468,31 +425,4 @@ class LogicTest {
         assertTrue(Avatars.EMOJI.toSet().size == Avatars.EMOJI.size)
     }
 
-    @Test
-    fun homeCornerButtons() {
-        val d = HomeSlots.from(JSONObject())
-        assertFalse(d.custom)
-        assertEquals(HomeSlots.DEFAULT_BOTTOM, d.bottom)
-        // unknown ids, doubles, the status bar at the bottom and too many: cleaned up
-        val l = HomeSlots.from(JSONObject("""{"home_bottom":["music","x","status","apps","music","games","cameras","library","today"],"home_top":["quick","music"]}"""))
-        assertEquals(listOf("apps", "games", "cameras", "library", "today"), l.bottom)
-        assertEquals(listOf("quick", "music"), l.top)
-        // the quick settings can't go, and come back when left out
-        assertNull(HomeSlots.remove(l, "quick"))
-        val noQuick = HomeSlots.from(JSONObject("""{"home_bottom":["apps"],"home_top":["status","today","music","cameras"]}"""))
-        assertTrue(noQuick.placed("quick"))
-        assertTrue(noQuick.top.size <= HomeSlots.TOP_MAX)
-        // full corners take nothing more
-        assertNull(HomeSlots.add(l, "dashboard", false))
-        val moved = HomeSlots.add(l, "today", true)!!
-        assertEquals(listOf("quick", "music", "today"), moved.top)
-        assertFalse("today" in moved.bottom)
-        assertNull(HomeSlots.add(l, "status", false))
-        assertEquals(listOf("music", "quick"), HomeSlots.shift(l, "quick", 1).top)
-        assertEquals(l.top, HomeSlots.shift(l, "quick", -1).top)
-        val r = HomeSlots.remove(l, "music")!!
-        assertTrue("music" in r.unplaced())
-        val j = JSONObject(); r.write(j)
-        assertEquals(r, HomeSlots.from(j))
-    }
 }

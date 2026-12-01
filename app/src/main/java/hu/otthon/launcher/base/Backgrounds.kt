@@ -3,12 +3,13 @@ package hu.otthon.launcher.base
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.storage.NasWallpapers
+import hu.otthon.launcher.core.Phase
+import hu.otthon.launcher.core.Schema
+import hu.otthon.launcher.core.Sun
 
 /**
  * Background sets:
@@ -27,11 +28,7 @@ object Backgrounds {
     /** Forgets the decoded photo; the one on screen stays with its view. */
     fun trim() { cache = null }
 
-    fun normalize(k: String): String = when (k) {
-        "alpesi", "" -> "alpine"
-        "domb" -> "hills"
-        else -> k
-    }
+    fun normalize(k: String): String = Schema.backgroundKey(k)
 
     fun phase(ctx: Context, cfg: Config): Phase =
         Prefs.phaseOverride(ctx) ?: Sun.phase(System.currentTimeMillis(), cfg.lat, cfg.lon)

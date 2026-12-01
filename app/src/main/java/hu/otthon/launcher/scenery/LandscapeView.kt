@@ -12,7 +12,7 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import hu.otthon.launcher.ui.CachedShader
 import hu.otthon.launcher.base.LowRam
-import hu.otthon.launcher.base.Phase
+import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.ui.mixKey
 
 data class Palette(

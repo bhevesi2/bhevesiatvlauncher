@@ -1,0 +1,177 @@
+package hu.otthon.launcher.core
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import hu.otthon.launcher.kids.Kids
+
+/** The logic that needs no Android, on the plain JVM: texts, corner buttons, addresses, releases, carried settings. */
+class CoreTest {
+    @Test
+    fun hungarianTexts() {
+        Lang.set("hu")
+        try {
+            assertEquals("Értesítések", Lang.tr("Notifications"))
+            assertEquals("Értesítések · 3", Lang.tr("Notifications · 3"))
+            assertEquals("Tegnap 21:10", Lang.tr("Yesterday 21:10"))
+            assertEquals("Bejárat · Személy".lowercase(), Lang.tr("Bejárat · person").lowercase())
+        } finally {
+            Lang.set("en")
+        }
+        assertEquals("Notifications", Lang.tr("Notifications"))
+    }
+
+    @Test
+    fun updateNumbers() {
+        val r = Release("Build 136", 1000L, "x.apk")
+        // published only 11 minutes after the installed build: still newer by its number
+        assertEquals(true, Releases.isNewer("0.1.135", 989L, r))
+        assertEquals(false, Releases.isNewer("0.1.136", 989L, r))
+        assertEquals(false, Releases.isNewer("0.1.137", 989L, r))
+        // no number to read: by the time
+        assertEquals(true, Releases.isNewer(null, 900L, r))
+        assertEquals(136, Releases.buildNumber("Build 136"))
+    }
+
+    @Test
+    fun tokenOnlyToHomeAssistant() {
+        val base = "http://192.168.2.2:8123"
+        assertTrue(sameOrigin("http://192.168.2.2:8123/api/image/x.png", base))
+        assertTrue(sameOrigin("HTTP://192.168.2.2:8123/x", base))
+        assertFalse(sameOrigin("http://192.168.2.2:8123@evil.example/x", base))
+        assertFalse(sameOrigin("http://evil.example/http://192.168.2.2:8123", base))
+        assertFalse(sameOrigin("https://192.168.2.2:8123/x", base))
+        assertFalse(sameOrigin("http://192.168.2.2:8124/x", base))
+        assertTrue(sameOrigin("https://ha.example/x", "https://ha.example:443"))
+        assertFalse(sameOrigin("not a url", base))
+    }
+
+    @Test
+    fun homeCornerButtons() {
+        val d = HomeSlots.from(JSONObject())
+        assertFalse(d.custom)
+        assertEquals(HomeSlots.DEFAULT_BOTTOM, d.bottom)
+        // unknown ids, doubles, the status bar at the bottom and too many: cleaned up
+        val l = HomeSlots.from(JSONObject("""{"home_bottom":["music","x","status","apps","music","games","cameras","library","today"],"home_top":["quick","music"]}"""))
+        assertEquals(listOf("apps", "games", "cameras", "library", "today"), l.bottom)
+        assertEquals(listOf("quick", "music"), l.top)
+        // the quick settings can't go, and come back when left out
+        assertNull(HomeSlots.remove(l, "quick"))
+        val noQuick = HomeSlots.from(JSONObject("""{"home_bottom":["apps"],"home_top":["status","today","music","cameras"]}"""))
+        assertTrue(noQuick.placed("quick"))
+        assertTrue(noQuick.top.size <= HomeSlots.TOP_MAX)
+        // full corners take nothing more
+        assertNull(HomeSlots.add(l, "dashboard", false))
+        val moved = HomeSlots.add(l, "today", true)!!
+        assertEquals(listOf("quick", "music", "today"), moved.top)
+        assertFalse("today" in moved.bottom)
+        assertNull(HomeSlots.add(l, "status", false))
+        assertEquals(listOf("music", "quick"), HomeSlots.shift(l, "quick", 1).top)
+        assertEquals(l.top, HomeSlots.shift(l, "quick", -1).top)
+        val r = HomeSlots.remove(l, "music")!!
+        assertTrue("music" in r.unplaced())
+        val j = JSONObject(); r.write(j)
+        assertEquals(r, HomeSlots.from(j))
+    }
+
+    @Test
+    fun releaseFromGitHub() {
+        val r = Release.from(JSONObject("""{"name":"build-120","tag_name":"build-120","published_at":"2026-11-23T10:00:00Z",
+            "assets":[{"name":"notes.txt","browser_download_url":"x"},{"name":"launcher.apk","browser_download_url":"https://e/launcher.apk"}]}"""))!!
+        assertEquals("build-120", r.name)
+        assertEquals("https://e/launcher.apk", r.apk)
+        assertEquals(java.time.Instant.parse("2026-11-23T10:00:00Z").toEpochMilli() / 60_000L, r.minute)
+        assertEquals(null, Release.from(JSONObject("""{"name":"x","published_at":"2026-11-23T10:00:00Z","assets":[]}""")))
+    }
+
+    @Test
+    fun newerOnlyWellAfterTheInstalledBuild() {
+        val r = Release("b", 1000L, "u")
+        assertTrue(Releases.isNewer(900L, r))
+        // a release published with the installed build (within 15 minutes) is the same build
+        assertFalse(Releases.isNewer(990L, r))
+        assertFalse(Releases.isNewer(1000L, r))
+    }
+
+    @Test
+    fun settingsAreCarried() {
+        val config = JSONObject("""{"ha_url":"http://x","ha_token":"secret"}""")
+        val prefs = mapOf<String, Any?>(
+            "kids_ha_pin" to "1234", "kids_ask" to true, "ma_present" to 3, "update_checked" to 5L,
+            "local_adb" to "ok", "front" to true, "volume" to 0.5f, "set" to setOf("a", "b")
+        )
+        val packed = JSONObject(CarryPack.pack(config, prefs).toString())
+        assertEquals("secret", packed.getJSONObject("config").getString("ha_token"))
+        val back = CarryPack.values(packed).associate { it.key to it.value }
+        assertEquals("1234", back["kids_ha_pin"])
+        assertEquals(true, back["kids_ask"])
+        assertEquals(3, back["ma_present"])
+        assertEquals(0.5f, back["volume"])
+        assertEquals(setOf("a", "b"), back["set"])
+        // what belongs to the old install stays behind (its ADB key is not the new one's)
+        assertFalse(back.containsKey("local_adb"))
+        assertFalse(back.containsKey("front"))
+        assertFalse(back.containsKey("update_checked"))
+    }
+
+    @Test
+    fun settingsReadThroughTheSchema() {
+        val empty = JSONObject()
+        // missing: the defaults
+        assertTrue(Schema.haOn.get(empty))
+        assertEquals("alpine", Schema.background.get(empty))
+        assertEquals(0.7f, Schema.dim.get(empty))
+        assertEquals(20, Schema.popupSeconds.get(empty))
+        assertEquals(Schema.DEFAULT_LIVE_URL, Schema.liveUrl.get(empty))
+        assertNull(Schema.haUrl.get(empty))
+        // stored the way the earlier builds stored them
+        val old = JSONObject("""{"ha_url":" http://ha:8123/ ","clock_format":"12","clock_position":"center","dim":"0.5",
+            "critters":7,"background":"alpesi","popups":{"seconds":200},"animations":"wild","state_entity":"light.x",
+            "weather_place":"clock","christmas":"true","reco_hidden":["a","","b"]}""")
+        assertEquals("http://ha:8123", Schema.haUrl.get(old))
+        assertFalse(Schema.clock24.get(old))
+        assertTrue(Schema.clockCenter.get(old))
+        assertEquals(0.5f, Schema.dim.get(old))
+        assertEquals(2, Schema.critters.get(old))
+        assertEquals("alpine", Schema.background.get(old))
+        assertEquals(120, Schema.popupSeconds.get(old))
+        assertEquals("full", Schema.animations.get(old))
+        assertNull(Schema.stateEntity.get(old))
+        assertTrue(Schema.weatherByClock.get(old))
+        assertTrue(Schema.christmas.get(old))
+        assertEquals(listOf("a", "b"), Schema.recoHidden.get(old))
+        // a value of the wrong type: the default, not a crash
+        assertTrue(Schema.favoritesRow.get(JSONObject("""{"favorites_row":[1]}""")))
+    }
+
+    @Test
+    fun settingsWrittenThroughTheSchema() {
+        val j = JSONObject()
+        Schema.clock24.put(j, false)
+        Schema.weatherByClock.put(j, true)
+        Schema.dim.put(j, 0.6999f)
+        Schema.notifySeconds.put(j, 30)
+        Schema.recoOrder.put(j, listOf("x", "y"))
+        Schema.nowPlaying.put(j, "media_player.tv")
+        // the words and places the settings file has always had
+        assertEquals("12", j.getString("clock_format"))
+        assertEquals("clock", j.getString("weather_place"))
+        assertEquals(0.7, j.getDouble("dim"), 0.0001)
+        assertEquals(30, j.getJSONObject("notify").getInt("seconds"))
+        assertEquals(listOf("x", "y"), Schema.recoOrder.get(j))
+        Schema.nowPlaying.put(j, null)
+        assertFalse(j.has("now_playing"))
+        Schema.weather.clear(j)
+        Schema.notifySeconds.clear(j)
+        assertFalse(j.getJSONObject("notify").has("seconds"))
+        // the kids' keys live inside their own group
+        val kids = JSONObject()
+        Schema.Kids.limit.put(kids, 45)
+        assertEquals(45, Schema.Kids.limit.get(kids))
+        assertEquals(600, Schema.Kids.limit.get(JSONObject().put("limit", 9999)))
+        assertEquals("Kids", Schema.Kids.name.get(JSONObject().put("name", "  ")))
+    }
+}

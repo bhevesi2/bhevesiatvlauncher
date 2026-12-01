@@ -9,10 +9,8 @@ import android.graphics.Shader
 import android.view.View
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import hu.otthon.launcher.base.Fmt
-import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.core.Lang
 
 /** Line chart of one numeric sensor over a time window. */
 class ChartView(ctx: Context) : View(ctx) {
