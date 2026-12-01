@@ -99,6 +99,8 @@ class FocusGlide private constructor(private val host: View) {
     }
 
     companion object {
+        init { LowRam.register(alsoWhenLow = false) { trim() } }
+
         private val hosts: MutableSet<View> = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
         private val shapes = WeakHashMap<View, Shape>()
 

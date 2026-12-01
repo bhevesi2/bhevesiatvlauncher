@@ -17,6 +17,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.ui.Neighbors
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
@@ -117,6 +118,8 @@ object AppColors {
 data class AppEntry(val pkg: String, val label: String, val banner: Drawable?, val icon: Drawable)
 
 object Apps {
+    init { LowRam.register(alsoWhenLow = true) { trim() } }
+
     fun all(ctx: Context): List<AppEntry> {
         val pm = ctx.packageManager
         val seen = LinkedHashMap<String, AppEntry>()

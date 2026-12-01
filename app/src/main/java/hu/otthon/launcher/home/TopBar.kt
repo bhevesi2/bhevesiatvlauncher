@@ -8,7 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.time.ZonedDateTime
 import hu.otthon.launcher.apps.Apps
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.DashboardActivity

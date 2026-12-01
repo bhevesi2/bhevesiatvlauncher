@@ -3,9 +3,9 @@ package hu.otthon.launcher
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import hu.otthon.launcher.base.Precompile
+import hu.otthon.launcher.tv.Precompile
 import hu.otthon.launcher.tv.ServiceKeeper
-import hu.otthon.launcher.base.Updates
+import hu.otthon.launcher.tv.Updates
 
 /**
  * Lets Home Assistant or a PC start an update over ADB, on every TV at once:

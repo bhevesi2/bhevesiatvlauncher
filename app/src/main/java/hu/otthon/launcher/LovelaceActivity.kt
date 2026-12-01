@@ -18,8 +18,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.ZonedDateTime
 import java.util.concurrent.Executors
-import hu.otthon.launcher.ui.Backdrop
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backdrop
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ChartView

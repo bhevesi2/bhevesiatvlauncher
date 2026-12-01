@@ -1,9 +1,6 @@
 package hu.otthon.launcher.base
 
 import android.content.Context
-import hu.otthon.launcher.apps.Apps
-import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.core.Schema
 
 /**
@@ -102,17 +99,19 @@ object LowRam {
         val critical = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
         when {
-            critical || (lite && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) -> {
-                Reco.trim()
-                Backgrounds.trim()
-                Apps.trim()
-                FocusGlide.trim()
-            }
-            lite && level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                Reco.trim()
-                Apps.trim()
-            }
+            critical || (lite && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) -> caches.forEach { it.trim() }
+            lite && level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> caches.filter { it.alsoWhenLow }.forEach { it.trim() }
         }
+    }
+
+    /** A cache that gives its memory back when asked; [alsoWhenLow]: already when memory runs low, not only when it is critical. */
+    private class Cache(val alsoWhenLow: Boolean, val trim: () -> Unit)
+
+    private val caches = java.util.concurrent.CopyOnWriteArrayList<Cache>()
+
+    /** The caches tell this of themselves (the app icons, the recommendations' pictures, ...), so it needs to know none of them. */
+    fun register(alsoWhenLow: Boolean, trim: () -> Unit) {
+        caches.add(Cache(alsoWhenLow, trim))
     }
 
     /** Whether the pictures go while nobody sees them (the TV asleep, the home screen behind an app): only on the low tier. */

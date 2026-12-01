@@ -36,7 +36,7 @@ import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.dash.LiveVideo
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
-import hu.otthon.launcher.base.Precompile
+import hu.otthon.launcher.tv.Precompile
 import hu.otthon.launcher.home.QuickPanel
 import hu.otthon.launcher.tv.TvState
 import hu.otthon.launcher.ui.label

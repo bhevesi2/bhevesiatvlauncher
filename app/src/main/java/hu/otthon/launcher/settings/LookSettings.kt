@@ -1,6 +1,6 @@
 package hu.otthon.launcher.settings
 
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.core.Lang

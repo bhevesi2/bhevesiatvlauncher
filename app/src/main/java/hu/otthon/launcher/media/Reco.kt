@@ -20,6 +20,8 @@ import hu.otthon.launcher.ui.dp
  * listings provider. A launcher may read the searchable ones with READ_TV_LISTINGS.
  */
 object Reco {
+    init { LowRam.register(alsoWhenLow = true) { trim() } }
+
     data class Program(
         val id: Long,
         val pkg: String,

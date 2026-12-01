@@ -11,7 +11,8 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backdrop
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.tv.KeyLag

@@ -1,12 +1,14 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.tv
 
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import hu.otthon.launcher.tv.Adb
-import hu.otthon.launcher.tv.LocalAdb
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Release
 import hu.otthon.launcher.core.Releases
 

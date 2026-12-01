@@ -16,8 +16,8 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
-import hu.otthon.launcher.ui.Backdrop
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backdrop
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Config

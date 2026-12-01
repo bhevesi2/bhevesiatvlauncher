@@ -12,7 +12,7 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
-import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.core.Lang

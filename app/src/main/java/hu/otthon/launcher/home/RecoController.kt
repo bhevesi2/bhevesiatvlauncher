@@ -14,7 +14,7 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
-import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.base.Follow
 import hu.otthon.launcher.HomeActivity

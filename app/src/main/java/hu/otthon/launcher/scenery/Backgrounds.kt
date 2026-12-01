@@ -1,13 +1,16 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.scenery
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.File
 import java.io.InputStream
+import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.core.Phase
+import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.core.Sun
 
@@ -19,6 +22,8 @@ import hu.otthon.launcher.core.Sun
  *  "nas"                   – the pictures in a folder of a Windows share ([NasWallpapers])
  */
 object Backgrounds {
+    init { LowRam.register(alsoWhenLow = false) { trim() } }
+
     data class Option(val key: String, val title: String, val subtitle: String)
 
     private val EXT = listOf("jpg", "jpeg", "png", "webp")

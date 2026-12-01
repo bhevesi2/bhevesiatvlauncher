@@ -9,7 +9,7 @@ import hu.otthon.launcher.tv.LocalAdb
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Release
 import hu.otthon.launcher.SettingsActivity
-import hu.otthon.launcher.base.Updates
+import hu.otthon.launcher.tv.Updates
 
 /** About: the version and the updates. */
 class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {

@@ -20,8 +20,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.Executors
 import hu.otthon.launcher.ha.Actions
-import hu.otthon.launcher.ui.Backdrop
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backdrop
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.dash.CarCard
 import hu.otthon.launcher.ui.ChartView

@@ -16,7 +16,7 @@ import java.io.File
 import java.text.Normalizer
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.base.Prefs

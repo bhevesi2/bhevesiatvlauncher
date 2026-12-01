@@ -10,6 +10,7 @@ import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import java.io.RandomAccessFile
 import java.util.EnumSet
+import hu.otthon.launcher.ui.C
 
 /**
  * Reads a file of the library for the player: from a NAS share (otthon://<source>/<path>, through

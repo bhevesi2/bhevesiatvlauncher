@@ -6,7 +6,7 @@ import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
-import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.core.HomeSlots

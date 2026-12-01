@@ -6,7 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import hu.otthon.launcher.kids.Kids
 
 /** The logic that needs no Android, on the plain JVM: texts, corner buttons, addresses, releases, carried settings. */
 class CoreTest {

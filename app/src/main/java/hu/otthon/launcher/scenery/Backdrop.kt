@@ -1,4 +1,4 @@
-package hu.otthon.launcher.ui
+package hu.otthon.launcher.scenery
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -8,16 +8,13 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import hu.otthon.launcher.base.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.HomeActivity
-import hu.otthon.launcher.scenery.LandscapeView
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.core.Phase
-import hu.otthon.launcher.scenery.SnowView
-import hu.otthon.launcher.scenery.Winter
 
 /**
  * Full-screen background shared by every launcher screen: the vector landscape or a photo

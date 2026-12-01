@@ -1,7 +1,8 @@
-package hu.otthon.launcher.base
+package hu.otthon.launcher.apps
 
 import android.content.Context
-import hu.otthon.launcher.apps.Folders
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.Prefs
 
 object FavStore {
     private const val KEY = "favorites"

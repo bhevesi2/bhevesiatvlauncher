@@ -6,7 +6,7 @@ import android.widget.LinearLayout
 import hu.otthon.launcher.apps.AppTile
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.ui.C
-import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.apps.FolderCallout
 import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders

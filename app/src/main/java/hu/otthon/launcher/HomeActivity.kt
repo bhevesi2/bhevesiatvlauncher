@@ -20,8 +20,8 @@ import java.time.ZonedDateTime
 import hu.otthon.launcher.home.AnalogClock
 import hu.otthon.launcher.apps.AppTile
 import hu.otthon.launcher.apps.Apps
-import hu.otthon.launcher.ui.Backdrop
-import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.scenery.Backdrop
+import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
@@ -30,7 +30,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.home.CornerButtons
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
-import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.home.FavoritesRow
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.home.FocusMemory
@@ -66,7 +66,7 @@ import hu.otthon.launcher.tv.ServiceKeeper
 import hu.otthon.launcher.tv.SettingsKey
 import hu.otthon.launcher.home.TopBar
 import hu.otthon.launcher.home.UpdateDot
-import hu.otthon.launcher.base.Updates
+import hu.otthon.launcher.tv.Updates
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.pill
