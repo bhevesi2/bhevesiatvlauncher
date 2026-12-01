@@ -59,6 +59,8 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
 
     private fun stop() {
         gen++
+        // a picture of the app left, still being made, does not come up after all
+        h.backdrop.live()?.cancelPending()
         pending?.let { Bg.main.removeCallbacks(it) }
         pending = null
     }
@@ -156,14 +158,17 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
         shown = Ambient.next(shown, list.size)
         val p = list[shown]
         val uri = p.image ?: return
-        // the turn comes even when a picture cannot be had
+        // the turn comes even when a picture cannot be had (counted again from when it is on screen)
         if (list.size > 1) later(Ambient.CYCLE_MS) { next(g) }
         // not kept in the rows' memory: these are big, and would push the cards' pictures out
         Reco.loadPicture(h, uri, width(p.aspect), p.pkg, keep = false) { b ->
             if (g != gen) return@loadPicture
             h.backdrop.live()?.picture(b) { c ->
+                if (g != gen) return@picture
+                // each picture is on screen its full time, however long it took to fetch
+                if (list.size > 1) later(Ambient.CYCLE_MS) { next(g) }
                 // the glow takes the picture's own colour, as Google TV's does
-                if (g == gen && c != null) {
+                if (c != null) {
                     color = c
                     h.backdrop.live()?.glow(c, 1f)
                 }

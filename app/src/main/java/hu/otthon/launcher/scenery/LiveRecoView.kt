@@ -154,6 +154,11 @@ class LiveRecoView(ctx: Context) : View(ctx) {
         }
     }
 
+    /** A picture still being made will not come up: the focus has moved on. What is on screen stays. */
+    fun cancelPending() {
+        gen++
+    }
+
     /** Lets go of the pictures (the home screen behind another, or memory short); the glow stays. */
     fun clear() {
         gen++
