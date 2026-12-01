@@ -7,11 +7,13 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import java.time.OffsetDateTime
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.Glow
+import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ui.Look
@@ -27,7 +29,23 @@ import hu.otthon.launcher.ui.rounded
 class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     internal var npPicture: String? = null
 
-    fun buildNowPlaying() = guard { buildNowPlayingUnguarded() }
+    fun buildNowPlaying() {
+        if (!Guard.run(part) { buildNowPlayingUnguarded() }) standIns()
+    }
+
+    /** The card could not be built: empty stand-ins in its place, out of sight; the home screen works on without it. */
+    private fun standIns() {
+        with(h) {
+            npCard = LinearLayout(this).apply { visibility = View.GONE }
+            npCover = ImageView(this)
+            npLabel = TextView(this)
+            npTitle = TextView(this)
+            npArtist = TextView(this)
+            npProgressTrack = FrameLayout(this)
+            npProgress = View(this)
+            npButton = ImageView(this)
+        }
+    }
 
     private fun buildNowPlayingUnguarded() {
         with(h) {
