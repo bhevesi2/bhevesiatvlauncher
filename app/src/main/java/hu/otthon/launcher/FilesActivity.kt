@@ -11,6 +11,24 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import hu.otthon.launcher.ui.Backdrop
+import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.ui.IconView
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.ui.Mdi
+import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.RowView
+import hu.otthon.launcher.storage.Storage
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
 
 /**
  * A simple file manager for the places in [Storage]: the NAS folders and the USB drives. It looks,

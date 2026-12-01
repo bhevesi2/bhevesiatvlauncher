@@ -20,6 +20,71 @@ import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import hu.otthon.launcher.ha.Actions
+import hu.otthon.launcher.tv.Adb
+import hu.otthon.launcher.home.AnalogClock
+import hu.otthon.launcher.apps.AppColors
+import hu.otthon.launcher.apps.AppTile
+import hu.otthon.launcher.apps.Apps
+import hu.otthon.launcher.ui.Backdrop
+import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.tv.ColorKeys
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.scenery.CritterLayer
+import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.base.Fmt
+import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.apps.FolderCallout
+import hu.otthon.launcher.apps.FolderTile
+import hu.otthon.launcher.apps.Folders
+import hu.otthon.launcher.base.Follow
+import hu.otthon.launcher.games.Games
+import hu.otthon.launcher.ui.Glow
+import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.base.HaItem
+import hu.otthon.launcher.home.HomeSlots
+import hu.otthon.launcher.tv.Inputs
+import hu.otthon.launcher.tv.KeyLag
+import hu.otthon.launcher.kids.KidsHome
+import hu.otthon.launcher.kids.KidsTime
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.home.LiveTile
+import hu.otthon.launcher.tv.LocalAdb
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.lovelace.Lovelace
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.base.Motion
+import hu.otthon.launcher.apps.MoveArrows
+import hu.otthon.launcher.media.MusicInfo
+import hu.otthon.launcher.kids.PinGuard
+import hu.otthon.launcher.kids.PinPad
+import hu.otthon.launcher.ui.Popup
+import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.kids.Profile
+import hu.otthon.launcher.kids.ProfilePicker
+import hu.otthon.launcher.home.QuickPanel
+import hu.otthon.launcher.media.Reco
+import hu.otthon.launcher.media.RecoCard
+import hu.otthon.launcher.media.RecoPanel
+import hu.otthon.launcher.media.RecoWatch
+import hu.otthon.launcher.ui.RowScroller
+import hu.otthon.launcher.tv.ServiceKeeper
+import hu.otthon.launcher.tv.SettingsKey
+import hu.otthon.launcher.tv.TvState
+import hu.otthon.launcher.home.UpdateDot
+import hu.otthon.launcher.base.Updates
+import hu.otthon.launcher.ui.chip
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.pill
+import hu.otthon.launcher.ui.rounded
+import hu.otthon.launcher.ui.weatherIcon
 
 class HomeActivity : Activity() {
 
@@ -2011,19 +2076,4 @@ class HomeActivity : Activity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, Lang.tr(msg), Toast.LENGTH_SHORT).show()
-}
-
-/** The dot in the corner of a round button. */
-private class UpdateDot(private val r: Float, private val inset: Float) : android.graphics.drawable.Drawable() {
-    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = C.ON }
-
-    override fun draw(c: android.graphics.Canvas) {
-        val b = bounds
-        c.drawCircle(b.right - inset - r, b.top + inset + r, r, p)
-    }
-
-    override fun setAlpha(alpha: Int) {}
-    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }

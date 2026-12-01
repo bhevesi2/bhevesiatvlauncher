@@ -5,6 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import hu.otthon.launcher.base.Carry
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ha.HaWatch
+import hu.otthon.launcher.base.Secrets
+import hu.otthon.launcher.base.Updates
 
 /** The parts that read Home Assistant's answers and the settings file. */
 class JsonTest {

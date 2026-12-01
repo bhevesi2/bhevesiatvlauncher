@@ -24,6 +24,23 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import hu.otthon.launcher.tv.AutoOff
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.ha.HaWatch
+import hu.otthon.launcher.ha.Inbox
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.dash.LiveVideo
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.base.Precompile
+import hu.otthon.launcher.home.QuickPanel
+import hu.otthon.launcher.tv.TvState
+import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.rounded
 
 /**
  * Camera pop-ups: while the TV is on, watches the trigger sensors in Home Assistant and, when one

@@ -5,6 +5,22 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
+import hu.otthon.launcher.apps.AppEntry
+import hu.otthon.launcher.apps.AppTile
+import hu.otthon.launcher.apps.Apps
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.FavStore
+import hu.otthon.launcher.apps.FolderTile
+import hu.otthon.launcher.apps.Folders
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.PanelFrame
+import hu.otthon.launcher.ui.Popup
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
 
 /**
  * Every installed app, in the same floating panel as the settings. The folders come first; an app

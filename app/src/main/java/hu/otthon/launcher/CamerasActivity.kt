@@ -19,6 +19,26 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.dash.CamTile
+import hu.otthon.launcher.dash.ClipPlayer
+import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ha.Detection
+import hu.otthon.launcher.dash.DetectionCard
+import hu.otthon.launcher.ha.Frigate
+import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.dash.LiveVideo
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.base.Motion
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.PanelFrame
+import hu.otthon.launcher.ui.RowScroller
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.rounded
 
 /**
  * Camera wall: a grid of all cameras, and a full-screen view of one.
@@ -553,60 +573,5 @@ class CamerasActivity : PanelActivity() {
     companion object {
         const val LIVE_HINT = "◀ ▶  switch camera   ·   ▼  detections   ·   OK / Back: all cameras"
         const val CLIP_HINT = "◀ ▶  newer / older detection   ·   OK  pause   ·   ▲ ▼  10 s   ·   Back: list"
-    }
-}
-
-/** A detection in the strip: its picture, what and when. */
-class DetectionCard(ctx: android.content.Context, val d: Detection) : LinearLayout(ctx) {
-    val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val frame = FrameLayout(ctx)
-    private val ring = rounded(0, ctx.dp(Look.R_TILE).toFloat(), ctx.dp(2f), C.TEXT)
-
-    init {
-        orientation = VERTICAL
-        isFocusable = true
-        isClickable = true
-        frame.background = rounded(0xFF22262C.toInt(), ctx.dp(Look.R_TILE).toFloat())
-        frame.clipToOutline = true
-        frame.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        frame.addView(image, FrameLayout.LayoutParams(-1, -1))
-        if (d.seconds > 0) {
-            val len = ctx.label("%d:%02d".format(d.seconds / 60, d.seconds % 60), 10f, C.TEXT, bold = true)
-            len.setPadding(ctx.dp(6f), ctx.dp(2f), ctx.dp(6f), ctx.dp(2f))
-            len.background = rounded(0xB0060709.toInt(), ctx.dp(Look.R_SMALL).toFloat())
-            frame.addView(len, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin = ctx.dp(6f)
-                bottomMargin = ctx.dp(6f)
-            })
-        }
-        addView(frame, LayoutParams(-1, ctx.dp(112f)))
-        val what = ctx.label(d.title, 12f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        addView(what, LayoutParams(-1, -2).apply { topMargin = ctx.dp(7f) })
-        addView(ctx.label(whenText(d.start), 11f, C.TEXT2).apply { maxLines = 1 })
-        setOnFocusChangeListener { _, f -> mark(f) }
-    }
-
-    fun mark(on: Boolean) {
-        frame.foreground = if (on) ring else null
-        frame.animate().scaleX(if (on) 1.05f else 1f).scaleY(if (on) 1.05f else 1f).setDuration(120).start()
-    }
-
-    companion object {
-        private val hm = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")
-        private val day get() = Lang.dtf("MMM d")
-
-        /** "Today 21:05:34", "Yesterday 18:00:02", "Nov 19 10:12:40". */
-        fun whenText(epochSeconds: Double): String {
-            val z = java.time.ZoneId.systemDefault()
-            val t = java.time.Instant.ofEpochMilli((epochSeconds * 1000).toLong()).atZone(z)
-            val today = java.time.LocalDate.now(z)
-            val d = t.toLocalDate()
-            val dayText = when (d) {
-                today -> "Today"
-                today.minusDays(1) -> "Yesterday"
-                else -> t.format(day)
-            }
-            return dayText + " " + t.format(hm)
-        }
     }
 }

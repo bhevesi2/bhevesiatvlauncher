@@ -17,6 +17,20 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import hu.otthon.launcher.ui.Backdrop
+import hu.otthon.launcher.base.Backgrounds
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.ha.EntityInfo
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.RowScroller
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.pill
+import hu.otthon.launcher.ui.rounded
 
 /**
  * Lets the user pick one Home Assistant entity from a searchable list.

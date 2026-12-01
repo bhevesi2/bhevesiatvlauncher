@@ -20,6 +20,22 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executors
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.dash.DashTile
+import hu.otthon.launcher.base.Fmt
+import hu.otthon.launcher.ha.Forecast
+import hu.otthon.launcher.ha.HaClient
+import hu.otthon.launcher.base.HaItem
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.PanelFrame
+import hu.otthon.launcher.ui.RowView
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.rounded
+import hu.otthon.launcher.ui.weatherIcon
 
 /**
  * Today: what needs attention at home, the weather of the next hours, the calendar of the coming

@@ -7,6 +7,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.base.Secrets
 
 /**
  * The kept secrets and the settings written from many threads at once: nothing written by one

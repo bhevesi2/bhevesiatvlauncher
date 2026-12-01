@@ -23,6 +23,16 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.games.Games
+import hu.otthon.launcher.ui.IconView
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.ui.Mdi
+import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.Popup
+import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.label
 
 /**
  * A DOS game: DOSBox (WebAssembly, assets/dos) in a full-screen web view that only ever shows

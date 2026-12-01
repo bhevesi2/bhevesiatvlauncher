@@ -8,6 +8,33 @@ import org.junit.Assert.assertTrue
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Test
+import hu.otthon.launcher.tv.AutoOff
+import hu.otthon.launcher.kids.Avatars
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.apps.Folders
+import hu.otthon.launcher.media.FrameRate
+import hu.otthon.launcher.games.Games
+import hu.otthon.launcher.lovelace.HaMeta
+import hu.otthon.launcher.home.HomeSlots
+import hu.otthon.launcher.ha.Inbox
+import hu.otthon.launcher.kids.Kids
+import hu.otthon.launcher.base.Lang
+import hu.otthon.launcher.lovelace.LiveHa
+import hu.otthon.launcher.lovelace.LoveCards
+import hu.otthon.launcher.lovelace.LoveCond
+import hu.otthon.launcher.lovelace.LoveFmt
+import hu.otthon.launcher.lovelace.Lovelace
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.media.MusicInfo
+import hu.otthon.launcher.media.OpenData
+import hu.otthon.launcher.base.PopupTrigger
+import hu.otthon.launcher.media.RecoDisk
+import hu.otthon.launcher.games.RetroArch
+import hu.otthon.launcher.base.SecretBox
+import hu.otthon.launcher.lovelace.St
+import hu.otthon.launcher.base.Updates
+import hu.otthon.launcher.ha.sameOrigin
 
 /** The parts that decide things without a screen: run by the build before every release. */
 class LogicTest {
@@ -233,7 +260,7 @@ class LogicTest {
 
     private fun mend(chunks: List<ByteArray>): Rec {
         val rec = Rec()
-        val cls = Class.forName("hu.otthon.launcher.Mp4vTrack")
+        val cls = Class.forName("hu.otthon.launcher.media.Mp4vTrack")
         val t = cls.getDeclaredConstructor(androidx.media3.extractor.TrackOutput::class.java).apply { isAccessible = true }.newInstance(rec) as androidx.media3.extractor.TrackOutput
         t.format(androidx.media3.common.Format.Builder().setSampleMimeType("video/mp4v-es").build())
         chunks.forEachIndexed { i, c ->
