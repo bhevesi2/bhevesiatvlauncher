@@ -617,7 +617,7 @@ class SettingsActivity : PanelActivity() {
      * to the menu (each row's left neighbour is the chosen menu entry).
      */
     private fun edgeKey(code: Int): Boolean {
-        val f = currentFocus ?: return false
+        val f = window?.decorView?.findFocus() ?: return false
         val navAt = navViews.indexOf(f)
         val rows = paneRows()
         return when (code) {

@@ -175,11 +175,11 @@ class StartTest {
         org.junit.Assert.assertFalse("out of touch mode", entry.isInTouchMode)
         org.junit.Assert.assertTrue("the menu entry takes focus", entry.requestFocus())
         idle()
-        org.junit.Assert.assertSame("the menu entry has focus", entry, a.currentFocus)
+        org.junit.Assert.assertSame("the menu entry has focus", entry, a.window.decorView.findFocus())
         // straight away, before the page would have been built by itself
         press(a, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
         frame(a)
-        val f = a.currentFocus
+        val f = a.window.decorView.findFocus()
         org.junit.Assert.assertNotNull("something has focus after ▶ (touch mode: " + entry.isInTouchMode + ")", f)
         f!!
         val pane = f.parent as android.view.ViewGroup
@@ -187,10 +187,10 @@ class StartTest {
         org.junit.Assert.assertSame("the page's first row", rows.first(), f)
         org.junit.Assert.assertTrue("the chosen page", views(pane).any { it is android.widget.TextView && it.text.toString() == "Connection" })
         press(a, android.view.KeyEvent.KEYCODE_DPAD_UP)
-        org.junit.Assert.assertSame("▲ on the first row stays", f, a.currentFocus)
+        org.junit.Assert.assertSame("▲ on the first row stays", f, a.window.decorView.findFocus())
         rows.last().requestFocus()
         press(a, android.view.KeyEvent.KEYCODE_DPAD_DOWN)
-        org.junit.Assert.assertSame("▼ on the last row stays", rows.last(), a.currentFocus)
+        org.junit.Assert.assertSame("▼ on the last row stays", rows.last(), a.window.decorView.findFocus())
         c.pause().stop().destroy()
     }
 
