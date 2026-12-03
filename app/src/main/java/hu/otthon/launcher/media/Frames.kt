@@ -110,10 +110,33 @@ object Frames {
         return gone
     }
 
-    /** Something is playing (on this TV, in any app): the network and the decoder are left to it. */
+    /**
+     * Something is playing (on this TV, in any app), or our player is open (paused too: it holds
+     * the video decoder): the network and the decoder are left to it.
+     */
     fun busy(ctx: Context): Boolean {
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return audio.isMusicActive || TvState.state(ctx) == "watching"
+        return audio.isMusicActive || TvState.state(ctx) == "watching" || playerOpen(ctx)
+    }
+
+    /** Our player's mark while it is open (it runs in a process of its own); an old one left by a crash does not count. */
+    private fun playing(ctx: Context) = File(ctx.noBackupFilesDir, "player_open")
+    private fun playerOpen(ctx: Context): Boolean {
+        val f = playing(ctx)
+        return f.exists() && System.currentTimeMillis() - f.lastModified() < 6 * 3600_000L
+    }
+
+    /**
+     * A film is about to play: the picture being made now is given up at once (its file is read
+     * no further, the decoder is let go) and no more are made while the player is open.
+     */
+    fun playerStarts(ctx: Context) {
+        stop = true
+        try { playing(ctx).apply { writeText(""); setLastModified(System.currentTimeMillis()) } } catch (e: Exception) { }
+    }
+
+    fun playerEnds(ctx: Context) {
+        try { playing(ctx).delete() } catch (e: Exception) { }
     }
 
     @Volatile var stop = false

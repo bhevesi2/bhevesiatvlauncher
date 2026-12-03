@@ -574,6 +574,7 @@ class PlayerActivity : Activity() {
         save()
         player.release()
         Thread { SharePool.closeAll() }.start()
+        if (!handedOver) hu.otthon.launcher.media.Frames.playerEnds(this)
         // the last position is written before the process ends
         writer.shutdown()
         try { writer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
@@ -585,6 +586,8 @@ class PlayerActivity : Activity() {
 
     companion object {
         fun play(ctx: Context, queue: LongArray, index: Int, startAt: Long = -1L) {
+            // the library's background work (pictures from frames) stops: the network and the decoder are the film's
+            hu.otthon.launcher.media.Frames.playerStarts(ctx)
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("queue", queue).putExtra("index", index).putExtra("start", startAt))
         }
     }

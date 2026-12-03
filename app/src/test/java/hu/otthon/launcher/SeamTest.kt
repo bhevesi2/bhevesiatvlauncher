@@ -159,6 +159,13 @@ class SeamTest {
         // deleted: looked through again
         frames.clear(ctx)
         assertTrue(frames.lookingThrough(ctx))
+        // a film starting: the work stops, none made while the player is open
+        frames.playerStarts(ctx)
+        assertTrue(frames.busy(ctx))
+        assertEquals(0, frames.make(ctx))
+        assertTrue(frames.lookingThrough(ctx))
+        frames.playerEnds(ctx)
+        assertEquals(false, frames.busy(ctx))
         db.delete("files", null, null)
     }
 
