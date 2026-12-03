@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -103,6 +104,49 @@ class SeamTest {
             c.moveToNext(); assertEquals(true, c.isNull(1))
         }
         db.rawQuery("SELECT COUNT(*) FROM misses", null).use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
+    }
+
+    /**
+     * A title nobody knows shows the pictures made from its frames; found later, it shows its
+     * own and the frames are thrown away. Turned off or deleted, none are shown.
+     */
+    @Test
+    fun picturesFromFramesUntilTheTitleIsFound() {
+        val frames = hu.otthon.launcher.media.Frames
+        val db = MediaLib.Db.of(ctx).writableDatabase
+        db.delete("files", null, null)
+        db.delete("titles", null, null)
+        frames.clear(ctx)
+        frames.setOn(ctx, true)
+        db.insert("files", null, ContentValues().apply {
+            put("source", "t"); put("path", "Home video.mkv"); put("series", 0); put("title", "Home video"); put("seen", 1); put("added", 1L)
+        })
+        val key = "m:Home video"
+        assertEquals(null, MediaLib.titles(ctx).single().poster)
+        // made in the background (here: written by hand)
+        val dir = java.io.File(ctx.noBackupFilesDir, "frames").apply { mkdirs() }
+        java.io.File(dir, frames.name(key) + ".b.jpg").writeBytes(byteArrayOf(1))
+        java.io.File(dir, frames.name(key) + ".p.jpg").writeBytes(byteArrayOf(2))
+        val t = MediaLib.titles(ctx).single()
+        assertTrue(frames.isFrame(t.poster) && frames.isFrame(t.backdrop))
+        assertEquals(1, frames.usage(ctx).first)
+        assertTrue(frames.uri(t.backdrop!!).startsWith("file:///"))
+        // still wanted: kept
+        assertEquals(0, frames.sweep(ctx))
+        // turned off: not shown (still kept)
+        frames.setOn(ctx, false)
+        assertEquals(null, MediaLib.titles(ctx).single().poster)
+        frames.setOn(ctx, true)
+        // found since: its own pictures, the frames thrown away
+        db.execSQL("UPDATE files SET tmdb = 7")
+        db.insert("titles", null, ContentValues().apply {
+            put("tmdb", 7); put("series", 0); put("title", "Home video"); put("poster", "/p.jpg"); put("backdrop", "/b.jpg")
+        })
+        assertEquals("/p.jpg", MediaLib.titles(ctx).single().poster)
+        assertEquals(2, frames.sweep(ctx))
+        assertEquals(0, frames.usage(ctx).first)
+        db.delete("files", null, null)
+        db.delete("titles", null, null)
     }
 
     /** A game's second copy is made from the first (no NAS needed), and both go with "remove from the TV"; the saves stay. */

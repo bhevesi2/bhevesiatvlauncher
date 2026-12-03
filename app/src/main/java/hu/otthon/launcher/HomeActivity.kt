@@ -51,6 +51,7 @@ import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Motion
+import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.home.NowPlayingCard
 import hu.otthon.launcher.ui.Popup
@@ -747,6 +748,8 @@ class HomeActivity : Activity() {
         markUpdate()
         checkUpdates()
         recos.loadReco()
+        // the library's work in the background (pictures from frames): asked for once, kept by the system
+        FrameJob.schedule(this)
         // after the focus is put back: the background follows it
         Bg.main.post { ambient.resume() }
         if (ha != null) {

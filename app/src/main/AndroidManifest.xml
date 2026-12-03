@@ -147,6 +147,12 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <!-- the library's background work: pictures made from the frames of the films nobody knows -->
+        <service
+            android:name=".media.FrameJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".PopupService"
             android:exported="false"

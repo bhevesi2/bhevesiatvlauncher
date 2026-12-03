@@ -11,6 +11,8 @@ import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.MediaActivity
+import hu.otthon.launcher.media.FrameJob
+import hu.otthon.launcher.media.Frames
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.ui.Popup
@@ -59,6 +61,24 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             if (LowRam.on) row("3D effects", "Not on this TV: it needs more memory") { }
             else toggle("3D effects", MediaActivity.threeD(this)) { on -> Prefs.of(this).edit().putBoolean("media_3d", on).apply() }
             row("Open the library") { MediaActivity.open(this) }
+            // the titles no film database knows: pictures from their own frames, made in the background
+            toggle("Pictures from the films' frames", Frames.on(this)) { on ->
+                Frames.setOn(this, on)
+                if (on) FrameJob.schedule(this)
+                MediaLib.trim()
+            }
+            val (made, bytes) = Frames.usage(this)
+            row("Delete the pictures made from frames", if (made == 0) Lang.tr("None yet") else
+                "$made " + Lang.tr("titles") + "  ·  " + (if (bytes >= 1048576) "${(bytes + 524288) / 1048576} MB" else "${(bytes + 512) / 1024} KB")) {
+                if (made == 0) return@row
+                Popup.menu(this, Lang.tr("Delete the pictures made from frames") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
+                    if (k != 0) return@menu
+                    Frames.clear(this)
+                    toast("Deleted: made again in the background, if they are on")
+                    render(focusedRow() ?: 0)
+                }
+            }
+            note("For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. Made a few at a time every few hours, only on the home network and never while something plays; once the title is found, its real pictures take their place.")
             if (cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true)) {
                 section("Music")
                 // the music library's stories and pictures: fetched in the background once a day

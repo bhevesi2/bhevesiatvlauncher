@@ -216,8 +216,11 @@ object MediaLib {
         val position: Long, val duration: Long, val watched: Boolean, val name: String?, val overview: String?, val still: String?,
     )
 
-    /** Every film and series, newest first; a series is one title with its episodes counted. */
-    fun titles(ctx: Context, limit: Int = 0): List<Title> {
+    /**
+     * Every film and series, newest first; a series is one title with its episodes counted. The
+     * pictures no film database had are filled from the film's own frames ([Frames]), unless [raw].
+     */
+    fun titles(ctx: Context, limit: Int = 0, raw: Boolean = false): List<Title> {
         val db = Db.of(ctx).readableDatabase
         val out = ArrayList<Title>()
         db.rawQuery(
@@ -244,8 +247,15 @@ object MediaLib {
                 ))
             }
         }
-        return out
+        return if (raw) out else out.map { Frames.fill(ctx, it) }
     }
+
+    /** When a file was last changed, as the last scan saw it (0 when not known). */
+    fun mtime(ctx: Context, id: Long): Long = try {
+        Db.of(ctx).readableDatabase.rawQuery("SELECT mtime FROM files WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+        }
+    } catch (e: Exception) { 0L }
 
     /** The files of a title: a film's file(s), or a series' episodes in order. */
     fun items(ctx: Context, t: Title): List<Item> {
@@ -286,9 +296,14 @@ object MediaLib {
         if (list.isEmpty()) return null
         val programs = list.mapIndexed { i, t ->
             val wide = t.backdrop
+            fun address(p: String, size: String) = when {
+                Frames.isFrame(p) -> Frames.uri(p)
+                p.startsWith("http") -> p
+                else -> IMAGES + size + p
+            }
             val image = when {
-                wide != null -> if (wide.startsWith("http")) wide else IMAGES + "w780" + wide
-                t.poster != null -> if (t.poster.startsWith("http")) t.poster else IMAGES + "w342" + t.poster
+                wide != null -> address(wide, "w780")
+                t.poster != null -> address(t.poster, "w342")
                 else -> null
             }
             val open = android.content.Intent(ctx, MediaActivity::class.java).putExtra("title", t.key)
@@ -406,6 +421,8 @@ object MediaLib {
             progress = "TMDB"
             android.util.Log.i("OtthonMedia", "saved: $found files, $added new, $shared from the shared list; looking up titles")
             val looked = try { enrich(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "TMDB lookup stopped", e); 0 }
+            // the pictures made from frames of the titles found now (or gone) are not needed any more
+            try { Frames.sweep(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "frames", e) }
             // and back to the NAS, for the others (only from a TV with a TMDB key)
             val notWritten = if (tmdbKey(app).isNotBlank()) try { SharedLibrary.give(app) } catch (e: Exception) { e.javaClass.simpleName } else null
             val summary = buildString {
@@ -600,6 +617,8 @@ object MediaLib {
     fun picture(ctx: Context, path: String, size: String, maxW: Int = 0): Bitmap? {
         val k = "$size$path@$maxW"
         memory.get(k)?.let { return it }
+        // made on the TV from the film's own frames
+        if (Frames.isFrame(path)) return Frames.decode(path, maxW)?.also { memory.put(k, it) }
         val dir = File(ctx.cacheDir, "media").apply { mkdirs() }
         // a TMDB path (/abc.jpg), or a whole address (TVmaze, Wikipedia)
         val whole = path.startsWith("http")

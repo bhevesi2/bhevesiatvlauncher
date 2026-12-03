@@ -257,4 +257,33 @@ class CoreTest {
         assertEquals(A.BUILTIN, A.pick(A.RETROARCH, A.RETROARCH, false, true))
         assertEquals(A.AUTO, Schema.gamesEngine.get(JSONObject()))
     }
+
+    @Test
+    fun aPictureFromTheFilm() {
+        val P = FramePick
+        // where to look: past the opening, before the credits
+        val t = P.times(100 * 60_000L)
+        assertEquals(5, t.size)
+        assertTrue(t.first() >= 15 * 60_000L && t.last() <= 70 * 60_000L)
+        assertEquals(2, P.times(0).size)
+        // a wide film: black bars cut off, a fade is not bars
+        val w = 16; val h = 9
+        fun frame(f: (Int, Int) -> Int) = IntArray(w * h) { f(it % w, it / w) }
+        val black = 0xFF000000.toInt()
+        val wide = frame { x, y -> if (y < 2 || y >= h - 2) black else (0xFF000000.toInt() or ((x * 15) shl 16) or ((y * 25) shl 8) or 0x40) }
+        assertEquals(2 to 2, P.bars(wide, w, h))
+        assertEquals(0 to 0, P.bars(frame { _, _ -> black }, w, h))
+        // a picture with something in it beats a dark one and a flat grey one
+        val busy = P.score(wide, w, h, 2, 2)
+        val dark = P.score(frame { x, _ -> 0xFF000000.toInt() or (x shl 16) }, w, h)
+        val grey = P.score(frame { _, _ -> 0xFF777777.toInt() }, w, h)
+        assertTrue(busy > grey && grey > dark)
+        assertEquals(0, P.best(listOf(busy, grey, dark)))
+        assertEquals(-1, P.best(emptyList()))
+        // a film that could not be read: tried again when its file changes, or after a month
+        val day = 86_400_000L
+        assertFalse(P.tryAgain(0L, 5L, 5L, 2 * day))
+        assertTrue(P.tryAgain(0L, 5L, 6L, 2 * day))
+        assertTrue(P.tryAgain(0L, 5L, 5L, 31 * day))
+    }
 }
