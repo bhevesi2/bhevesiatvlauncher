@@ -41,6 +41,8 @@ import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.media.ProgressLine
 import hu.otthon.launcher.media.SharePool
+import hu.otthon.launcher.media.Sidecars
+import hu.otthon.launcher.core.Streaming
 import hu.otthon.launcher.media.Spinner
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
@@ -214,6 +216,8 @@ class PlayerActivity : Activity() {
                     main.postDelayed({ if (!isFinishing) player.prepare() }, if (retries == 1) 150L else 1000L * retries)
                     return
                 }
+                // not the network's: a file Media3 cannot play goes to the VLC engine
+                if (Streaming.toVlc(error.errorCode) && !handedOver) { toVlc("error ${error.errorCodeName}"); return }
                 loading.visibility = View.INVISIBLE
                 // 3003: a kind of file the player has no reader for (WMV, RealMedia…)
                 val ext = item?.path?.substringAfterLast('.', "")?.lowercase() ?: ""
@@ -221,7 +225,13 @@ class PlayerActivity : Activity() {
                     else Lang.tr("Can't play this file") + " (" + error.errorCodeName + ")"
                 show()
             }
-            override fun onTracksChanged(tracks: Tracks) { describe(tracks); matchFrameRate(tracks) }
+            override fun onTracksChanged(tracks: Tracks) {
+                // a picture or a sound the TV has no decoder for (DivX 3, DTS…): Media3 would play
+                // it black or silent, the VLC engine decodes it itself
+                val missing = unplayable(tracks)
+                if (missing != null && !handedOver) { toVlc("no decoder for the $missing"); return }
+                describe(tracks); matchFrameRate(tracks)
+            }
         })
         start(intent.getLongExtra("start", -1L))
         main.post(ticker)
@@ -241,7 +251,7 @@ class PlayerActivity : Activity() {
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
-        Bg.slow({ sidecars(src, it.path) }) { found ->
+        Bg.slow({ Sidecars.find(this, src, it.path) }) { found ->
             if (isFinishing || item?.id != it.id) return@slow
             val subs = (found ?: emptyList()).map { (path, mime) ->
                 MediaItem.SubtitleConfiguration.Builder(LibraryDataSource.uriOf(src, path)).setMimeType(mime)
@@ -266,25 +276,6 @@ class PlayerActivity : Activity() {
         show()
     }
 
-    /** The subtitle files beside [path] that start with its name. Background thread. */
-    private fun sidecars(src: MediaLib.Source, path: String): List<Pair<String, String>> {
-        val sep = if (src.kind == "usb") '/' else '\\'
-        val dir = path.substringBeforeLast(sep, "")
-        val base = path.substringAfterLast(sep).substringBeforeLast('.').lowercase()
-        val names: List<String> = try {
-            if (src.kind == "usb") java.io.File(dir).list()?.toList() ?: emptyList()
-            else MediaLib.openShare(this, src).use { s -> s.share.list(dir).map { f -> f.fileName } }
-        } catch (e: Exception) { emptyList() }
-        return names.filter { n -> n.lowercase().startsWith(base) }.mapNotNull { n ->
-            val mime = when (n.substringAfterLast('.').lowercase()) {
-                "srt" -> MimeTypes.APPLICATION_SUBRIP
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                "vtt" -> MimeTypes.TEXT_VTT
-                else -> null
-            } ?: return@mapNotNull null
-            Pair(if (dir.isEmpty()) n else "$dir$sep$n", mime)
-        }
-    }
     private fun ended() {
         PlayerLog.w(this, "ended at ${player.currentPosition} of ${player.duration} ms")
         item?.let { store(it.id, player.duration, player.duration) }
@@ -378,10 +369,9 @@ class PlayerActivity : Activity() {
                 "${c.droppedBufferCount} dropped, ${c.skippedOutputBufferCount} skipped, ${c.skippedInputBufferCount} input skipped; format ${player.videoFormat?.let { "${it.sampleMimeType} ${it.codecs} ${it.width}x${it.height} ${it.frameRate}" }}")
         }
         if (recovered >= 3) {
+            // the TV's decoders, one after the other, did not get it going: the VLC engine
             bufferingSince = 0L
-            loading.visibility = View.INVISIBLE
-            titleText.text = Lang.tr("This TV can't play this file")
-            show()
+            toVlc("stuck with every decoder")
             return
         }
         val avi = item?.path?.lowercase()?.let { it.endsWith(".avi") || it.endsWith(".divx") } == true
@@ -398,6 +388,35 @@ class PlayerActivity : Activity() {
         startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
             .putStringArrayListExtra("avoid", next).putExtra("recovered", recovered + 1).putExtra("mend", mendNext))
+        overridePendingTransition(0, 0)
+        finish()
+    }
+
+    /** "picture" or "sound" when the film has some but none of it can be decoded here, else null. */
+    private fun unplayable(tracks: Tracks): String? {
+        fun none(type: Int): Boolean {
+            val groups = tracks.groups.filter { it.type == type }
+            return groups.isNotEmpty() && groups.none { g -> (0 until g.length).any { g.isTrackSupported(it) } }
+        }
+        return when {
+            none(M3.TRACK_TYPE_VIDEO) -> "picture"
+            none(M3.TRACK_TYPE_AUDIO) -> "sound"
+            else -> null
+        }
+    }
+
+    /**
+     * To the VLC engine, from where the film is: this file is played there from now on (it does
+     * not stop here first again). The process stays: the next player is in it.
+     */
+    private fun toVlc(why: String) {
+        val it = item ?: return
+        val at = try { player.currentPosition } catch (e: Exception) { 0L }
+        PlayerLog.w(this, "to VLC ($why): ${it.path}")
+        markForVlc(this, it.source, it.path)
+        save()
+        handedOver = true
+        VlcPlayerActivity.open(this, queue, index, at)
         overridePendingTransition(0, 0)
         finish()
     }
@@ -598,9 +617,23 @@ class PlayerActivity : Activity() {
     }
 
     companion object {
+        private const val VLC_FILES = "vlc_files"
+
+        /** Does this file play in the VLC engine from the start (its kind, or it went there before)? */
+        fun forVlc(ctx: Context, source: String, path: String): Boolean =
+            Streaming.vlcFirst(path, Prefs.of(ctx).getStringSet(VLC_FILES, null)?.contains(Streaming.key(source, path)) == true)
+
+        fun markForVlc(ctx: Context, source: String, path: String) {
+            val p = Prefs.of(ctx)
+            val set = HashSet(p.getStringSet(VLC_FILES, null) ?: emptySet())
+            if (set.add(Streaming.key(source, path))) p.edit().putStringSet(VLC_FILES, set).commit()
+        }
+
         fun play(ctx: Context, queue: LongArray, index: Int, startAt: Long = -1L) {
             // the library's background work (pictures from frames) stops: the network and the decoder are the film's
             hu.otthon.launcher.media.Frames.playerStarts(ctx)
+            val it = queue.getOrNull(index)?.let { id -> try { MediaLib.item(ctx, id) } catch (e: Exception) { null } }
+            if (it != null && forVlc(ctx, it.source, it.path)) { VlcPlayerActivity.open(ctx, queue, index, startAt); return }
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("queue", queue).putExtra("index", index).putExtra("start", startAt))
         }
     }

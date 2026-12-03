@@ -286,4 +286,23 @@ class CoreTest {
         assertTrue(P.tryAgain(0L, 5L, 6L, 2 * day))
         assertTrue(P.tryAgain(0L, 5L, 5L, 31 * day))
     }
+
+    @Test
+    fun whichPlayerPlaysIt() {
+        val S = Streaming
+        assertTrue(S.vlcFirst("Films\\Old.WMV", false))
+        assertTrue(S.vlcFirst("a.rmvb", false))
+        assertFalse(S.vlcFirst("a.mkv", false))
+        assertTrue(S.vlcFirst("a.avi", true))
+        // the network's errors stay with Media3, the file's go to VLC
+        assertFalse(S.toVlc(2001))
+        assertTrue(S.toVlc(3003))
+        assertTrue(S.toVlc(4001))
+        // ranges
+        assertEquals(0L to 99L, S.range(null, 100))
+        assertEquals(10L to 99L, S.range("bytes=10-", 100))
+        assertEquals(10L to 19L, S.range("bytes=10-19", 100))
+        assertEquals(90L to 99L, S.range("bytes=-10", 100))
+        assertEquals(10L to 99L, S.range("bytes=10-500", 100))
+    }
 }

@@ -250,6 +250,14 @@
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|density"
             android:screenOrientation="landscape" />
 
+        <!-- the second player, VLC's engine, for what the first cannot play: in the player's process too -->
+        <activity
+            android:name=".VlcPlayerActivity"
+            android:exported="false"
+            android:process=":player"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|density"
+            android:screenOrientation="landscape" />
+
         <activity
             android:name=".BunnyGameActivity"
             android:exported="false"

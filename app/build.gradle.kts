@@ -22,6 +22,8 @@ android {
         targetSdk = 34
         versionCode = buildStamp
         versionName = buildName
+        // the VLC engine's native code: the TVs' ARM processors only (most run 32-bit, a few 64-bit only)
+        ndk { abiFilters += setOf("armeabi-v7a", "arm64-v8a") }
     }
 
     // The release key is never in the repository: the build takes it from the environment
@@ -68,6 +70,8 @@ android {
         textOutput = file("build/reports/lint-results.txt")
     }
     packaging {
+        // the native libraries packed (the VLC engine's are large): a smaller download, unpacked on install
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
         }
@@ -86,6 +90,9 @@ dependencies {
     // the film library's player: Dolby Vision, HDR, the TV's own decoders, MKV/MP4, subtitles
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    // the second engine, for what Media3 and the TV's decoders cannot play (old AVIs, DivX 3, WMV,
+    // RealMedia, DTS and WMA sound…): VLC's, with its own decoders
+    implementation("org.videolan.android:libvlc-all:3.6.0")
 
     testImplementation("junit:junit:4.13.2")
     // the real org.json: Android's own is only there on a device

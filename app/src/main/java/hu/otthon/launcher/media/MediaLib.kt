@@ -135,7 +135,9 @@ object MediaLib {
 
     // ---------- what a file is, from its name (no Android here: tested) ----------
 
-    val VIDEO = setOf("mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "webm", "wmv", "mpg", "mpeg")
+    // the old kinds too (RealMedia, ASF, DivX, VOB, FLV…): the VLC engine plays them
+    val VIDEO = setOf("mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "mts", "webm", "wmv", "asf", "mpg", "mpeg", "m2v",
+        "vob", "divx", "xvid", "rm", "rmvb", "flv", "f4v", "ogm", "3gp")
 
     /** What the name says: a film (title, year) or an episode (series title, season, episode). */
     data class Guess(val series: Boolean, val title: String, val year: Int?, val season: Int?, val episode: Int?,
