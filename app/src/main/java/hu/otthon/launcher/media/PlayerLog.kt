@@ -11,12 +11,28 @@ object PlayerLog {
     private val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
 
     /** The last [n] lines, for the TV's state in Home Assistant (a TV far away has no ADB). */
+    /** A film's path in a log line, marked so it can be left out of what leaves the TV. */
+    fun file(path: String) = "«$path»"
+
+    /**
+     * The last [n] lines, for the TV's state in Home Assistant (a TV far away has no ADB). The
+     * films' names stay on the TV: only their kind of file goes (Home Assistant keeps its states'
+     * history, and shows them to anyone who opens it).
+     */
     fun tail(ctx: Context, n: Int): String {
         return try {
             val f = java.io.File(ctx.getExternalFilesDir(null) ?: return "", "player.log")
-            if (!f.exists()) "" else f.readLines().takeLast(n).joinToString("\n")
+            if (!f.exists()) "" else f.readLines().takeLast(n).joinToString("\n") { redact(it) }
         } catch (e: Exception) { "" }
     }
+
+    private val MARKED = Regex("«[^»]*?(\\.[A-Za-z0-9]{1,5})?»")
+    // lines written before the names were marked: after the words that came before a path
+    private val OLD = Regex("(play (?:smb|usb) |VLC plays (?:smb|usb) |no source \\S+ for |deleted from its folder: |\\): )(.+?)(\\.[A-Za-z0-9]{1,5})?(?=( from -?\\d+ ms| \\(sources|$))")
+
+    fun redact(line: String): String =
+        if (line.contains('«')) MARKED.replace(line) { "«…" + it.groupValues[1] + "»" }
+        else OLD.replace(line) { it.groupValues[1] + "…" + it.groupValues[3] }
 
     fun w(ctx: Context, msg: String) {
         android.util.Log.w("OtthonPlayer", msg)

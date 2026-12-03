@@ -296,6 +296,7 @@ class CoreTest {
         assertTrue(S.vlcFirst("a.avi", true))
         // the network's errors stay with Media3, the file's go to VLC
         assertFalse(S.toVlc(2001))
+        assertFalse(S.toVlc(1003))
         assertTrue(S.toVlc(3003))
         assertTrue(S.toVlc(4001))
         // ranges

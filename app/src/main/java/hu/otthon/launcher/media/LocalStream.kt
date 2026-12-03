@@ -69,7 +69,7 @@ class LocalStream(private val ctx: Context) : java.io.Closeable {
             val size = src.open(DataSpec(uri))
             src.close()
             val (from, to) = Streaming.range(range, size)
-            if (from >= size && size > 0) {
+            if ((from >= size && size > 0) || to < from || size <= 0) {
                 out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$size\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 return
             }

@@ -15,10 +15,14 @@ object Streaming {
         known || path.substringAfterLast('.', "").lowercase() in VLC_ONLY
 
     /**
-     * Media3 stopped with [code]: does VLC get the film? A network error (2000–2999) is the
-     * network's, tried again by Media3 itself; everything else is a file it cannot play.
+     * Media3 stopped with [code]: does VLC get the film? A network error (2000–2999) or a time-out
+     * is not the file's, tried again by Media3 itself; everything else is a file it cannot play.
      */
-    fun toVlc(code: Int): Boolean = code !in 2000..2999
+    fun toVlc(code: Int): Boolean = code !in 2000..2999 && code != TIMEOUT && code != BEHIND_LIVE
+
+    /** Media3's "it took too long" and "behind the live window": not the file's fault either. */
+    private const val TIMEOUT = 1003
+    private const val BEHIND_LIVE = 1002
 
     /** A file's key among the ones VLC plays: its folder's id and path. */
     fun key(source: String, path: String) = "$source|$path"

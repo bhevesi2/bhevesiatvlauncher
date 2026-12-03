@@ -192,6 +192,11 @@ class SeamTest {
         assertTrue(MediaLib.gone(java.io.IOException("open", RuntimeException("STATUS_OBJECT_NAME_NOT_FOUND (0xc0000034)"))))
         assertTrue(MediaLib.gone(java.io.FileNotFoundException("x")))
         assertEquals(false, MediaLib.gone(java.net.SocketTimeoutException("slow")))
+        // what goes to Home Assistant: the kind of file, never its name
+        val log = hu.otthon.launcher.media.PlayerLog
+        assertEquals("play smb «….mkv» from 0 ms", log.redact("play smb " + log.file("Filmek\\Secret name (2020).mkv") + " from 0 ms"))
+        assertEquals("play smb ….avi from 0 ms", log.redact("play smb Old\\name here.avi from 0 ms"))
+        assertEquals("video decoder c2.mtk.avc.decoder", log.redact("video decoder c2.mtk.avc.decoder"))
         db.delete("files", null, null)
     }
 

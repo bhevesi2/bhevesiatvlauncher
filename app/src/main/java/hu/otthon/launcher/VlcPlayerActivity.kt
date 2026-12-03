@@ -121,7 +121,7 @@ class VlcPlayerActivity : Activity() {
         loading.visibility = View.VISIBLE
         show()
         val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
-        PlayerLog.w(this, "VLC plays ${src.kind} ${it.path} from $at ms")
+        PlayerLog.w(this, "VLC plays ${src.kind} ${PlayerLog.file(it.path)} from $at ms")
         Bg.slow({ Sidecars.find(this, src, it.path) }) { found ->
             if (isFinishing || item?.id != it.id) return@slow
             val subs = (found ?: emptyList()).map { (path, _) -> LibraryDataSource.uriOf(src, path) to path }
@@ -147,14 +147,14 @@ class VlcPlayerActivity : Activity() {
             is VlcEngine.Event.Paused -> { save(); show() }
             is VlcEngine.Event.Ended -> ended()
             is VlcEngine.Event.Error -> {
-                PlayerLog.w(this, "VLC error on ${item?.path}")
+                PlayerLog.w(this, "VLC error on ${item?.path?.let { p -> PlayerLog.file(p) }}")
                 cant("This TV can't play this file")
                 // or is it gone from its folder? Then out of the library
                 val it = item ?: return
                 val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return
                 Bg.slow({ !MediaLib.exists(this, src, it.path) }) { gone ->
                     if (gone == true && !isFinishing) {
-                        PlayerLog.w(this, "deleted from its folder: ${it.path}")
+                        PlayerLog.w(this, "deleted from its folder: ${PlayerLog.file(it.path)}")
                         MediaLib.forget(this, it.id)
                         cant("This film has been deleted from its folder")
                     }
@@ -275,7 +275,7 @@ class VlcPlayerActivity : Activity() {
     private fun toBuiltIn() {
         val it = item ?: return
         val at = engine?.position ?: 0L
-        PlayerLog.w(this, "to the built-in engine (chosen by hand): ${it.path}")
+        PlayerLog.w(this, "to the built-in engine (chosen by hand): ${PlayerLog.file(it.path)}")
         PlayerActivity.unmarkForVlc(this, it.source, it.path)
         save()
         handedOver = true

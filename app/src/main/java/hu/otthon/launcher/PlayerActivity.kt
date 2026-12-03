@@ -249,10 +249,10 @@ class PlayerActivity : Activity() {
         val it = MediaLib.item(this, id) ?: return cant("not in the library: $id", "This film is no longer in the library")
         item = it
         val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source }
-            ?: return cant("no source ${it.source} for ${it.path} (sources: ${MediaLib.sources(this).joinToString { s -> s.id }})",
+            ?: return cant("no source ${it.source} for ${PlayerLog.file(it.path)} (sources: ${MediaLib.sources(this).joinToString { s -> s.id }})",
                 "This film's folder is not set up on this TV")
         val uri = LibraryDataSource.uriOf(src, it.path)
-        PlayerLog.w(this, "play ${src.kind} ${it.path} from ${if (startAt >= 0) startAt else it.position} ms")
+        PlayerLog.w(this, "play ${src.kind} ${PlayerLog.file(it.path)} from ${if (startAt >= 0) startAt else it.position} ms")
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
@@ -276,9 +276,9 @@ class PlayerActivity : Activity() {
     /** The film's file is no longer in its folder: it leaves the library now (the next scan would do it too). */
     private fun deleted() {
         val it = item ?: return
-        PlayerLog.w(this, "deleted from its folder: ${it.path}")
+        PlayerLog.w(this, "deleted from its folder: ${PlayerLog.file(it.path)}")
         MediaLib.forget(this, it.id)
-        cant("deleted: ${it.path}", "This film has been deleted from its folder")
+        cant("deleted: ${PlayerLog.file(it.path)}", "This film has been deleted from its folder")
     }
 
     /** Why a film cannot start: in the log, and on the screen (not a silent return to the library). */
@@ -429,7 +429,7 @@ class PlayerActivity : Activity() {
     private fun toVlc(why: String) {
         val it = item ?: return
         val at = try { player.currentPosition } catch (e: Exception) { 0L }
-        PlayerLog.w(this, "to VLC ($why): ${it.path}")
+        PlayerLog.w(this, "to VLC ($why): ${PlayerLog.file(it.path)}")
         markForVlc(this, it.source, it.path)
         save()
         handedOver = true
@@ -639,13 +639,19 @@ class PlayerActivity : Activity() {
     companion object {
         private const val VLC_FILES = "vlc_files"
 
+        /**
+         * Kept apart from the launcher's settings: the player's process writes it, the launcher's
+         * only reads it, so neither can write back an old copy of the other's settings.
+         */
+        private fun vlcPrefs(ctx: Context) = ctx.getSharedPreferences("player", Context.MODE_MULTI_PROCESS)
+
         /** Does this file play in the VLC engine from the start (its kind, or it went there before)? */
         fun forVlc(ctx: Context, source: String, path: String): Boolean =
-            Streaming.vlcFirst(path, Prefs.of(ctx).getStringSet(VLC_FILES, null)?.contains(Streaming.key(source, path)) == true)
+            Streaming.vlcFirst(path, vlcPrefs(ctx).getStringSet(VLC_FILES, null)?.contains(Streaming.key(source, path)) == true)
 
         /** The built-in engine chosen by hand for a file: it starts there from now on (unless Media3 cannot read its kind at all). */
         fun unmarkForVlc(ctx: Context, source: String, path: String) {
-            val p = Prefs.of(ctx)
+            val p = vlcPrefs(ctx)
             val set = HashSet(p.getStringSet(VLC_FILES, null) ?: emptySet())
             if (set.remove(Streaming.key(source, path))) p.edit().putStringSet(VLC_FILES, set).commit()
         }
@@ -657,7 +663,7 @@ class PlayerActivity : Activity() {
         }
 
         fun markForVlc(ctx: Context, source: String, path: String) {
-            val p = Prefs.of(ctx)
+            val p = vlcPrefs(ctx)
             val set = HashSet(p.getStringSet(VLC_FILES, null) ?: emptySet())
             if (set.add(Streaming.key(source, path))) p.edit().putStringSet(VLC_FILES, set).commit()
         }

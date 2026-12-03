@@ -20,8 +20,16 @@ import hu.otthon.launcher.base.Prefs
 class FrameJob : JobService() {
     @Volatile private var worker: Thread? = null
 
+    /** This job's run is the one making pictures (another job, or the settings, may be at it). */
+    @Volatile private var mine = false
+
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
+        // the six-hourly and the quarter-hourly run can come together: one is enough
+        if (Frames.running || MediaLib.scanning) {
+            if (Frames.lookingThrough(app)) soon(app)
+            return false
+        }
         worker = Thread({
             try {
                 val waits = if (MediaLib.sources(app).isEmpty()) "no folders" else Frames.busyWhy(app)
@@ -31,7 +39,9 @@ class FrameJob : JobService() {
                     if (!MediaLib.scanning && System.currentTimeMillis() - last > 6 * 3600_000L) MediaLib.scan(app)
                     else Frames.sweep(app)
                     if (!Frames.busy(app)) {
+                        mine = true
                         val made = Frames.make(app)
+                        mine = false
                         Frames.noteRun(app, "made $made")
                         if (made > 0) android.util.Log.i("OtthonMedia", "pictures made from the frames of $made titles")
                     }
@@ -48,7 +58,7 @@ class FrameJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        Frames.stop = true
+        if (mine) Frames.stop = true
         return false
     }
 

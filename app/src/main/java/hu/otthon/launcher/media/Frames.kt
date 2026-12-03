@@ -174,6 +174,7 @@ object Frames {
      * no further, the decoder is let go) and no more are made while the player is open.
      */
     fun playerStarts(ctx: Context) {
+        stoppedByPlayer = true
         stop = true
         try { playing(ctx).apply { writeText(""); setLastModified(System.currentTimeMillis()) } } catch (e: Exception) { }
     }
@@ -183,6 +184,7 @@ object Frames {
     }
 
     @Volatile var stop = false
+    @Volatile private var stoppedByPlayer = false
 
     /**
      * Makes the pictures of the titles that have none: the first time every one in the library
@@ -192,7 +194,8 @@ object Frames {
      */
     @Synchronized
     fun make(ctx: Context): Int {
-        if (!on(ctx)) return 0
+        // the TVs with the least memory: the launcher's memory is for the home screen
+        if (!on(ctx) || hu.otthon.launcher.base.LowRam.lite) return 0
         running = true
         try { return makeAll(ctx) } finally { running = false }
     }
@@ -220,13 +223,23 @@ object Frames {
             if (MediaLib.sources(ctx).none { it.id == item.source }) continue
             val mtime = MediaLib.mtime(ctx, item.id)
             val failed = failedFile(ctx, t.key)
+            var tries = 0
             if (failed.exists()) {
-                val (at, was) = failed.readText().split(' ').let { (it.getOrNull(0)?.toLongOrNull() ?: 0L) to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
-                if (!FramePick.tryAgain(at, was, mtime, System.currentTimeMillis())) continue
+                val f = failed.readText().split(' ')
+                val at = f.getOrNull(0)?.toLongOrNull() ?: 0L
+                val was = f.getOrNull(1)?.toLongOrNull() ?: 0L
+                // "trying": a run that ended while at this film (the system stopped it, or the file hung)
+                tries = if (f.getOrNull(2) == "trying") f.getOrNull(3)?.toIntOrNull() ?: 1 else Int.MAX_VALUE
+                if (tries >= 2 && !FramePick.tryAgain(at, was, mtime, System.currentTimeMillis())) continue
+                if (tries >= 2) tries = 0
             }
+            // written before: a file that hangs the reader is left alone after its second try
+            failed.writeText("${System.currentTimeMillis()} $mtime trying ${tries + 1}")
+            stoppedByPlayer = false
             val frame = try { grab(ctx, item) } catch (e: Unreachable) {
                 // the NAS cannot be reached now: the rest waits for the next run, no film is blamed
                 android.util.Log.w("OtthonMedia", "frames: ${e.message}")
+                failed.delete()
                 cut = true
                 break
             } catch (e: Throwable) {
@@ -234,7 +247,9 @@ object Frames {
                 null
             }
             if (frame == null) {
-                if (!stop) failed.writeText("${System.currentTimeMillis()} $mtime")
+                // a film starting stopped it: not this file's fault
+                if (stoppedByPlayer) failed.delete()
+                else if (!stop) failed.writeText("${System.currentTimeMillis()} $mtime failed")
                 continue
             }
             try {
@@ -343,7 +358,12 @@ object Frames {
                 if (stop || (smb != null && smb.read > FramePick.BUDGET)) break
                 val f = try {
                     if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1280, 720)
-                    else r.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    else r.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { full ->
+                        // Android 8 gives the frame whole (a 4K one is 33 MB): made small at once, in the launcher's memory
+                        if (full.width <= 1280) full
+                        else Bitmap.createScaledBitmap(full, 1280, (full.height * 1280L / full.width).toInt().coerceAtLeast(1), true)
+                            .also { if (it !== full) full.recycle() }
+                    }
                 } catch (e: Exception) { null } ?: continue
                 val small = Bitmap.createScaledBitmap(f, 64, (64 * f.height / f.width).coerceAtLeast(8), true)
                 val px = IntArray(small.width * small.height)
