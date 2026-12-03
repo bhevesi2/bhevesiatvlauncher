@@ -231,10 +231,12 @@ class PlayerActivity : Activity() {
     private fun start(startAt: Long) {
         seekTarget = -1L
         val id = queue.getOrNull(index) ?: return finish()
-        val it = MediaLib.item(this, id) ?: return finish()
+        val it = MediaLib.item(this, id) ?: return cant("not in the library: $id", "This film is no longer in the library")
         item = it
-        val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return finish()
+        val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source }
+            ?: return cant("no source ${it.source} for ${it.path}", "This film's folder is not set up on this TV")
         val uri = LibraryDataSource.uriOf(src, it.path)
+        PlayerLog.w(this, "play ${src.kind} ${it.path} from ${if (startAt >= 0) startAt else it.position} ms")
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
@@ -253,6 +255,14 @@ class PlayerActivity : Activity() {
             player.prepare()
             player.playWhenReady = true
         }
+    }
+
+    /** Why a film cannot start: in the log, and on the screen (not a silent return to the library). */
+    private fun cant(log: String, message: String) {
+        PlayerLog.w(this, "can't start: $log")
+        loading.visibility = View.INVISIBLE
+        titleText.text = Lang.tr(message)
+        show()
     }
 
     /** The subtitle files beside [path] that start with its name. Background thread. */
@@ -275,6 +285,7 @@ class PlayerActivity : Activity() {
         }
     }
     private fun ended() {
+        PlayerLog.w(this, "ended at ${player.currentPosition} of ${player.duration} ms")
         item?.let { store(it.id, player.duration, player.duration) }
         if (index + 1 < queue.size) { index++; start(0L) } else finish()
     }
@@ -570,6 +581,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        PlayerLog.w(this, "closed at ${try { player.currentPosition } catch (e: Exception) { -1 }} ms" + if (handedOver) " (started again)" else "")
         main.removeCallbacksAndMessages(null)
         save()
         player.release()

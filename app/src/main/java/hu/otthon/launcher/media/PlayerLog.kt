@@ -10,6 +10,14 @@ import android.content.Context
 object PlayerLog {
     private val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
 
+    /** The last [n] lines, for the TV's state in Home Assistant (a TV far away has no ADB). */
+    fun tail(ctx: Context, n: Int): String {
+        return try {
+            val f = java.io.File(ctx.getExternalFilesDir(null) ?: return "", "player.log")
+            if (!f.exists()) "" else f.readLines().takeLast(n).joinToString("\n")
+        } catch (e: Exception) { "" }
+    }
+
     fun w(ctx: Context, msg: String) {
         android.util.Log.w("OtthonPlayer", msg)
         try {
