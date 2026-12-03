@@ -167,11 +167,14 @@ class MediaActivity : Activity() {
         status.text = Lang.tr("Looking for new films…")
         val app = applicationContext
         Bg.slow({ MediaLib.scan(app) }) { result ->
-            status.text = ""
+            status.text = idleStatus()
             if (result != null) android.util.Log.i("OtthonMedia", "scan: $result")
             reload(keepFocus = true)
         }
     }
+
+    /** The top line when nothing is going on: what a TMDB key would add, if there is none. */
+    private fun idleStatus(): String = if (MediaLib.tmdbKey(this).isBlank()) Lang.tr("No TMDB key: fewer pictures and stories (Settings › Library)") else ""
 
     private fun reload(keepFocus: Boolean = false) {
         val app = applicationContext
@@ -216,13 +219,9 @@ class MediaActivity : Activity() {
         val genres = titles.flatMap { it.genres.split(", ").filter { g -> g.isNotBlank() } }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.take(6).map { it.key }
         for (g in genres) addRow(g, titles.filter { it.genres.contains(g) })
-        if (MediaLib.tmdbKey(this).isBlank()) {
-            rows.addView(label("Without a TMDB key the films have no pictures or stories: Settings › Library › TMDB key", 11f, C.TEXT2),
-                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(10f) })
-        }
-        rows.addView(label("Film data and pictures: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. " +
-            "Where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA).", 9f, 0x88FFFFFF.toInt()),
-            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(18f) })
+        // no lines of small print under the rows (tiny pale text over the drifting backdrop shimmers
+        // on a TV): the credits are in Settings › About, the missing key is said at the top
+        if (!MediaLib.scanning) status.text = idleStatus()
         val all = allCards()
         (all.firstOrNull { it.title.key == focusKey } ?: all.firstOrNull())?.requestFocus()
     }
