@@ -114,17 +114,60 @@ object Frames {
      * Something is playing (on this TV, in any app), or our player is open (paused too: it holds
      * the video decoder): the network and the decoder are left to it.
      */
-    fun busy(ctx: Context): Boolean {
+    fun busy(ctx: Context): Boolean = busyWhy(ctx) != null
+
+    /** What keeps the work waiting now, in a few words; null when nothing does. */
+    fun busyWhy(ctx: Context): String? {
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return audio.isMusicActive || TvState.state(ctx) == "watching" || playerOpen(ctx)
+        return when {
+            audio.isMusicActive -> "sound playing"
+            TvState.state(ctx) == "watching" -> "an app in front"
+            playerOpen(ctx) -> "the player open"
+            else -> null
+        }
     }
 
-    /** Our player's mark while it is open (it runs in a process of its own); an old one left by a crash does not count. */
+    /**
+     * Our player's mark while it is open (it runs in a process of its own). A mark with no player
+     * process behind it (the system ended the process without a word) does not count, nor an old one.
+     */
     private fun playing(ctx: Context) = File(ctx.noBackupFilesDir, "player_open")
     private fun playerOpen(ctx: Context): Boolean {
         val f = playing(ctx)
-        return f.exists() && System.currentTimeMillis() - f.lastModified() < 6 * 3600_000L
+        if (!f.exists()) return false
+        if (System.currentTimeMillis() - f.lastModified() > 6 * 3600_000L || !playerProcess(ctx)) {
+            // a film starting writes the mark before its process is up: a few seconds' grace
+            if (System.currentTimeMillis() - f.lastModified() > 20_000) { f.delete(); return false }
+        }
+        return true
     }
+
+    private fun playerProcess(ctx: Context): Boolean = try {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        am.runningAppProcesses?.any { it.processName == ctx.packageName + ":player" } == true
+    } catch (e: Exception) { true }
+
+    /** A background run's start and how it went ("made 3", "waited: sound playing"…), for the TV's state. */
+    fun noteRun(ctx: Context, what: String) {
+        Prefs.of(ctx).edit().putString("media_frames_job", java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date()) + " " + what).apply()
+    }
+
+    @Volatile var running = false
+        private set
+
+    /** Now, from the settings (on this thread of its own), not waiting for the background run. */
+    fun makeNow(ctx: Context, done: (Int) -> Unit) {
+        if (running) return
+        val app = ctx.applicationContext
+        Thread({
+            val made = try { sweep(app); make(app) } catch (e: Throwable) { CrashLogNote(e); 0 }
+            noteRun(app, "asked for in the settings: made $made")
+            hu.otthon.launcher.base.Bg.main.post { done(made) }
+        }, "frames-now").apply { priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    private fun CrashLogNote(e: Throwable) = hu.otthon.launcher.base.CrashLog.note(e, "Frames.makeNow")
 
     /**
      * A film is about to play: the picture being made now is given up at once (its file is read
@@ -147,8 +190,14 @@ object Frames {
      * that only the films new since, up to ten at a time. Stops as soon as something starts
      * playing. Returns how many were made. Background thread.
      */
+    @Synchronized
     fun make(ctx: Context): Int {
         if (!on(ctx)) return 0
+        running = true
+        try { return makeAll(ctx) } finally { running = false }
+    }
+
+    private fun makeAll(ctx: Context): Int {
         stop = false
         renew(ctx)
         val started = System.currentTimeMillis()
@@ -240,9 +289,12 @@ object Frames {
         val run = p.getLong("media_frames_run", 0L)
         val (made, _) = usage(ctx)
         val failed = dir(ctx).listFiles()?.count { it.name.endsWith(".none") } ?: 0
+        val metered = try { (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered } catch (e: Exception) { false }
         return "$made made, $failed could not be read, " + (if (lookingThrough(ctx)) "looking through the library" else "only new films") +
-            (if (run > 0) ", last run " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(run)) +
-                " (${p.getInt("media_frames_made", 0)} made)" else ", not run yet")
+            (if (run > 0) ", last made " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(run)) +
+                " (${p.getInt("media_frames_made", 0)})" else ", none made yet") +
+            ", job: " + (p.getString("media_frames_job", null) ?: "not started yet") + FrameJob.pending(ctx) +
+            (if (metered) ", network metered (the background run waits for an unmetered one)" else "")
     }
 
     /** A file on the NAS read for the frame grabber: only the parts it asks for, and no more than the budget. */

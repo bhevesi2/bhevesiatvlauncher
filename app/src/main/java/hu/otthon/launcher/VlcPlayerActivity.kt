@@ -252,11 +252,26 @@ class VlcPlayerActivity : Activity() {
         val e = engine ?: return
         val names = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
+        // the engine, by hand: back to the built-in one, for this film from now on
+        names.add(Lang.tr("Engine: VLC  ·  switch to built-in"))
+        actions.add { toBuiltIn() }
         for (t in e.soundTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Sound") + ": " + t.name); actions.add(t.choose) }
         for (t in e.subtitleTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Subtitles") + ": " + t.name); actions.add(t.choose) }
         names.add(Lang.tr("Subtitles off"))
         actions.add { e.subtitlesOff() }
         Popup.menu(this, Lang.tr("Sound and subtitles"), names) { which -> actions.getOrNull(which)?.invoke() }
+    }
+
+    private fun toBuiltIn() {
+        val it = item ?: return
+        val at = engine?.position ?: 0L
+        PlayerLog.w(this, "to the built-in engine (chosen by hand): ${it.path}")
+        PlayerActivity.unmarkForVlc(this, it.source, it.path)
+        save()
+        handedOver = true
+        PlayerActivity.playBuiltIn(this, queue, index, at)
+        overridePendingTransition(0, 0)
+        finish()
     }
 
     private var seekStep = 0

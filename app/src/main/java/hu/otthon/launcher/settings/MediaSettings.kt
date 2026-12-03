@@ -80,6 +80,12 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     render(focusedRow() ?: 0)
                 }
             }
+            if (Frames.on(this)) row("Make the pictures now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
+                if (Frames.running) return@row
+                toast("Making the pictures from frames…")
+                Frames.makeNow(this) { n -> toast(Lang.tr("Pictures made: ") + n); render(focusedRow() ?: 0) }
+                render(focusedRow() ?: 0)
+            }
             note("For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. The first time the whole library is looked through, after that only the new films, every few hours; only on the home network and never while something plays. Once the title is found, its real pictures take their place.")
             if (cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true)) {
                 section("Music")

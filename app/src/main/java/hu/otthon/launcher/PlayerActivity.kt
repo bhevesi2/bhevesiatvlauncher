@@ -90,6 +90,8 @@ class PlayerActivity : Activity() {
      * that TV from the start, once it has helped there.
      */
     private var mend = false
+    /** The built-in engine was chosen by hand for this film: no handing over to VLC by itself. */
+    private var chosen = false
     private var index = 0
     private var item: MediaLib.Item? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -101,6 +103,7 @@ class PlayerActivity : Activity() {
         queue = intent.getLongArrayExtra("queue") ?: longArrayOf(intent.getLongExtra("id", -1))
         avoid = intent.getStringArrayListExtra("avoid") ?: ArrayList()
         recovered = intent.getIntExtra("recovered", 0)
+        chosen = intent.getBooleanExtra("chosen", false)
         mend = intent.getBooleanExtra("mend", Prefs.of(this).getBoolean("avi_mend", false))
         LowRam.init(this)
         index = intent.getIntExtra("index", 0).coerceIn(0, maxOf(0, queue.size - 1))
@@ -217,7 +220,7 @@ class PlayerActivity : Activity() {
                     return
                 }
                 // not the network's: a file Media3 cannot play goes to the VLC engine
-                if (Streaming.toVlc(error.errorCode) && !handedOver) { toVlc("error ${error.errorCodeName}"); return }
+                if (Streaming.toVlc(error.errorCode) && !handedOver && !chosen) { toVlc("error ${error.errorCodeName}"); return }
                 loading.visibility = View.INVISIBLE
                 // 3003: a kind of file the player has no reader for (WMV, RealMedia…)
                 val ext = item?.path?.substringAfterLast('.', "")?.lowercase() ?: ""
@@ -229,7 +232,7 @@ class PlayerActivity : Activity() {
                 // a picture or a sound the TV has no decoder for (DivX 3, DTS…): Media3 would play
                 // it black or silent, the VLC engine decodes it itself
                 val missing = unplayable(tracks)
-                if (missing != null && !handedOver) { toVlc("no decoder for the $missing"); return }
+                if (missing != null && !handedOver && !chosen) { toVlc("no decoder for the $missing"); return }
                 describe(tracks); matchFrameRate(tracks)
             }
         })
@@ -371,7 +374,11 @@ class PlayerActivity : Activity() {
         if (recovered >= 3) {
             // the TV's decoders, one after the other, did not get it going: the VLC engine
             bufferingSince = 0L
-            toVlc("stuck with every decoder")
+            if (chosen) {
+                loading.visibility = View.INVISIBLE
+                titleText.text = Lang.tr("This TV can't play this file")
+                show()
+            } else toVlc("stuck with every decoder")
             return
         }
         val avi = item?.path?.lowercase()?.let { it.endsWith(".avi") || it.endsWith(".divx") } == true
@@ -387,7 +394,7 @@ class PlayerActivity : Activity() {
         handedOver = true
         startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
-            .putStringArrayListExtra("avoid", next).putExtra("recovered", recovered + 1).putExtra("mend", mendNext))
+            .putStringArrayListExtra("avoid", next).putExtra("recovered", recovered + 1).putExtra("mend", mendNext).putExtra("chosen", chosen))
         overridePendingTransition(0, 0)
         finish()
     }
@@ -516,6 +523,9 @@ class PlayerActivity : Activity() {
     private fun tracksMenu() {
         val names = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
+        // the engine, by hand: this film plays with VLC's from now on
+        names.add(Lang.tr("Engine: built-in  ·  switch to VLC"))
+        actions.add { toVlc("chosen by hand") }
         for (g in player.currentTracks.groups) {
             if (g.type != M3.TRACK_TYPE_AUDIO && g.type != M3.TRACK_TYPE_TEXT) continue
             for (i in 0 until g.length) {
@@ -622,6 +632,19 @@ class PlayerActivity : Activity() {
         /** Does this file play in the VLC engine from the start (its kind, or it went there before)? */
         fun forVlc(ctx: Context, source: String, path: String): Boolean =
             Streaming.vlcFirst(path, Prefs.of(ctx).getStringSet(VLC_FILES, null)?.contains(Streaming.key(source, path)) == true)
+
+        /** The built-in engine chosen by hand for a file: it starts there from now on (unless Media3 cannot read its kind at all). */
+        fun unmarkForVlc(ctx: Context, source: String, path: String) {
+            val p = Prefs.of(ctx)
+            val set = HashSet(p.getStringSet(VLC_FILES, null) ?: emptySet())
+            if (set.remove(Streaming.key(source, path))) p.edit().putStringSet(VLC_FILES, set).commit()
+        }
+
+        /** Straight to the built-in engine, chosen by hand (from the VLC player). */
+        fun playBuiltIn(ctx: Context, queue: LongArray, index: Int, startAt: Long) {
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("queue", queue).putExtra("index", index)
+                .putExtra("start", startAt).putExtra("chosen", true))
+        }
 
         fun markForVlc(ctx: Context, source: String, path: String) {
             val p = Prefs.of(ctx)

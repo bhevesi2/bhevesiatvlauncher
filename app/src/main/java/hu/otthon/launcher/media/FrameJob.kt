@@ -24,12 +24,15 @@ class FrameJob : JobService() {
         val app = applicationContext
         worker = Thread({
             try {
-                if (MediaLib.sources(app).isNotEmpty() && !Frames.busy(app)) {
+                val waits = if (MediaLib.sources(app).isEmpty()) "no folders" else Frames.busyWhy(app)
+                if (waits != null) Frames.noteRun(app, "waited: $waits")
+                else {
                     val last = Prefs.of(app).getLong("media_scanned_at", 0L)
                     if (!MediaLib.scanning && System.currentTimeMillis() - last > 6 * 3600_000L) MediaLib.scan(app)
                     else Frames.sweep(app)
                     if (!Frames.busy(app)) {
                         val made = Frames.make(app)
+                        Frames.noteRun(app, "made $made")
                         if (made > 0) android.util.Log.i("OtthonMedia", "pictures made from the frames of $made titles")
                     }
                 }
@@ -52,6 +55,13 @@ class FrameJob : JobService() {
     companion object {
         private const val ID = 4207
         private const val SOON = 4208
+
+        /** For the TV's state: which runs are asked for. */
+        fun pending(ctx: Context): String = try {
+            val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            " [" + listOfNotNull(if (js.getPendingJob(ID) != null) "6h" else null, if (js.getPendingJob(SOON) != null) "soon" else null)
+                .ifEmpty { listOf("none") }.joinToString("+") + "]"
+        } catch (e: Exception) { "" }
 
         /** Once more in a quarter of an hour (the first look through the library goes on). */
         fun soon(ctx: Context) {
