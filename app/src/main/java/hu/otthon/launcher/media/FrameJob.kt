@@ -70,7 +70,11 @@ class FrameJob : JobService() {
         fun schedule(ctx: Context) {
             try {
                 val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-                if (js.getPendingJob(ID) != null) return
+                if (js.getPendingJob(ID) != null) {
+                    // after an update: the first look through the library goes on soon, not in six hours
+                    if (Frames.lookingThrough(ctx) && js.getPendingJob(SOON) == null) soon(ctx)
+                    return
+                }
                 js.schedule(JobInfo.Builder(ID, ComponentName(ctx, FrameJob::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                     .setPeriodic(6 * 3600_000L, 3600_000L)

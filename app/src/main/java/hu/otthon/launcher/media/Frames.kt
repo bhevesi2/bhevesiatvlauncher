@@ -150,6 +150,8 @@ object Frames {
     fun make(ctx: Context): Int {
         if (!on(ctx)) return 0
         stop = false
+        renew(ctx)
+        val started = System.currentTimeMillis()
         val whole = !lookedThrough(ctx)
         val upto = Prefs.of(ctx).getLong(UPTO, -1L)
         val last = MediaLib.lastFileId(ctx)
@@ -165,13 +167,20 @@ object Frames {
             // once the library has been looked through: only the films (and episodes) come since
             if (!whole && items.none { it.id > upto }) continue
             val item = items.firstOrNull() ?: continue
+            // a folder not set up on this TV (any more): not this film's fault, nothing kept against it
+            if (MediaLib.sources(ctx).none { it.id == item.source }) continue
             val mtime = MediaLib.mtime(ctx, item.id)
             val failed = failedFile(ctx, t.key)
             if (failed.exists()) {
                 val (at, was) = failed.readText().split(' ').let { (it.getOrNull(0)?.toLongOrNull() ?: 0L) to (it.getOrNull(1)?.toLongOrNull() ?: 0L) }
                 if (!FramePick.tryAgain(at, was, mtime, System.currentTimeMillis())) continue
             }
-            val frame = try { grab(ctx, item) } catch (e: Throwable) {
+            val frame = try { grab(ctx, item) } catch (e: Unreachable) {
+                // the NAS cannot be reached now: the rest waits for the next run, no film is blamed
+                android.util.Log.w("OtthonMedia", "frames: ${e.message}")
+                cut = true
+                break
+            } catch (e: Throwable) {
                 android.util.Log.w("OtthonMedia", "no frame from ${item.path}: $e")
                 null
             }
@@ -189,6 +198,7 @@ object Frames {
             }
         }
         if (made > 0) MediaLib.trim()
+        Prefs.of(ctx).edit().putLong("media_frames_run", started).putInt("media_frames_made", made).apply()
         // all of it seen: from now on only what comes after the files there are now
         if (whole && !cut) {
             Prefs.of(ctx).edit().putLong(UPTO, last).apply()
@@ -205,6 +215,35 @@ object Frames {
     }
 
     // ---------- reading a frame ----------
+
+    /** The NAS (or the folder on it) cannot be reached at all now. */
+    class Unreachable(why: String) : Exception(why)
+
+    /**
+     * Once after an update that changed which films are left alone: what was kept against them
+     * (could not be read) is forgotten and the library looked through again. The pictures made stay.
+     * 2: films were blamed for folders taken off and for a NAS out of reach.
+     */
+    private const val GEN = 2
+
+    private fun renew(ctx: Context) {
+        val p = Prefs.of(ctx)
+        if (p.getInt("media_frames_gen", 0) >= GEN) return
+        dir(ctx).listFiles()?.forEach { if (it.name.endsWith(".none")) it.delete() }
+        p.edit().remove(UPTO).putInt("media_frames_gen", GEN).apply()
+    }
+
+    /** For the TV's state in Home Assistant: how many titles have pictures, and how the work goes. */
+    fun status(ctx: Context): String {
+        if (!on(ctx)) return "off"
+        val p = Prefs.of(ctx)
+        val run = p.getLong("media_frames_run", 0L)
+        val (made, _) = usage(ctx)
+        val failed = dir(ctx).listFiles()?.count { it.name.endsWith(".none") } ?: 0
+        return "$made made, $failed could not be read, " + (if (lookingThrough(ctx)) "looking through the library" else "only new films") +
+            (if (run > 0) ", last run " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(run)) +
+                " (${p.getInt("media_frames_made", 0)} made)" else ", not run yet")
+    }
 
     /** A file on the NAS read for the frame grabber: only the parts it asks for, and no more than the budget. */
     private class SmbSource(private val share: MediaLib.SmbShare, path: String) : MediaDataSource() {
@@ -235,7 +274,13 @@ object Frames {
         try {
             if (src.kind == "usb") r.setDataSource(item.path)
             else {
-                smb = SmbSource(MediaLib.openShare(ctx, src), item.path)
+                val share = try { MediaLib.openShare(ctx, src) } catch (e: Exception) { throw Unreachable("can't reach ${src.host}: $e") }
+                smb = try { SmbSource(share, item.path) } catch (e: Exception) {
+                    share.close()
+                    // the file itself gone or locked: this film's; the connection dropped: nobody's
+                    if (e.toString().contains("NOT_FOUND", true) || e.toString().contains("ACCESS_DENIED", true)) throw e
+                    throw Unreachable("can't open ${item.path}: $e")
+                }
                 r.setDataSource(smb)
             }
             val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
