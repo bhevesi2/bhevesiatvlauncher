@@ -14,6 +14,8 @@ import hu.otthon.launcher.base.Prefs
  * (not on a metered one): the folders looked through again when it has been a while (new films,
  * and the titles not found before asked again), then pictures made from the frames of a few of
  * the films still without any. Nothing while something plays; stopped when the system asks.
+ * The first time the whole library is looked through: while it is not finished, the next run
+ * comes a quarter of an hour later, not six hours.
  */
 class FrameJob : JobService() {
     @Volatile private var worker: Thread? = null
@@ -35,6 +37,7 @@ class FrameJob : JobService() {
                 if (e is OutOfMemoryError) MediaLib.trim()
                 CrashLog.note(e, "FrameJob")
             } finally {
+                if (Frames.lookingThrough(app) && MediaLib.sources(app).isNotEmpty()) soon(app)
                 jobFinished(params, false)
             }
         }, "frames").apply { priority = Thread.MIN_PRIORITY; start() }
@@ -48,6 +51,20 @@ class FrameJob : JobService() {
 
     companion object {
         private const val ID = 4207
+        private const val SOON = 4208
+
+        /** Once more in a quarter of an hour (the first look through the library goes on). */
+        fun soon(ctx: Context) {
+            try {
+                val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+                js.schedule(JobInfo.Builder(SOON, ComponentName(ctx, FrameJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                    .setMinimumLatency(15 * 60_000L)
+                    .build())
+            } catch (e: Exception) {
+                CrashLog.note(e, "FrameJob.soon")
+            }
+        }
 
         /** Asked for once (again after an update or a restart of the TV, when the home screen starts). */
         fun schedule(ctx: Context) {
@@ -58,6 +75,8 @@ class FrameJob : JobService() {
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                     .setPeriodic(6 * 3600_000L, 3600_000L)
                     .build())
+                // new here (or the TV restarted): the first look through the library need not wait six hours
+                if (Frames.lookingThrough(ctx)) soon(ctx)
             } catch (e: Exception) {
                 CrashLog.note(e, "FrameJob.schedule")
             }

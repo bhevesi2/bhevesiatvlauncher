@@ -145,8 +145,21 @@ class SeamTest {
         assertEquals("/p.jpg", MediaLib.titles(ctx).single().poster)
         assertEquals(2, frames.sweep(ctx))
         assertEquals(0, frames.usage(ctx).first)
+        // the first time the whole library is looked through, then only what comes new
         db.delete("files", null, null)
         db.delete("titles", null, null)
+        frames.clear(ctx)
+        assertTrue(frames.lookingThrough(ctx))
+        db.insert("files", null, ContentValues().apply {
+            put("source", "gone"); put("path", "Old.mkv"); put("series", 0); put("title", "Old"); put("seen", 1); put("added", 1L)
+        })
+        frames.make(ctx)   // its source is not set up: no picture, but looked at
+        assertTrue(frames.lookedThrough(ctx))
+        assertEquals(false, frames.lookingThrough(ctx))
+        // deleted: looked through again
+        frames.clear(ctx)
+        assertTrue(frames.lookingThrough(ctx))
+        db.delete("files", null, null)
     }
 
     /** A game's second copy is made from the first (no NAS needed), and both go with "remove from the TV"; the saves stay. */

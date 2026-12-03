@@ -33,10 +33,21 @@ import hu.otthon.launcher.tv.TvState
  * something plays, reading only a little of each file. Kept on the TV (frames/), shown in place
  * of the missing pictures; a title found later by TMDB, TVmaze or Wikipedia gets its real
  * pictures and its frames are thrown away. They can be turned off and deleted in the settings.
+ *
+ * The first time (and after the pictures are deleted) the whole library is looked through, in
+ * runs of a few minutes one after another; after that only the films that come new.
  */
 object Frames {
     private const val PREF = "media_frames"
     private const val PREFIX = "frame:"
+    /** The last file of the library when it was all looked through; none yet: not looked through. */
+    private const val UPTO = "media_frames_upto"
+
+    /** The whole library has been looked through once (since the pictures were last deleted). */
+    fun lookedThrough(ctx: Context) = Prefs.of(ctx).getLong(UPTO, -1L) >= 0
+
+    /** The first look through the whole library is on and not finished yet. */
+    fun lookingThrough(ctx: Context) = on(ctx) && !lookedThrough(ctx)
 
     fun on(ctx: Context) = Prefs.of(ctx).getBoolean(PREF, true)
     fun setOn(ctx: Context, on: Boolean) = Prefs.of(ctx).edit().putBoolean(PREF, on).apply()
@@ -77,6 +88,7 @@ object Frames {
     /** Every picture made (and every "could not be made"): made again in the background, if they are on. */
     fun clear(ctx: Context) {
         dir(ctx).listFiles()?.forEach { it.delete() }
+        Prefs.of(ctx).edit().remove(UPTO).apply()
         MediaLib.trim()
     }
 
@@ -107,19 +119,29 @@ object Frames {
     @Volatile var stop = false
 
     /**
-     * Makes the pictures of up to [max] titles that have none, for at most [budgetMs]; stops as
-     * soon as something starts playing. Returns how many were made. Background thread.
+     * Makes the pictures of the titles that have none: the first time every one in the library
+     * (in runs of up to eight minutes, the system's limit for background work being ten), after
+     * that only the films new since, up to ten at a time. Stops as soon as something starts
+     * playing. Returns how many were made. Background thread.
      */
-    fun make(ctx: Context, max: Int = 10, budgetMs: Long = 4 * 60_000L): Int {
+    fun make(ctx: Context): Int {
         if (!on(ctx)) return 0
         stop = false
-        val until = System.currentTimeMillis() + budgetMs
+        val whole = !lookedThrough(ctx)
+        val upto = Prefs.of(ctx).getLong(UPTO, -1L)
+        val last = MediaLib.lastFileId(ctx)
+        val max = if (whole) Int.MAX_VALUE else 10
+        val until = System.currentTimeMillis() + if (whole) 8 * 60_000L else 4 * 60_000L
         dir(ctx).mkdirs()
         var made = 0
+        var cut = false
         for (t in wanting(ctx)) {
-            if (made >= max || stop || System.currentTimeMillis() > until || busy(ctx)) break
+            if (made >= max || stop || System.currentTimeMillis() > until || busy(ctx)) { cut = true; break }
             if (backdropFile(ctx, t.key).exists()) continue
-            val item = MediaLib.items(ctx, t).firstOrNull() ?: continue
+            val items = MediaLib.items(ctx, t)
+            // once the library has been looked through: only the films (and episodes) come since
+            if (!whole && items.none { it.id > upto }) continue
+            val item = items.firstOrNull() ?: continue
             val mtime = MediaLib.mtime(ctx, item.id)
             val failed = failedFile(ctx, t.key)
             if (failed.exists()) {
@@ -144,6 +166,11 @@ object Frames {
             }
         }
         if (made > 0) MediaLib.trim()
+        // all of it seen: from now on only what comes after the files there are now
+        if (whole && !cut) {
+            Prefs.of(ctx).edit().putLong(UPTO, last).apply()
+            android.util.Log.i("OtthonMedia", "the whole library looked through for pictures from frames")
+        }
         return made
     }
 

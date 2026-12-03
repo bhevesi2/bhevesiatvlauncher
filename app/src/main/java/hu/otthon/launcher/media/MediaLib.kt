@@ -250,6 +250,13 @@ object MediaLib {
         return if (raw) out else out.map { Frames.fill(ctx, it) }
     }
 
+    /** The newest file's id in the library (ids only grow: a file found later has a larger one); 0 when empty. */
+    fun lastFileId(ctx: Context): Long = try {
+        Db.of(ctx).readableDatabase.rawQuery("SELECT MAX(id) FROM files", null).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+        }
+    } catch (e: Exception) { 0L }
+
     /** When a file was last changed, as the last scan saw it (0 when not known). */
     fun mtime(ctx: Context, id: Long): Long = try {
         Db.of(ctx).readableDatabase.rawQuery("SELECT mtime FROM files WHERE id = ?", arrayOf(id.toString())).use { c ->

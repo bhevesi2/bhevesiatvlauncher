@@ -1003,7 +1003,8 @@ object Lang {
         "Delete the pictures made from frames" to "A képkockákból készült képek törlése",
         "titles" to "cím",
         "Deleted: made again in the background, if they are on" to "Törölve: ha be van kapcsolva, a háttérben újra elkészülnek",
-        "For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. Made a few at a time every few hours, only on the home network and never while something plays; once the title is found, its real pictures take their place." to "Azoknak a filmeknek és sorozatoknak, amelyeket a TMDB, a TVmaze és a Wikipédia sem ismer: háttérkép és plakát a film egy saját képkockájából. Néhány óránként, egyszerre csak néhány készül, csak az otthoni hálózaton, és soha nem, amíg valami megy; ha később megvan a cím, a valódi képei lépnek a helyükre.",
+        "For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. The first time the whole library is looked through, after that only the new films, every few hours; only on the home network and never while something plays. Once the title is found, its real pictures take their place." to "Azoknak a filmeknek és sorozatoknak, amelyeket a TMDB, a TVmaze és a Wikipédia sem ismer: háttérkép és plakát a film egy saját képkockájából. Először a teljes filmtárat végignézi, utána néhány óránként már csak az új filmeket; csak az otthoni hálózaton, és soha nem, amíg valami megy. Ha később megvan a cím, a valódi képei lépnek a helyükre.",
+        "the whole library is being looked through" to "a teljes filmtár átnézése folyamatban",
     )
 
     private val labels = mapOf(

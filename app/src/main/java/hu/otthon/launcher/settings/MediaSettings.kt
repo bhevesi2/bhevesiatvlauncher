@@ -68,17 +68,19 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 MediaLib.trim()
             }
             val (made, bytes) = Frames.usage(this)
-            row("Delete the pictures made from frames", if (made == 0) Lang.tr("None yet") else
-                "$made " + Lang.tr("titles") + "  ·  " + (if (bytes >= 1048576) "${(bytes + 524288) / 1048576} MB" else "${(bytes + 512) / 1024} KB")) {
+            val going = if (Frames.lookingThrough(this)) "  ·  " + Lang.tr("the whole library is being looked through") else ""
+            row("Delete the pictures made from frames", (if (made == 0) Lang.tr("None yet") else
+                "$made " + Lang.tr("titles") + "  ·  " + (if (bytes >= 1048576) "${(bytes + 524288) / 1048576} MB" else "${(bytes + 512) / 1024} KB")) + going) {
                 if (made == 0) return@row
                 Popup.menu(this, Lang.tr("Delete the pictures made from frames") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
                     if (k != 0) return@menu
                     Frames.clear(this)
+                    FrameJob.soon(this)
                     toast("Deleted: made again in the background, if they are on")
                     render(focusedRow() ?: 0)
                 }
             }
-            note("For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. Made a few at a time every few hours, only on the home network and never while something plays; once the title is found, its real pictures take their place.")
+            note("For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. The first time the whole library is looked through, after that only the new films, every few hours; only on the home network and never while something plays. Once the title is found, its real pictures take their place.")
             if (cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true)) {
                 section("Music")
                 // the music library's stories and pictures: fetched in the background once a day
