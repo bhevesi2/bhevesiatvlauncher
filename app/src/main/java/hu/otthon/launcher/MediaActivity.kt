@@ -130,7 +130,7 @@ class MediaActivity : Activity() {
         super.onResume()
         CrashLog.entered(this)
         // back from the player: where it got to may have changed (an open title shows its next episode)
-        if (titles.isNotEmpty()) reload(keepFocus = true)
+        if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan() }
     }
 
     override fun onPause() {
@@ -162,7 +162,8 @@ class MediaActivity : Activity() {
     private fun maybeScan(force: Boolean = false) {
         if (MediaLib.sources(this).isEmpty() || MediaLib.scanning) return
         val last = Prefs.of(this).getLong("media_scanned_at", 0L)
-        if (!force && System.currentTimeMillis() - last < 6 * 3600_000L) return
+        // looked through again when it has been ten minutes: new films come, deleted ones go
+        if (!force && System.currentTimeMillis() - last < 10 * 60_000L) return
         status.text = Lang.tr("Looking for new films…")
         val app = applicationContext
         Bg.slow({ MediaLib.scan(app) }) { result ->

@@ -186,6 +186,12 @@ class SeamTest {
         val again = file("new")
         val items = MediaLib.items(ctx, MediaLib.titles(ctx).single())
         assertEquals(listOf(again), items.map { it.id })
+        // deleted from its folder, as a player found: out of the library at once
+        MediaLib.forget(ctx, again)
+        assertEquals(0, MediaLib.titles(ctx).size)
+        assertTrue(MediaLib.gone(java.io.IOException("open", RuntimeException("STATUS_OBJECT_NAME_NOT_FOUND (0xc0000034)"))))
+        assertTrue(MediaLib.gone(java.io.FileNotFoundException("x")))
+        assertEquals(false, MediaLib.gone(java.net.SocketTimeoutException("slow")))
         db.delete("files", null, null)
     }
 

@@ -149,6 +149,16 @@ class VlcPlayerActivity : Activity() {
             is VlcEngine.Event.Error -> {
                 PlayerLog.w(this, "VLC error on ${item?.path}")
                 cant("This TV can't play this file")
+                // or is it gone from its folder? Then out of the library
+                val it = item ?: return
+                val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return
+                Bg.slow({ !MediaLib.exists(this, src, it.path) }) { gone ->
+                    if (gone == true && !isFinishing) {
+                        PlayerLog.w(this, "deleted from its folder: ${it.path}")
+                        MediaLib.forget(this, it.id)
+                        cant("This film has been deleted from its folder")
+                    }
+                }
             }
             is VlcEngine.Event.PictureReady -> { pictureShown = true; matchFrameRate(); badges() }
             is VlcEngine.Event.Buffering -> loading.visibility = if (e.percent < 100f && engine?.playing != true) View.VISIBLE else View.INVISIBLE

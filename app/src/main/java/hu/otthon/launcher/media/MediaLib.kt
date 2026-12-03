@@ -280,6 +280,21 @@ object MediaLib {
         }
     } catch (e: Exception) { 0L }
 
+    /** A file found deleted from its folder (by a player): out of the library at once, not at the next scan. */
+    fun forget(ctx: Context, id: Long) {
+        try { Db.of(ctx).writableDatabase.execSQL("UPDATE files SET seen = 0 WHERE id = ?", arrayOf<Any>(id)) } catch (e: Exception) { }
+    }
+
+    /** Is the file still in its folder? true when it cannot be told (the NAS not reachable). Background thread. */
+    fun exists(ctx: Context, src: Source, path: String): Boolean = try {
+        if (src.kind == "usb") File(path).exists() else openShare(ctx, src).use { it.share.fileExists(path) }
+    } catch (e: Exception) { true }
+
+    /** An error that says the file is gone (on the NAS or the USB drive). */
+    fun gone(e: Throwable?): Boolean = generateSequence(e) { it.cause }.any {
+        it is java.io.FileNotFoundException || it.toString().contains("OBJECT_NAME_NOT_FOUND") || it.toString().contains("OBJECT_PATH_NOT_FOUND")
+    }
+
     /** When a file was last changed, as the last scan saw it (0 when not known). */
     fun mtime(ctx: Context, id: Long): Long = try {
         Db.of(ctx).readableDatabase.rawQuery("SELECT mtime FROM files WHERE id = ?", arrayOf(id.toString())).use { c ->

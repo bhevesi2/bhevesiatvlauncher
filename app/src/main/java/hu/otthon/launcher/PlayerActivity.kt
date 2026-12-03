@@ -208,6 +208,8 @@ class PlayerActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.w("OtthonPlayer", "can't play (${error.errorCodeName})", error)
                 PlayerLog.w(this@PlayerActivity, "player error ${error.errorCodeName}: ${error.cause}" + (error.cause?.cause?.let { " / $it" } ?: ""))
+                // deleted from its folder: out of the library, and said so (not tried again, not handed to VLC)
+                if (MediaLib.gone(error)) { deleted(); return }
                 // the network (2000–2999): again from where it stopped; the first time at once and
                 // without a word (a blink in the network should not show), then with the message
                 if (error.errorCode in 2000..2999 && retries < 5) {
@@ -269,6 +271,14 @@ class PlayerActivity : Activity() {
             player.prepare()
             player.playWhenReady = true
         }
+    }
+
+    /** The film's file is no longer in its folder: it leaves the library now (the next scan would do it too). */
+    private fun deleted() {
+        val it = item ?: return
+        PlayerLog.w(this, "deleted from its folder: ${it.path}")
+        MediaLib.forget(this, it.id)
+        cant("deleted: ${it.path}", "This film has been deleted from its folder")
     }
 
     /** Why a film cannot start: in the log, and on the screen (not a silent return to the library). */
