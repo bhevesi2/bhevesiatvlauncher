@@ -68,8 +68,14 @@ object Popup {
         first?.requestFocus()
     }
 
-    fun text(act: Activity, title: String, initial: String, hint: String = "", onDone: (String) -> Unit) {
+    /**
+     * A line of text. A password ([secret]: by default when the title says so) is shown as dots.
+     * The keyboard goes away when the typing is done, and the panel moves up above it meanwhile.
+     */
+    fun text(act: Activity, title: String, initial: String, hint: String = "", secret: Boolean = title.equals("Password", true), onDone: (String) -> Unit) {
         val (d, panel, _) = shell(act, title, 460f)
+        // the panel is pushed up above the keyboard, not covered by it
+        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val edit = EditText(act).apply {
             setText(initial)
             setSelection(initial.length)
@@ -77,7 +83,8 @@ object Popup {
             setHintTextColor(0x66FFFFFF)
             setTextColor(C.TEXT)
             textSize = 13f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_DONE
             setSingleLine(true)
             background = rounded(0x1FFFFFFF, act.dp(Look.R_SMALL).toFloat(), 1, C.BORDER)
@@ -86,9 +93,9 @@ object Popup {
         panel.addView(edit, LinearLayout.LayoutParams(-1, -2))
         val save = RowView(act, "Save")
         val cancel = RowView(act, "Cancel")
-        save.setOnClickListener { d.dismiss(); onDone(edit.text.toString().trim()) }
-        cancel.setOnClickListener { d.dismiss() }
-        edit.setOnEditorActionListener { _, _, _ -> save.requestFocus(); true }
+        save.setOnClickListener { Keyboard.hide(edit); d.dismiss(); onDone(if (secret) edit.text.toString() else edit.text.toString().trim()) }
+        cancel.setOnClickListener { Keyboard.hide(edit); d.dismiss() }
+        Keyboard.putAwayOnDone(edit) { save }
         panel.addView(save, LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(10f) })
         panel.addView(cancel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(4f) })
         d.show()

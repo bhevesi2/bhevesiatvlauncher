@@ -127,7 +127,7 @@ class PickEntityActivity : PanelActivity() {
                 apply()
             }
         })
-        search.setOnEditorActionListener { _, _, _ -> listView.requestFocus(); true }
+        hu.otthon.launcher.ui.Keyboard.putAwayOnDone(search) { listView }
         panel.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
 
         val scroller = RowScroller(this)
