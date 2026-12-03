@@ -234,7 +234,8 @@ class PlayerActivity : Activity() {
         val it = MediaLib.item(this, id) ?: return cant("not in the library: $id", "This film is no longer in the library")
         item = it
         val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source }
-            ?: return cant("no source ${it.source} for ${it.path}", "This film's folder is not set up on this TV")
+            ?: return cant("no source ${it.source} for ${it.path} (sources: ${MediaLib.sources(this).joinToString { s -> s.id }})",
+                "This film's folder is not set up on this TV")
         val uri = LibraryDataSource.uriOf(src, it.path)
         PlayerLog.w(this, "play ${src.kind} ${it.path} from ${if (startAt >= 0) startAt else it.position} ms")
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title

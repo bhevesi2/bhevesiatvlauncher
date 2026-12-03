@@ -118,6 +118,7 @@ class SeamTest {
         db.delete("titles", null, null)
         frames.clear(ctx)
         frames.setOn(ctx, true)
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("t", "Test", "usb", "", "", "", "")))
         db.insert("files", null, ContentValues().apply {
             put("source", "t"); put("path", "Home video.mkv"); put("series", 0); put("title", "Home video"); put("seen", 1); put("added", 1L)
         })
@@ -151,7 +152,7 @@ class SeamTest {
         frames.clear(ctx)
         assertTrue(frames.lookingThrough(ctx))
         db.insert("files", null, ContentValues().apply {
-            put("source", "gone"); put("path", "Old.mkv"); put("series", 0); put("title", "Old"); put("seen", 1); put("added", 1L)
+            put("source", "t"); put("path", "Old.mkv"); put("series", 0); put("title", "Old"); put("seen", 1); put("added", 1L)
         })
         frames.make(ctx)   // its source is not set up: no picture, but looked at
         assertTrue(frames.lookedThrough(ctx))
@@ -166,6 +167,25 @@ class SeamTest {
         assertTrue(frames.lookingThrough(ctx))
         frames.playerEnds(ctx)
         assertEquals(false, frames.busy(ctx))
+        db.delete("files", null, null)
+    }
+
+    /** A folder taken off (or taken off and added again, with a new id): its films leave the library, they could not be played. */
+    @Test
+    fun filmsOfAFolderTakenOffAreHidden() {
+        val db = MediaLib.Db.of(ctx).writableDatabase
+        db.delete("files", null, null)
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("old", "NAS", "smb", "nas", "Filmek", "", "tv")))
+        fun file(src: String) = db.insert("files", null, ContentValues().apply {
+            put("source", src); put("path", "Film (2020).mkv"); put("series", 0); put("title", "Film"); put("seen", 1); put("added", 1L)
+        })
+        file("old")
+        assertEquals(1, MediaLib.items(ctx, MediaLib.titles(ctx).single()).size)
+        // taken off and added again: a new id, the same film found again by its scan
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("new", "NAS", "smb", "nas", "Filmek", "", "tv")))
+        val again = file("new")
+        val items = MediaLib.items(ctx, MediaLib.titles(ctx).single())
+        assertEquals(listOf(again), items.map { it.id })
         db.delete("files", null, null)
     }
 

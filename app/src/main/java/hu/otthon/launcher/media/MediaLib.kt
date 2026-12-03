@@ -97,8 +97,27 @@ object MediaLib {
     } catch (e: Exception) { emptyList() }
 
     fun saveSources(ctx: Context, list: List<Source>) {
-        Prefs.of(ctx).edit().putString(SOURCES, JSONArray(list.map { it.toJson() }).toString()).apply()
+        Prefs.of(ctx).edit().putString(SOURCES, JSONArray(list.map { it.toJson() }).toString()).commit()
+        hideOrphans(ctx, list)
     }
+
+    /**
+     * The files of folders no longer in the list (taken off, or taken off and added again, which
+     * gives the folder a new id) are hidden: they could not be played, and a folder added again
+     * would show each film twice. Its files come back when the folder does.
+     */
+    fun hideOrphans(ctx: Context, list: List<Source> = sources(ctx)) {
+        try {
+            val ids = list.map { it.id }
+            val db = Db.of(ctx).writableDatabase
+            if (ids.isEmpty()) db.execSQL("UPDATE files SET seen = 0 WHERE seen = 1")
+            else db.execSQL("UPDATE files SET seen = 0 WHERE seen = 1 AND source NOT IN (${ids.joinToString(",") { "?" }})", ids.toTypedArray())
+        } catch (e: Exception) {
+            android.util.Log.w("OtthonMedia", "can't hide the files of folders gone", e)
+        }
+    }
+
+    @Volatile private var orphansChecked = false
 
     fun password(ctx: Context, id: String): String = Secrets.get(ctx, "media_pw_$id")
     fun setPassword(ctx: Context, id: String, pw: String) = Secrets.put(ctx, "media_pw_$id", pw)
@@ -221,6 +240,8 @@ object MediaLib {
      * pictures no film database had are filled from the film's own frames ([Frames]), unless [raw].
      */
     fun titles(ctx: Context, limit: Int = 0, raw: Boolean = false): List<Title> {
+        // once in each run: the films of folders taken off before this was looked after
+        if (!orphansChecked) { orphansChecked = true; hideOrphans(ctx) }
         val db = Db.of(ctx).readableDatabase
         val out = ArrayList<Title>()
         db.rawQuery(
@@ -377,6 +398,7 @@ object MediaLib {
 
     private fun scanAll(app: Context): String {
         run {
+            hideOrphans(app)
             val db = Db.of(app).writableDatabase
             var found = 0
             var added = 0
