@@ -603,7 +603,6 @@ object Lang {
         "Sound and subtitles" to "Hang és felirat",
         "Can't play this file" to "Ez a fájl nem játszható le",
         "This film is no longer in the library" to "Ez a film már nincs a filmtárban",
-        "No TMDB key: fewer pictures and stories (Settings › Library)" to "Nincs TMDB-kulcs: kevesebb kép és leírás (Beállítások › Filmtár)",
         "This film has been deleted from its folder" to "Ezt a filmet törölték a mappájából",
         "Engine: built-in  ·  switch to VLC" to "Motor: beépített  ·  váltás VLC-re",
         "Engine: VLC  ·  switch to built-in" to "Motor: VLC  ·  váltás a beépítettre",

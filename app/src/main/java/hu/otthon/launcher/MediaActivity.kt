@@ -23,6 +23,7 @@ import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.storage.Storage
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.media.PosterCard
 import hu.otthon.launcher.base.Prefs
@@ -98,6 +99,13 @@ class MediaActivity : Activity() {
         val refresh = pill("Library Update")
         refresh.setOnClickListener { maybeScan(force = true) }
         top.addView(refresh, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+        // the file manager, at the library's folder (with one folder, straight inside it)
+        val files = pill("Files")
+        files.setOnClickListener {
+            val places = Storage.all(this).filter { it.use == Storage.Use.LIBRARY }
+            FilesActivity.open(this, places.singleOrNull()?.key)
+        }
+        top.addView(files, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
         search = pill("Search")
         search.setOnClickListener { askSearch() }
         top.addView(search)
@@ -167,14 +175,11 @@ class MediaActivity : Activity() {
         status.text = Lang.tr("Looking for new films…")
         val app = applicationContext
         Bg.slow({ MediaLib.scan(app) }) { result ->
-            status.text = idleStatus()
+            status.text = ""
             if (result != null) android.util.Log.i("OtthonMedia", "scan: $result")
             reload(keepFocus = true)
         }
     }
-
-    /** The top line when nothing is going on: what a TMDB key would add, if there is none. */
-    private fun idleStatus(): String = if (MediaLib.tmdbKey(this).isBlank()) Lang.tr("No TMDB key: fewer pictures and stories (Settings › Library)") else ""
 
     private fun reload(keepFocus: Boolean = false) {
         val app = applicationContext
@@ -219,9 +224,13 @@ class MediaActivity : Activity() {
         val genres = titles.flatMap { it.genres.split(", ").filter { g -> g.isNotBlank() } }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.take(6).map { it.key }
         for (g in genres) addRow(g, titles.filter { it.genres.contains(g) })
-        // no lines of small print under the rows (tiny pale text over the drifting backdrop shimmers
-        // on a TV): the credits are in Settings › About, the missing key is said at the top
-        if (!MediaLib.scanning) status.text = idleStatus()
+        // the credits under the rows, where TMDB's data is used (without a key: nothing). Solid grey
+        // and not too small: tiny see-through text over the drifting backdrop shimmered on the TV
+        if (MediaLib.tmdbKey(this).isNotBlank()) {
+            rows.addView(label("Film data and pictures: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. " +
+                "Where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA).", 10f, 0xFF8C8C8C.toInt()),
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(18f) })
+        }
         val all = allCards()
         (all.firstOrNull { it.title.key == focusKey } ?: all.firstOrNull())?.requestFocus()
     }
