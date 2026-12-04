@@ -197,6 +197,8 @@ class SeamTest {
         assertEquals("play smb «….mkv» from 0 ms", log.redact("play smb " + log.file("Filmek\\Secret name (2020).mkv") + " from 0 ms"))
         assertEquals("play smb ….avi from 0 ms", log.redact("play smb Old\\name here.avi from 0 ms"))
         assertEquals("video decoder c2.mtk.avc.decoder", log.redact("video decoder c2.mtk.avc.decoder"))
+        // an error's text after "(try 1): " is not a film's name
+        assertEquals("read at 5 failed (try 1): java.io.IOException: x", log.redact("read at 5 failed (try 1): java.io.IOException: x"))
         db.delete("files", null, null)
     }
 

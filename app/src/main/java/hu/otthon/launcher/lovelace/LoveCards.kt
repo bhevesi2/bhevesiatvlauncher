@@ -44,6 +44,13 @@ interface LoveHost {
     fun every(ms: Long, fn: () -> Unit)
     /** A Bubble Card pop-up of the page, opened by navigating to its #hash. */
     fun popup(hash: String, cards: JSONArray, title: String?, icon: String?)
+    /**
+     * A part of a card that is built again and again (what auto-entities lists): [build] runs in
+     * a scope of its own, and the returned function lets go of its live parts (bindings, templates).
+     */
+    fun part(build: () -> View?): Pair<View?, () -> Unit>
+    /** More entities to keep live on this page (ones a template found, not named in the config). */
+    fun watchMore(ids: Collection<String>)
 }
 
 /**
@@ -156,8 +163,85 @@ class LoveCards(private val h: LoveHost) {
                 if (cam.isBlank()) null else picture(JSONObject().put("type", "picture-entity").put("entity", cam).put("show_name", false))
             }
             "custom:weather-forecast-card", "custom:clock-weather-card" -> weather(JSONObject(c.toString()).put("type", "weather-forecast"))
-            else -> if (type.startsWith("custom:mushroom-")) mushroomEntity(c) else null
+            "custom:auto-entities" -> autoEntities(c)
+            else -> if (type.startsWith("custom:mushroom-")) mushroomEntity(c) else valuesOf(c)
         }
+    }
+
+    // ---------- auto-entities ----------
+
+    /**
+     * auto-entities: the card it wraps ("card"), with the list its filter gives put under
+     * "card_param" (entities by default). The filter's template is rendered live by Home Assistant;
+     * the fixed "entities" come first, entity ids become rows, whole objects (chips, cards) stay as
+     * they are. Built again whenever the list changes; empty and show_empty false: nothing shown.
+     */
+    private fun autoEntities(c: JSONObject): View? {
+        val inner = c.optJSONObject("card") ?: JSONObject().put("type", "entities")
+        val param = c.optString("card_param", "entities").ifBlank { "entities" }
+        val fixed = c.optJSONArray("entities") ?: JSONArray()
+        val filter = c.optJSONObject("filter")
+        val template = filter?.optString("template", "")?.ifBlank { null }
+        val box = FrameLayout(ctx)
+        var shown: String? = null
+        var release: (() -> Unit)? = null
+        fun show(list: JSONArray) {
+            val key = list.toString()
+            if (key == shown) return
+            shown = key
+            release?.invoke()
+            release = null
+            box.removeAllViews()
+            val items = JSONArray()
+            for (i in 0 until list.length()) {
+                when (val x = list.opt(i)) {
+                    is String -> if (x.isNotBlank()) items.put(
+                        if (param == "chips") JSONObject().put("type", "entity").put("entity", x)
+                        else if (param == "cards") JSONObject().put("type", "tile").put("entity", x)
+                        else JSONObject().put("entity", x))
+                    is JSONObject -> items.put(x)
+                }
+            }
+            if (items.length() == 0 && !c.optBoolean("show_empty", true)) { box.visibility = View.GONE; return }
+            box.visibility = View.VISIBLE
+            // the template's entities are kept live too (they need not be named in the config)
+            h.watchMore(Lovelace.entitiesIn(items))
+            val card = JSONObject(inner.toString()).put(param, items)
+            val (v, free) = h.part { build(card) }
+            release = free
+            if (v != null) box.addView(v, FrameLayout.LayoutParams(-1, -2))
+        }
+        if (template == null) { show(fixed); return box }
+        show(fixed)
+        h.template(template, null) { r ->
+            if (r == null) return@template
+            val list = Lovelace.listOf(r) ?: return@template
+            val all = JSONArray()
+            for (i in 0 until fixed.length()) all.put(fixed.opt(i))
+            for (i in 0 until list.length()) all.put(list.opt(i))
+            show(all)
+        }
+        return box
+    }
+
+    // ---------- cards the TV has no drawing of ----------
+
+    /**
+     * A custom card the TV cannot draw (a vehicle card, a Sankey chart, a map…): rather than
+     * leaving it out, the values of the entities it shows, as an entities card under its title,
+     * with the picture of an image entity on top when it has one. Nothing when it names none.
+     */
+    private fun valuesOf(c: JSONObject): View? {
+        val rows = Lovelace.valueRows(c)
+        if (rows.length() == 0) return null
+        val pic = Lovelace.entitiesIn(c).firstOrNull { it.startsWith("image.") }
+        val title = c.optString("title", "").ifBlank { c.optString("name", "") }
+        val list = JSONObject().put("type", "entities").put("entities", rows)
+        if (title.isNotBlank()) list.put("title", title)
+        if (pic == null) return entities(list)
+        return stack(JSONObject().put("cards", JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", pic).put("show_name", false).put("show_state", false))
+            .put(list)), vertical = true)
     }
 
     // ---------- shared parts ----------

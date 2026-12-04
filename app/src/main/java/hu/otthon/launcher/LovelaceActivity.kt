@@ -188,6 +188,29 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         try { work() } catch (e: Exception) { android.util.Log.w("OtthonLovelace", "card: ${e.message}") } catch (e: Throwable) { CrashLog.note(e) }
     }
 
+    override fun part(build: () -> View?): Pair<View?, () -> Unit> {
+        val scope = Scope()
+        open.add(scope)
+        val before = building
+        building = scope
+        try {
+            val v = build()
+            return v to { scope.close(); open.remove(scope) }
+        } finally {
+            building = before
+        }
+    }
+
+    /** Entities templates found on this page (auto-entities), kept live with the config's own. */
+    private val extra = LinkedHashSet<String>()
+
+    override fun watchMore(ids: Collection<String>) {
+        if (extra.containsAll(ids)) return
+        extra.addAll(ids)
+        val c = conf ?: return
+        live?.watch(Lovelace.entitiesIn(c) + extra)
+    }
+
     override fun popup(hash: String, cards: JSONArray, title: String?, icon: String?) {
         if (hash.isNotBlank()) popups[hash] = Triple(cards, title, icon)
     }
@@ -359,7 +382,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         for (d in dialogs.toList()) try { d.dismiss() } catch (e: Exception) { }
         dialogs.clear()
         page.close()
-        for (s in open) s.close()
+        for (s in open.toList()) s.close()
         open.clear()
     }
 
@@ -429,6 +452,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         conf = c
         path = p
         message.visibility = View.GONE
+        extra.clear()
         live?.watch(Lovelace.entitiesIn(c))
         val title0 = c.optString("title", "").ifBlank { null }
             ?: Lovelace.cachedBoards(this).firstOrNull { it.path == p }?.title ?: if (p == Lovelace.DEFAULT) "Overview" else p

@@ -109,6 +109,81 @@ object Lovelace {
         return out
     }
 
+    /**
+     * A template's list as Home Assistant gave it: JSON, or (from older setups) a Python list
+     * written out with single quotes. null when it is not a list.
+     */
+    fun listOf(text: String): JSONArray? {
+        val t = text.trim()
+        if (!t.startsWith("[")) return null
+        try { return JSONArray(t) } catch (e: Exception) { }
+        return try { JSONArray(pyToJson(t)) } catch (e: Exception) { null }
+    }
+
+    /** Python's literals ('x', True, False, None) as JSON's. */
+    fun pyToJson(t: String): String {
+        val out = StringBuilder()
+        var i = 0
+        while (i < t.length) {
+            val ch = t[i]
+            if (ch == '\'' || ch == '"') {
+                // a quoted string: written again with double quotes
+                val q = ch
+                val sb = StringBuilder()
+                i++
+                while (i < t.length && t[i] != q) {
+                    if (t[i] == '\\' && i + 1 < t.length) { sb.append(t[i + 1]); i += 2; continue }
+                    sb.append(t[i]); i++
+                }
+                i++
+                out.append(JSONObject.quote(sb.toString()))
+                continue
+            }
+            when {
+                t.startsWith("True", i) -> { out.append("true"); i += 4 }
+                t.startsWith("False", i) -> { out.append("false"); i += 5 }
+                t.startsWith("None", i) -> { out.append("null"); i += 4 }
+                else -> { out.append(ch); i++ }
+            }
+        }
+        return out.toString()
+    }
+
+    /**
+     * The entities a custom card shows, as rows of an entities card: each entity found in it
+     * (outside its actions), named as the card names it where it does ("name", "title",
+     * "left_title"…). Pictures, cameras and zones are left out.
+     */
+    fun valueRows(c: JSONObject): JSONArray {
+        val rows = LinkedHashMap<String, String?>()
+        fun walk(node: Any?, name: String?) {
+            when (node) {
+                is JSONObject -> {
+                    val own = node.optString("name", "").ifBlank { null } ?: node.optString("title", "").ifBlank { null }
+                    for (k in node.keys()) {
+                        if (k.endsWith("_action") || k == "actions" || k == "card_mod" || k == "styles" || k == "style") continue
+                        val v = node.opt(k)
+                        if (v is String && ENTITY.matches(v)) {
+                            // "left_entity" is named by "left_title", "entity" and "entity_id" by the object's name
+                            val label = if (k.endsWith("_entity")) node.optString(k.removeSuffix("_entity") + "_title", "").ifBlank { null } else own
+                            if (v !in rows || rows[v] == null) rows[v] = label
+                        } else walk(v, own)
+                    }
+                }
+                is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i), name)
+            }
+        }
+        walk(c, null)
+        val out = JSONArray()
+        for ((id, label) in rows) {
+            val domain = id.substringBefore('.')
+            if (domain == "image" || domain == "camera" || domain == "zone") continue
+            out.put(JSONObject().put("entity", id).apply { if (label != null) put("name", label) })
+            if (out.length() >= 16) break
+        }
+        return out
+    }
+
     private val DOMAINS = "air_quality|alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_boolean|input_button|input_datetime|input_number|input_select|input_text|lawn_mower|light|lock|media_player|number|person|remote|scene|schedule|script|select|sensor|siren|sun|switch|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone"
     private val ENTITY = Regex("^(?:$DOMAINS)\\.[a-z0-9_]+$")
     private val QUOTED = Regex("['\"]((?:$DOMAINS)\\.[a-z0-9_]+)['\"]")

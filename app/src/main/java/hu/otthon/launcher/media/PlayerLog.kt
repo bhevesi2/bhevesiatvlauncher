@@ -28,7 +28,7 @@ object PlayerLog {
 
     private val MARKED = Regex("«[^»]*?(\\.[A-Za-z0-9]{1,5})?»")
     // lines written before the names were marked: after the words that came before a path
-    private val OLD = Regex("(play (?:smb|usb) |VLC plays (?:smb|usb) |no source \\S+ for |deleted from its folder: |\\): )(.+?)(\\.[A-Za-z0-9]{1,5})?(?=( from -?\\d+ ms| \\(sources|$))")
+    private val OLD = Regex("(play (?:smb|usb) |VLC plays (?:smb|usb) |no source \\S+ for |deleted from its folder: |to VLC \\([^)]*\\): )(.+?)(\\.[A-Za-z0-9]{1,5})?(?=( from -?\\d+ ms| \\(sources|$))")
 
     fun redact(line: String): String =
         if (line.contains('«')) MARKED.replace(line) { "«…" + it.groupValues[1] + "»" }

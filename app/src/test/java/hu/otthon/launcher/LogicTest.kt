@@ -425,4 +425,28 @@ class LogicTest {
         assertTrue(Avatars.EMOJI.toSet().size == Avatars.EMOJI.size)
     }
 
+    /** auto-entities' template lists, and the values of custom cards the TV cannot draw. */
+    @Test
+    fun dashboardListsAndUnknownCards() {
+        // Home Assistant's JSON, and a Python list written out
+        assertEquals(2, Lovelace.listOf("[{\"type\":\"template\",\"content\":\"Gate\"},\"sun.sun\"]")!!.length())
+        val py = Lovelace.listOf("[{'type': 'template', 'content': 'It\\'s 3 on', 'x': True, 'y': None}, 'light.a']")!!
+        assertEquals("It's 3 on", py.getJSONObject(0).getString("content"))
+        assertEquals(true, py.getJSONObject(0).getBoolean("x"))
+        assertEquals("light.a", py.getString(1))
+        assertEquals(null, Lovelace.listOf("3 lights on"))
+        // a vehicle card: its bars' entities, named as the card names them; the picture left out
+        val car = JSONObject("""{"type":"custom:ultra-vehicle-card","title":"BMW 530d","vehicle_image_entity":"image.car",
+            "bars":[{"entity":"sensor.fuel","left_entity":"sensor.range","left_title":"Range","right_entity":"sensor.km"}],
+            "tap_action":{"action":"call-service","target":{"entity_id":"script.x"}}}""")
+        val rows = Lovelace.valueRows(car)
+        assertEquals(listOf("sensor.fuel", "sensor.range", "sensor.km"), (0 until rows.length()).map { rows.getJSONObject(it).getString("entity") })
+        assertEquals("Range", rows.getJSONObject(1).getString("name"))
+        // a Sankey chart: its nodes, by their names
+        val sankey = JSONObject("""{"type":"custom:sankey-chart","nodes":[{"id":"house","entity_id":"sensor.power","name":"House now"}]}""")
+        assertEquals("House now", Lovelace.valueRows(sankey).getJSONObject(0).getString("name"))
+        // a radar picture names no entity: nothing
+        assertEquals(0, Lovelace.valueRows(JSONObject("""{"type":"custom:weather-radar-card","zoom_level":8}""")).length())
+    }
+
 }
