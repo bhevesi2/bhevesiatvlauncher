@@ -50,7 +50,7 @@ object Backgrounds {
             val n = files(ctx, "foto:${it.name}").size
             list.add(Option("foto:${it.name}", title(it.name), if (n > 4) "Your photos: $n, a new one every hour" else "Your photos"))
         }
-        if (Config.load(ctx).nas != null) list.add(Option(NasWallpapers.KEY, "Wallpapers (NAS)", NasWallpapers.describe(ctx)))
+        if (Config.load(ctx).nas != null) list.add(Option(NasWallpapers.KEY, "Wallpapers (Network Storage)", NasWallpapers.describe(ctx)))
         list.add(Option(LIVE, "Live recommendations", "Follows the focused app, like Google TV"))
         list.add(Option("alpine", "Alpine lake", "Illustration"))
         list.add(Option("hills", "Rolling hills", "Illustration"))

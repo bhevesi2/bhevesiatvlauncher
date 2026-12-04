@@ -111,7 +111,7 @@ object Games {
     }
 
     /** In words, for Settings: where the games are looked for. */
-    fun placeLabel(ctx: Context): String = place(ctx)?.label ?: Lang.tr("Found by itself: a Games share or folder on the library's NAS")
+    fun placeLabel(ctx: Context): String = place(ctx)?.label ?: Lang.tr("Found by itself: a Games share or folder on the library's Network Storage")
 
     /**
      * Looks for the games: in the folder set in Settings, or else in a share named Games on the
@@ -248,7 +248,7 @@ object Games {
             stamp.writeText(want)
             return zip
         }
-        val src = sourceOf(ctx, g) ?: throw IllegalStateException("The NAS of this game is not set up")
+        val src = sourceOf(ctx, g) ?: throw IllegalStateException("The Network Storage of this game is not set up")
         MediaLib.openShare(ctx, src).use { s ->
             if (g.kind == "zip") {
                 s.share.openFile(g.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { f ->
@@ -276,7 +276,7 @@ object Games {
                                     rf.inputStream.use { inp -> copy(inp, z, -1, null) }
                                 }
                                 z.closeEntry()
-                                progress(Lang.tr("Copying from the NAS…") + "  " + (total / 1024 / 1024) + " MB")
+                                progress(Lang.tr("Copying from the Network Storage…") + "  " + (total / 1024 / 1024) + " MB")
                             }
                         }
                     }
@@ -325,7 +325,7 @@ object Games {
             done += n
             if (progress != null && done - shown > 1024 * 1024) {
                 shown = done
-                progress(Lang.tr("Copying from the NAS…") + "  " + (done / 1024 / 1024) + (if (size > 0) " / ${size / 1024 / 1024}" else "") + " MB")
+                progress(Lang.tr("Copying from the Network Storage…") + "  " + (done / 1024 / 1024) + (if (size > 0) " / ${size / 1024 / 1024}" else "") + " MB")
             }
         }
     }

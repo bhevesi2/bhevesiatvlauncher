@@ -240,8 +240,9 @@ object MediaLib {
     /**
      * Every film and series, newest first; a series is one title with its episodes counted. The
      * pictures no film database had are filled from the film's own frames ([Frames]), unless [raw].
+     * [only]: just the films of these folders (the kids profile's), all when null.
      */
-    fun titles(ctx: Context, limit: Int = 0, raw: Boolean = false): List<Title> {
+    fun titles(ctx: Context, limit: Int = 0, raw: Boolean = false, only: Set<String>? = null): List<Title> {
         // once in each run: the films of folders taken off before this was looked after
         if (!orphansChecked) { orphansChecked = true; hideOrphans(ctx) }
         val db = Db.of(ctx).readableDatabase
@@ -250,9 +251,9 @@ object MediaLib {
             "SELECT f.series, COALESCE(f.tmdb, 0), MIN(f.title), MIN(f.year), MAX(f.uhd), MAX(f.hdr), MAX(f.dv), MAX(f.added), MAX(f.played), " +
                 "MAX(CASE WHEN f.position > 0 AND f.watched = 0 THEN f.position ELSE 0 END), MAX(f.duration), MIN(f.watched), COUNT(*), " +
                 "t.title, t.original, t.overview, t.year, t.rating, t.genres, t.cast_, t.poster, t.backdrop, t.runtime " +
-                "FROM files f LEFT JOIN titles t ON t.tmdb = f.tmdb AND t.series = f.series WHERE f.seen = 1 " +
+                "FROM files f LEFT JOIN titles t ON t.tmdb = f.tmdb AND t.series = f.series WHERE f.seen = 1 " + sourceFilter(only) +
                 "GROUP BY f.series, CASE WHEN f.tmdb IS NULL THEN f.title ELSE f.tmdb END ORDER BY MAX(f.added) DESC" +
-                (if (limit > 0) " LIMIT $limit" else ""), null
+                (if (limit > 0) " LIMIT $limit" else ""), only?.toTypedArray()
         ).use { c ->
             while (c.moveToNext()) {
                 val series = c.getInt(0) == 1
@@ -302,8 +303,15 @@ object MediaLib {
         }
     } catch (e: Exception) { 0L }
 
-    /** The files of a title: a film's file(s), or a series' episodes in order. */
-    fun items(ctx: Context, t: Title): List<Item> {
+    /** " AND f.source IN (?, ?) " for [only] (an empty set: none at all); "" for every folder. */
+    private fun sourceFilter(only: Set<String>?): String = when {
+        only == null -> " "
+        only.isEmpty() -> " AND 0 "
+        else -> " AND f.source IN (" + only.joinToString(",") { "?" } + ") "
+    }
+
+    /** The files of a title: a film's file(s), or a series' episodes in order; [only] as in [titles]. */
+    fun items(ctx: Context, t: Title, only: Set<String>? = null): List<Item> {
         val db = Db.of(ctx).readableDatabase
         // a title found anywhere (TMDB: positive id, TVmaze or Wikipedia: negative) by its id, else by its name
         val where = if (t.tmdb != 0L) "f.tmdb = ? AND f.series = ?" else "f.title = ? AND f.series = ?"
@@ -312,7 +320,8 @@ object MediaLib {
         db.rawQuery(
             "SELECT f.id, f.source, f.path, f.series, f.title, f.season, f.episode, f.position, f.duration, f.watched, e.name, e.overview, e.still " +
                 "FROM files f LEFT JOIN episodes e ON e.show = f.tmdb AND e.season = f.season AND e.episode = f.episode " +
-                "WHERE $where AND f.seen = 1 ORDER BY f.season, f.episode, f.path", arrayOf(arg, if (t.series) "1" else "0")
+                "WHERE $where AND f.seen = 1" + sourceFilter(only) + "ORDER BY f.season, f.episode, f.path",
+                arrayOf(arg, if (t.series) "1" else "0") + (only?.toTypedArray() ?: emptyArray())
         ).use { c ->
             while (c.moveToNext()) out.add(Item(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) == 1, c.getString(4) ?: "",
                 if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6), c.getLong(7), c.getLong(8), c.getInt(9) == 1,
@@ -462,7 +471,7 @@ object MediaLib {
                 }
             }
             // what the TVs found out, from the NAS first (a TV without a key knows TMDB's answers so)
-            progress = "NAS"
+            progress = "Network Storage"
             val shared = try { SharedLibrary.take(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "shared list", e); 0 }
             progress = "TMDB"
             android.util.Log.i("OtthonMedia", "saved: $found files, $added new, $shared from the shared list; looking up titles")
@@ -473,7 +482,7 @@ object MediaLib {
             val notWritten = if (tmdbKey(app).isNotBlank()) try { SharedLibrary.give(app) } catch (e: Exception) { e.javaClass.simpleName } else null
             val summary = buildString {
                 append("$found films and episodes, $added new")
-                if (shared > 0) append(", $shared from the NAS's shared list")
+                if (shared > 0) append(", $shared from the Network Storage's shared list")
                 if (looked > 0) append(", $looked looked up")
                 if (notWritten != null) append(" · shared list not written ($notWritten)")
                 if (errors.isNotEmpty()) append(" · ").append(errors.joinToString("; "))

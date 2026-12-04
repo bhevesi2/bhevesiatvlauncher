@@ -26,7 +26,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
             val servers = all.groupBy { it.server }
             summary(if (all.isEmpty()) Lang.tr("No folders yet") else
                 Lang.tr(if (all.size == 1) "1 folder" else "${all.size} folders") + "  ·  " +
-                    Lang.tr(servers.keys.count { it != "usb" }.let { if (it == 1) "1 NAS" else "$it NAS" }))
+                    servers.keys.count { it != "usb" }.let { "$it " + Lang.tr(if (it == 1) "Network Storage" else "Network Storages") })
             row("Open the file manager") { FilesActivity.open(this) }.forward()
             note("Look inside the folders: the library's films play, pictures show. Nothing is changed or deleted.")
             for ((server, places) in servers) {
@@ -36,7 +36,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     row(name, Lang.tr(pl.use.word) + (if (pl.smb && pl.src.user.isNotBlank()) "  ·  " + pl.src.user else "")) { placeMenu(pl) }
                     note(when (pl.use) {
                         Storage.Use.LIBRARY -> "A folder of the film library."
-                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Picture set › Wallpapers (NAS))."
+                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Picture set › Wallpapers (Network Storage))."
                         Storage.Use.GAMES -> "The games' folder."
                     })
                 }
@@ -104,7 +104,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (input.isBlank()) return@text
                 val parsed = MediaLib.parsePath(input)
                 if (parsed == null) {
-                    toast("Write the NAS and the share too, e.g. \\\\NAS\\Filmek")
+                    toast("Write the Network Storage and the share too, e.g. \\\\NAS\\Filmek")
                     askPlacePath(pl, input, fresh)
                     return@text
                 }
@@ -158,7 +158,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             toast("Saved")
                             return@slow
                         }
-                        val q = Lang.tr("The same for the other folders on this NAS?") + " (" + others.size + ")"
+                        val q = Lang.tr("The same for the other folders on this Network Storage?") + " (" + others.size + ")"
                         Popup.menu(this, q, listOf(Lang.tr("Yes, for all of them"), Lang.tr("No, only this one"))) { k ->
                             if (k == 0) for (o in others) Storage.save(this, o, o.src.host, o.src.share, o.src.path, user, pw)
                             toast("Saved")
@@ -181,7 +181,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (input.isBlank()) return@text
                 val parsed = MediaLib.parsePath(input)
                 if (parsed == null) {
-                    toast("Write the NAS and the share too, e.g. \\\\NAS\\Filmek")
+                    toast("Write the Network Storage and the share too, e.g. \\\\NAS\\Filmek")
                     addSmbSource(input, user0)
                     return@text
                 }
@@ -229,7 +229,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (input.isBlank()) return@text
                 val parsed = MediaLib.parsePath(input)
                 if (parsed == null) {
-                    toast("Write the NAS and the share too, e.g. \\\\NAS\\Games")
+                    toast("Write the Network Storage and the share too, e.g. \\\\NAS\\Games")
                     setGamesFolder(input)
                     return@text
                 }

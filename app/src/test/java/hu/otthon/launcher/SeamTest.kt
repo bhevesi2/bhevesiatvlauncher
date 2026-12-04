@@ -200,6 +200,34 @@ class SeamTest {
         db.delete("files", null, null)
     }
 
+    /** The kids' library: only the films of the folders chosen for them, episodes too. */
+    @Test
+    fun kidsSeeOnlyTheirFolders() {
+        val db = MediaLib.Db.of(ctx).writableDatabase
+        db.delete("files", null, null)
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("films", "Films", "smb", "nas", "Filmek", "", "tv"),
+            MediaLib.Source("tales", "Tales", "smb", "nas", "Mesek", "", "tv")))
+        fun file(src: String, path: String, title: String) = db.insert("files", null, ContentValues().apply {
+            put("source", src); put("path", path); put("series", 0); put("title", title); put("seen", 1); put("added", 1L)
+        })
+        file("films", "Grown-up film.mkv", "Grown-up film")
+        file("tales", "Cartoon.mkv", "Cartoon")
+        assertEquals(2, MediaLib.titles(ctx).size)
+        val kids = MediaLib.titles(ctx, only = setOf("tales"))
+        assertEquals(listOf("Cartoon"), kids.map { it.title })
+        assertEquals(1, MediaLib.items(ctx, kids.single(), setOf("tales")).size)
+        assertEquals(0, MediaLib.items(ctx, kids.single(), setOf("films")).size)
+        assertEquals(0, MediaLib.titles(ctx, only = emptySet()).size)
+        // the kids' settings: the folders, and the films tile among the apps with them
+        hu.otthon.launcher.kids.KidsStore.setLibrary(ctx, listOf("tales"), listOf("com.example.app"))
+        val k = hu.otthon.launcher.base.Config.load(ctx).kids
+        assertEquals(listOf("tales"), k.library)
+        assertEquals(listOf("com.example.app", hu.otthon.launcher.kids.KidsLibrary.PKG), k.apps)
+        hu.otthon.launcher.kids.KidsStore.setLibrary(ctx, emptyList(), k.apps)
+        assertEquals(listOf("com.example.app"), hu.otthon.launcher.base.Config.load(ctx).kids.apps)
+        db.delete("files", null, null)
+    }
+
     /** A game's second copy is made from the first (no NAS needed), and both go with "remove from the TV"; the saves stay. */
     @Test
     fun gameCopiesMadeOnceAndRemoved() {

@@ -96,7 +96,7 @@ class GamesActivity : PanelActivity() {
         backdrop.show(cfg.background, Backgrounds.phase(this, cfg), false)
         if (!scanned) {
             scanned = true
-            if (shown.isEmpty()) showMessage("Looking in the NAS's Games folder…")
+            if (shown.isEmpty()) showMessage("Looking in the Games folder on the Network Storage…")
             val app = applicationContext
             Bg.slow({ Games.scan(app) }) { list ->
                 if (list != null && list.map { it.toJson().toString() } != shown.map { it.toJson().toString() }) fill(list)
@@ -221,7 +221,7 @@ class GamesActivity : PanelActivity() {
             busy = false
             val f = r as? File
             if (f == null) {
-                showMessage(Lang.tr("The game could not be read from the NAS") + ": " + ((r as? Exception)?.message?.let { Lang.tr(it) } ?: ""))
+                showMessage(Lang.tr("The game could not be read from the Network Storage") + ": " + ((r as? Exception)?.message?.let { Lang.tr(it) } ?: ""))
                 return@slow
             }
             message.visibility = View.GONE
@@ -295,7 +295,7 @@ class GamesActivity : PanelActivity() {
                 if (k == 0) Games.forgetSaves(this, g)
             }
         })
-        acts.add(Lang.tr("Copy again from the NAS") to {
+        acts.add(Lang.tr("Copy again from the Network Storage") to {
             File(Games.gameDir(this, g), "stamp").delete()
             RetroArch.forgetCopy(this, g)
             File(Games.gameDir(this, g), "cover.img").delete()

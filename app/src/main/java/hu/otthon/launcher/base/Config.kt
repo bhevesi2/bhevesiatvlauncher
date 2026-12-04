@@ -90,7 +90,7 @@ data class Config(
     val colorKeysEverywhere: Boolean,
     /** "standard": the app banners as tiles; "live": taller tiles showing the apps' recommendations. */
     val design: String,
-    /** The Windows share with the "Wallpapers (NAS)" picture set; null: none. */
+    /** The Windows share with the "Wallpapers (Network Storage)" picture set; null: none. */
     val nas: NasSource?,
     /** The amplifier the volume buttons work, through a Home Assistant IR remote; null: the TV's own volume. */
     val amp: AmpRemote? = null,

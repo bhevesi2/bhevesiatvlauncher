@@ -10,7 +10,10 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.KeyService
 import hu.otthon.launcher.kids.Kids
+import hu.otthon.launcher.kids.KidsLibrary
 import hu.otthon.launcher.kids.KidsStore
+import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.kids.KidsTime
 import hu.otthon.launcher.kids.PinPad
 import hu.otthon.launcher.ui.Popup
@@ -24,7 +27,11 @@ import hu.otthon.launcher.ui.label
 class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = kidsPage()
 
-    override fun sub(key: String): Pair<String, () -> Unit>? = if (key == "kidsapps") "Allowed apps" to { kidsAppsPage() } else null
+    override fun sub(key: String): Pair<String, () -> Unit>? = when (key) {
+        "kidsapps" -> "Allowed apps" to { kidsAppsPage() }
+        "kidslib" -> "Films and cartoons" to { kidsLibraryPage() }
+        else -> null
+    }
 
     private var kidsChecked = false
 
@@ -72,6 +79,9 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
             val count = k.apps.count { Apps.one(this, it) != null }
             go("kidsapps", "Allowed apps", if (count == 1) "1 app" else "$count apps")
             note("The apps the kids profile shows and may open, in this order.")
+            val folders = k.library.count { id -> MediaLib.sources(this).any { it.id == id } }
+            go("kidslib", "Films and cartoons", if (folders == 0) Lang.tr("Off") else if (folders == 1) Lang.tr("1 folder") else "$folders " + Lang.tr("folders"))
+            note("The launcher's own library for the kids, with only the folders chosen here: put the cartoons in a folder of their own on the Network Storage, add it to the library, and tick it here.")
             val guard = KeyService.isOn(this)
             row("App lock", if (guard) "On" else "Off – switch on") { enableGuard() }
             note(if (guard) "The launcher sees which app comes to the front and closes the ones the kids may not use, also the TV settings and the Play Store."
@@ -161,7 +171,8 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             inlineNote("Tick the ones made for kids, like YouTube Kids; in apps with their own profiles (Netflix, Disney+) choose the kids profile inside the app as well.")
             val chosen = cfg.kids.apps.toMutableList()
-            val all = Apps.all(this)
+            // the films tile is put in order like the apps (it is added with the films' folders)
+            val all = Apps.all(this) + listOfNotNull(KidsLibrary.entry(this, cfg))
             section("Allowed")
             val shown = chosen.mapNotNull { p -> all.firstOrNull { it.pkg == p } }
             if (shown.isEmpty()) row("None yet")
@@ -187,6 +198,31 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
     }
+    }
+
+    /** Which of the library's folders the kids may watch from: each one on or off. */
+    fun kidsLibraryPage() {
+        with(ui) {
+            inlineNote("The films tile shows only these folders' films and series. Everything else in the library stays with the grown-ups.")
+            val sources = MediaLib.sources(this)
+            if (sources.isEmpty()) {
+                row("No library folders yet", "Settings › Library") { }
+                return
+            }
+            section("Folders")
+            for (src in sources) {
+                val on = src.id in cfg.kids.library
+                toggle(src.name.ifBlank { src.path.ifBlank { src.share } }, on) { now ->
+                    change {
+                        val list = cfg.kids.library.filter { it != src.id && sources.any { s -> s.id == it } }.toMutableList()
+                        if (now) list.add(src.id)
+                        KidsStore.setLibrary(this, list, cfg.kids.apps)
+                        cfg = Config.load(this)
+                    }
+                }
+            }
+            note("The films tile comes among the kids' apps with the first folder; its place can be changed in Allowed apps.")
+        }
     }
 
     fun enableGuard() {

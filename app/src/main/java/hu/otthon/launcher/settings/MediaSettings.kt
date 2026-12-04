@@ -28,11 +28,11 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     fun mediaPage() {
         with(ui) {
-            note("Films and series from folders on the NAS and from USB drives, with pictures and stories from TMDB. Open it with the film button on the home screen.")
+            note("Films and series from folders on the Network Storage and from USB drives, with pictures and stories from TMDB. Open it with the film button on the home screen.")
             section("Where the films are")
             val sources = MediaLib.sources(this)
             go("storage", "Folders", if (sources.isEmpty()) "None yet" else sources.joinToString(", ") { it.name.ifBlank { it.label } })
-            note("The library's folders on the NAS and the USB drives, with the wallpapers' and the games' folders: all in Storage, where they can be added, checked, changed and looked into.")
+            note("The library's folders on the Network Storage and the USB drives, with the wallpapers' and the games' folders: all in Storage, where they can be added, checked, changed and looked into.")
             section("Film data")
             val key = MediaLib.tmdbKey(this)
             row("TMDB key", if (key.isBlank()) "Not set: no pictures or stories" else "Set (…" + key.takeLast(4) + ")") {

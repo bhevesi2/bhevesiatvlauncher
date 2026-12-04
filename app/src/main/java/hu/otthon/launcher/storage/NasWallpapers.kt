@@ -38,7 +38,7 @@ data class NasSource(val host: String, val share: String, val path: String, val 
 }
 
 /**
- * The "Wallpapers (NAS)" picture set: the pictures in a folder of a Windows share, read straight
+ * The "Wallpapers (Network Storage)" picture set: the pictures in a folder of a Windows share, read straight
  * from the TV. Whatever is in the folder now is the set; pictures added or removed show up at
  * the next look (every half hour, or Settings › Background › Check the folder now).
  *

@@ -88,7 +88,7 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
                 if (interrupted(e)) throw e   // the player gave up this read itself (a seek): no retry
                 tries++
                 PlayerLog.w(ctx, "read at $at failed (try $tries): $e" + (e.cause?.let { " / $it" } ?: ""))
-                if (tries > 3) throw java.io.IOException("Can't read from the NAS", e)
+                if (tries > 3) throw java.io.IOException("Can't read from the Network Storage", e)
                 try { Thread.sleep(250L * tries) } catch (ie: InterruptedException) { throw e }
                 try { reconnect() } catch (re: Exception) { PlayerLog.w(ctx, "reconnect failed: $re") }
             }

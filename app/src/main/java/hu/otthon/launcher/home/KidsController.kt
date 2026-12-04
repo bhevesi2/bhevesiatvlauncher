@@ -1,5 +1,7 @@
 package hu.otthon.launcher.home
 
+import hu.otthon.launcher.kids.KidsLibrary
+import hu.otthon.launcher.MediaActivity
 import android.view.View
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.apps.Apps
@@ -36,9 +38,11 @@ class KidsController(h: HomeActivity) : HomePart(h) {
 
     private fun bindKidsUnguarded() {
         with(h) {
-            val apps = cfg.kids.apps.mapNotNull { Apps.one(this, it) }
+            // the films tile stands among the apps, where a grown-up put it
+            val apps = cfg.kids.apps.mapNotNull { if (it == KidsLibrary.PKG) KidsLibrary.entry(this, cfg) else Apps.one(this, it) }
             kidsHome.bind(cfg, apps) { app ->
-                if (!Apps.launch(this, app.pkg)) kidsHome.say("${app.label} does not open 🙈")
+                if (app.pkg == KidsLibrary.PKG) MediaActivity.open(this)
+                else if (!Apps.launch(this, app.pkg)) kidsHome.say("${app.label} does not open 🙈")
             }
             kidsHome.reco.onHold = null
             kidsHome.firstTile()?.requestFocus() ?: kidsHome.avatar.requestFocus()

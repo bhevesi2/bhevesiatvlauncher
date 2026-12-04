@@ -168,7 +168,11 @@ class KidsHome(private val act: Activity, private val onBonus: () -> Unit = {}, 
         recoScroll.setPadding(0, act.dp(10f), 0, act.dp(10f))
         recoScroll.addView(reco, FrameLayout.LayoutParams(-1, -2))
         recoScroll.anchor = { v -> reco.scrollFor(v) }
-        main.addView(recoScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // the rows' own area clips them: the page itself lets drawing out (for the tiles' bounce and
+        // glow), so without this box the rows scrolled up were drawn over the app tiles
+        val recoBox = FrameLayout(act).apply { clipChildren = true; clipToPadding = true }
+        recoBox.addView(recoScroll, LayoutParams(-1, -1))
+        main.addView(recoBox, LinearLayout.LayoutParams(-1, 0, 1f))
 
         bubble = act.label("", 17f, C.DARK).apply {
             typeface = KidsLook.headline

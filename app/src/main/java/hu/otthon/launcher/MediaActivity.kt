@@ -23,6 +23,8 @@ import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.kids.Profile
+import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.storage.Storage
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.media.PosterCard
@@ -63,6 +65,12 @@ class MediaActivity : Activity() {
     private var query = ""
     private var heroKey: String? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /**
+     * The kids profile: only the films of the folders a grown-up chose for it, and nothing that
+     * leads elsewhere (no file manager, no settings, nothing to change). null: the grown-ups' library.
+     */
+    private var only: Set<String>? = null
+    private val kids get() = only != null
     private var deep = false      // 3D and drifting backdrop: where there is memory for it and it is on (Settings › Library)
     private val posterSize get() = if (LowRam.lite) "w185" else "w342"
     private val backdropSize get() = if (LowRam.on) "w780" else "w1280"
@@ -72,6 +80,10 @@ class MediaActivity : Activity() {
         CrashLog.install(this)
         // opened straight after the launcher was restarted, the memory tier may not be known yet
         LowRam.init(this)
+        val cfg = Config.load(this)
+        only = if (Profile.kids(this, cfg)) cfg.kids.library.toSet() else null
+        // the kids profile with no folders for it: nothing to show
+        if (only?.isEmpty() == true) { finish(); return }
         root = FrameLayout(this).apply { setBackgroundColor(0xFF0B0C10.toInt()) }
         deep = !LowRam.on && threeD(this)
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -96,16 +108,18 @@ class MediaActivity : Activity() {
         status = label("", 10f, C.TEXT2)
         top.addView(status, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14f) })
         // new films without going to the settings
-        val refresh = pill("Library Update")
-        refresh.setOnClickListener { maybeScan(force = true) }
-        top.addView(refresh, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        // the file manager, at the library's folder (with one folder, straight inside it)
-        val files = pill("Files")
-        files.setOnClickListener {
-            val places = Storage.all(this).filter { it.use == Storage.Use.LIBRARY }
-            FilesActivity.open(this, places.singleOrNull()?.key)
+        if (!kids) {
+            val refresh = pill("Library Update")
+            refresh.setOnClickListener { maybeScan(force = true) }
+            top.addView(refresh, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+            // the file manager, at the library's folder (with one folder, straight inside it)
+            val files = pill("Files")
+            files.setOnClickListener {
+                val places = Storage.all(this).filter { it.use == Storage.Use.LIBRARY }
+                FilesActivity.open(this, places.singleOrNull()?.key)
+            }
+            top.addView(files, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
         }
-        top.addView(files, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
         search = pill("Search")
         search.setOnClickListener { askSearch() }
         top.addView(search)
@@ -137,6 +151,10 @@ class MediaActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CrashLog.entered(this)
+        // the profile changed meanwhile (the TV slept, someone switched): the library as that profile sees it
+        val cfg = Config.load(this)
+        val nowOnly = if (Profile.kids(this, cfg)) cfg.kids.library.toSet() else null
+        if (nowOnly != only) { if (nowOnly?.isEmpty() == true) finish() else recreate(); return }
         // back from the player: where it got to may have changed (an open title shows its next episode)
         if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan() }
     }
@@ -184,7 +202,8 @@ class MediaActivity : Activity() {
     private fun reload(keepFocus: Boolean = false) {
         val app = applicationContext
         val focusKey = if (keepFocus) (currentFocus as? PosterCard)?.title?.key else null
-        Bg.run({ MediaLib.titles(app) }) { list ->
+        val folders = only
+        Bg.run({ MediaLib.titles(app, only = folders) }) { list ->
             titles = list ?: emptyList()
             build(focusKey)
             // opened from the home screen's "New in the library" row: straight to that title
@@ -202,7 +221,8 @@ class MediaActivity : Activity() {
     private fun build(focusKey: String?) {
         rows.removeAllViews()
         if (MediaLib.sources(this).isEmpty()) {
-            empty("No films yet", "Add where they are: Settings › Library › Add a NAS folder or USB", "Open the settings") {
+            if (kids) return
+            empty("No films yet", "Add where they are: Settings › Library › Add a Network Storage folder or USB", "Open the settings") {
                 startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "media"))
             }
             return
@@ -413,7 +433,8 @@ class MediaActivity : Activity() {
 
     private fun openDetails(t: MediaLib.Title) {
         val app = applicationContext
-        Bg.run({ MediaLib.items(app, t) }) { items -> if (items != null && items.isNotEmpty()) showDetails(t, items) }
+        val folders = only
+        Bg.run({ MediaLib.items(app, t, folders) }) { items -> if (items != null && items.isNotEmpty()) showDetails(t, items) }
     }
 
     private fun showDetails(t: MediaLib.Title, items: List<MediaLib.Item>) {
@@ -454,7 +475,7 @@ class MediaActivity : Activity() {
             closeDetails()
             reload(keepFocus = true)
         }
-        buttons.addView(mark, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
+        if (!kids) buttons.addView(mark, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
         panel.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18f) })
 
         if (t.series) {

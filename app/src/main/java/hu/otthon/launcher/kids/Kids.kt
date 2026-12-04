@@ -33,7 +33,9 @@ data class Kids(
     /** The kids' picture ([Avatars]): "" is the first letter. */
     val avatar: String = "",
     /** The grown-ups' picture. */
-    val mainAvatar: String = ""
+    val mainAvatar: String = "",
+    /** The library's folders (ids) the kids profile's films come from; empty: no films tile. */
+    val library: List<String> = emptyList()
 ) {
     companion object {
         /** A good start for the list of allowed apps: whichever of these is installed. */
@@ -60,7 +62,8 @@ data class Kids(
                 bedtime = S.bedtime.get(j),
                 wake = S.wake.get(j),
                 avatar = S.avatar.get(j).takeIf { Avatars.isValid(it) } ?: "",
-                mainAvatar = S.mainAvatar.get(j).takeIf { Avatars.isValid(it) } ?: ""
+                mainAvatar = S.mainAvatar.get(j).takeIf { Avatars.isValid(it) } ?: "",
+                library = j.optJSONArray(S.LIBRARY)?.let { a -> (0 until a.length()).mapNotNull { a.optString(it, "").ifBlank { null } } } ?: emptyList()
             )
         }
     }

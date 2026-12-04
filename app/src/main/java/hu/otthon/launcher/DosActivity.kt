@@ -141,7 +141,7 @@ class DosActivity : PanelActivity() {
             @Suppress("UNCHECKED_CAST")
             val got = r as? Triple<File, Boolean, List<String>>
             if (got == null) {
-                status.text = Lang.tr("The game could not be read from the NAS") + ": " + ((r as? Exception)?.message ?: "")
+                status.text = Lang.tr("The game could not be read from the Network Storage") + ": " + ((r as? Exception)?.message ?: "")
                 return@slow
             }
             zip = got.first

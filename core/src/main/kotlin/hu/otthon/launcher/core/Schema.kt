@@ -120,5 +120,7 @@ object Schema {
         val avatar = Pref("avatar", "", { h, k -> h.optString(k, "") }) { it }
         val mainAvatar = Pref("main_avatar", "", { h, k -> h.optString(k, "") }) { it }
         const val APPS = "apps"
+        /** The library's folders (their ids) the kids may watch from; none: no films for them. */
+        const val LIBRARY = "library"
     }
 }
