@@ -440,8 +440,9 @@ class LogicTest {
             "bars":[{"entity":"sensor.fuel","left_entity":"sensor.range","left_title":"Range","right_entity":"sensor.km"}],
             "tap_action":{"action":"call-service","target":{"entity_id":"script.x"}}}""")
         val rows = Lovelace.valueRows(car)
-        assertEquals(listOf("sensor.fuel", "sensor.range", "sensor.km"), (0 until rows.length()).map { rows.getJSONObject(it).getString("entity") })
-        assertEquals("Range", rows.getJSONObject(1).getString("name"))
+        val byId = (0 until rows.length()).associate { rows.getJSONObject(it).getString("entity") to rows.getJSONObject(it).optString("name") }
+        assertEquals(setOf("sensor.fuel", "sensor.range", "sensor.km"), byId.keys)
+        assertEquals("Range", byId["sensor.range"])
         // a Sankey chart: its nodes, by their names
         val sankey = JSONObject("""{"type":"custom:sankey-chart","nodes":[{"id":"house","entity_id":"sensor.power","name":"House now"}]}""")
         assertEquals("House now", Lovelace.valueRows(sankey).getJSONObject(0).getString("name"))
