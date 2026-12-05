@@ -7,7 +7,7 @@ import hu.otthon.launcher.base.Prefs
 
 /**
  * Prehistorik 2's own engine (libpre2.so, app/src/main/cpp): the game rewritten for today's
- * machines, not DOS emulated. It runs on a thread of its own in [hu.otthon.launcher.Pre2Activity]'s
+ * machines (and for screens wider than the original), not DOS emulated. It runs on a thread of its own in [hu.otthon.launcher.Pre2Activity]'s
  * process; the screen takes its frames, feeds it the keys and plays its sound.
  */
 object Pre2Native {
@@ -21,6 +21,8 @@ object Pre2Native {
     const val DIGIT1 = 7
     const val DIGIT2 = 8
     const val DIGIT3 = 9
+    /** A hex digit for the code screen: HEX + '0'…'9', 'a'…'f'. */
+    const val HEX = 256
 
     /** The engine's cheats (game.h): lives that never run out. */
     const val UNLIMITED_LIVES = 1 shl 1

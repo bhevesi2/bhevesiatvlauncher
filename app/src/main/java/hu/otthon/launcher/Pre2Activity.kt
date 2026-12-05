@@ -478,6 +478,8 @@ class Pre2Activity : Activity() {
             if (down) openMenu()
             return true
         }
+        // the code screen takes hex digits: the remote's numbers, a keyboard's 0-9 and a-f
+        hexDigit(code)?.let { c -> if (started) Pre2Native.key(Pre2Native.HEX + c.code, down) }
         when (code) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> press(Pre2Native.UP, down)
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE,
@@ -506,6 +508,13 @@ class Pre2Activity : Activity() {
             }
         }
         return true
+    }
+
+    private fun hexDigit(code: Int): Char? = when (code) {
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (code - KeyEvent.KEYCODE_0)
+        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (code - KeyEvent.KEYCODE_NUMPAD_0)
+        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_F -> 'a' + (code - KeyEvent.KEYCODE_A)
+        else -> null
     }
 
     /** The left stick and the cross (as axes) move like the arrows; up on either jumps. */

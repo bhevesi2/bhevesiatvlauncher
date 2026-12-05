@@ -15,6 +15,8 @@
 #define PRE2_KEY_2     8
 #define PRE2_KEY_3     9
 #define PRE2_KEY_QUIT  10
+/* a hex digit for the code screen: PRE2_KEY_HEX + '0'...'9', 'a'...'f' */
+#define PRE2_KEY_HEX   256
 
 /* starts the game on its own thread, reading the data files in [data_path]; 0 when it started */
 int pre2_start(const char *data_path, int screen_w, int screen_h, int cheats);
@@ -31,7 +33,5 @@ int pre2_ended();
 const char *pre2_error();
 /* the next [len] bytes of sound: 16-bit mono at 22050 Hz */
 void pre2_audio(uint8_t *buf, int len);
-/* the engine's exit(): ends the game's thread, not the process */
-void pre2_exit(int code);
 
 #endif

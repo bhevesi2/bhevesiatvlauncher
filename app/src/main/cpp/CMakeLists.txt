@@ -1,8 +1,10 @@
 # libpre2.so: Prehistorik 2's engine for the Games screen (Pre2Activity).
 #
-# The engine is Gregory Montoir's rewrite ("blues", github.com/cyxx/blues), its music player
-# libmodplug (public domain): both are fetched at build time, at fixed commits, as the FreeBSD port
-# does, and not kept in this repository. Only the Android side (pre2_android.c) is ours.
+# The engine is Gregory Montoir's rewrite ("blues", github.com/cyxx/blues) in twojstaryzdomu's
+# maintained version (github.com/twojstaryzdomu/blues-sdl1, master), which fixed it for screens
+# larger than the original: more sprites and items on a wider screen, scrolling, gates. Its music
+# player is libmodplug (public domain). Both are fetched at build time, at fixed commits, and not
+# kept in this repository. Only the Android side (pre2_android.c) is ours.
 # The game's own data files are not part of the app: they come from the Games folder on the NAS.
 cmake_minimum_required(VERSION 3.18.1)
 project(pre2 C CXX)
@@ -16,7 +18,7 @@ include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
 FetchContent_Declare(blues
-    URL https://github.com/cyxx/blues/archive/d4b94bbc15d04273b3aa7d04f320c9a60c5c1e0e.zip)
+    URL https://github.com/twojstaryzdomu/blues-sdl1/archive/a12e0a8cc4b3a8ce9d9f411592037b1ee27fc751.zip)
 FetchContent_Declare(modplug
     URL https://github.com/Konstanty/libmodplug/archive/53044711db8c073ff2d25b07eccf42e321b02038.zip)
 FetchContent_GetProperties(blues)
@@ -42,12 +44,14 @@ set(P2 ${blues_SOURCE_DIR}/p2)
 add_library(pre2 SHARED
     ${P2}/bosses.c ${P2}/game.c ${P2}/level.c ${P2}/monsters.c ${P2}/resource.c
     ${P2}/screen.c ${P2}/sound.c ${P2}/staticres.c ${P2}/unpack.c
-    ${blues_SOURCE_DIR}/util.c ${blues_SOURCE_DIR}/mixer.c
+    ${blues_SOURCE_DIR}/util.c ${blues_SOURCE_DIR}/sys_sine.c
     pre2_android.c)
 target_include_directories(pre2 PRIVATE ${blues_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/inc ${CMAKE_CURRENT_SOURCE_DIR})
-# the engine's exit() (a data file missing) ends its thread, not the app
-target_compile_definitions(pre2 PRIVATE exit=pre2_exit MODPLUG_STATIC)
-target_compile_options(pre2 PRIVATE -std=gnu11 -O2 -Wno-unused-parameter -Wno-sign-compare -Wno-unused-result)
+target_compile_definitions(pre2 PRIVATE _GNU_SOURCE MODPLUG_STATIC)
+# the engine's print_error() ends the process: pre2_android.c has its own, which ends the game
+set_source_files_properties(${blues_SOURCE_DIR}/util.c PROPERTIES COMPILE_DEFINITIONS print_error=blues_print_error)
+target_compile_options(pre2 PRIVATE -std=gnu11 -O2 -fcommon -Wno-unused-parameter -Wno-sign-compare -Wno-unused-result
+    -Wno-unused-function -Wno-unused-variable -Wno-pointer-sign)
 # libmodplug is C++: linked as C++ (the NDK's static C++ library, set in build.gradle.kts)
 set_target_properties(pre2 PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(pre2 modplug m)
