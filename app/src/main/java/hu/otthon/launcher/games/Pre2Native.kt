@@ -6,9 +6,11 @@ import java.util.zip.ZipFile
 import hu.otthon.launcher.base.Prefs
 
 /**
- * Prehistorik 2's own engine (libpre2.so, app/src/main/cpp): the game rewritten for today's
- * machines (and for screens wider than the original), not DOS emulated. It runs on a thread of its own in [hu.otthon.launcher.Pre2Activity]'s
- * process; the screen takes its frames, feeds it the keys and plays its sound.
+ * The games' own engines (app/src/main/cpp): Prehistorik 2 and the two Blues Brothers games
+ * rewritten for today's machines (and for screens wider than the original), not DOS emulated.
+ * Each game has its library ([Kind]), all with these functions; one runs on a thread of its own
+ * in [hu.otthon.launcher.Pre2Activity]'s process, which loads only that one. The screen takes its
+ * frames, feeds it the keys and plays its sound.
  */
 object Pre2Native {
     // the keys, as pre2_android.h numbers them
@@ -24,19 +26,35 @@ object Pre2Native {
     /** A hex digit for the code screen: HEX + '0'…'9', 'a'…'f'. */
     const val HEX = 256
 
-    /** The engine's cheats (game.h): lives that never run out. */
-    const val UNLIMITED_LIVES = 1 shl 1
+    /**
+     * A game with its own engine: [id] as [hu.otthon.launcher.core.GameEngine.ownEngine] names it,
+     * its library, the file that marks its DOS data files, the engine's cheats for the easy mode
+     * (Hold OK and the game's menu: [easy] names it), and its controls for the start screen.
+     */
+    enum class Kind(val id: String, val lib: String, val marker: String, val easyCheats: Int, val easy: String, val controls: String) {
+        PRE2("pre2", "pre2", "MOTIF.SQZ", 1 shl 1, "Unlimited lives", "A or up: jump   ·   B: club   ·   Start: start"),
+        BLUES("blues", "blues", "SPRITE.SQV", 1 shl 1, "Unlimited lives", "A or up: jump   ·   B: pick up, throw   ·   Start: start"),
+        JUKEBOX("ja", "bbja", "FOND.EAT", (1 shl 0) or (1 shl 2), "No damage", "A or up: jump   ·   B: throw a record   ·   Start: start");
 
-    @Volatile private var loaded: Boolean? = null
+        companion object {
+            fun of(id: String?): Kind? = values().firstOrNull { it.id == id }
+        }
+    }
 
-    /** Whether the engine is in this build of the app (and loads on this TV). */
-    fun load(): Boolean = loaded ?: (try {
-        System.loadLibrary("pre2")
-        true
-    } catch (e: Throwable) {
-        android.util.Log.w("OtthonPre2", "the engine would not load: $e")
-        false
-    }).also { loaded = it }
+    @Volatile private var loaded: String? = null
+
+    /** Loads the game's engine; false when it is not in this build (or does not load on this TV). */
+    fun load(kind: Kind): Boolean {
+        if (loaded == kind.lib) return true
+        return try {
+            System.loadLibrary(kind.lib)
+            loaded = kind.lib
+            true
+        } catch (e: Throwable) {
+            android.util.Log.w("OtthonPre2", "the engine ${kind.lib} would not load: $e")
+            false
+        }
+    }
 
     /** Starts the game reading the data files in [path], with a [w]×[h] screen; 0 when it started. */
     @JvmStatic external fun start(path: String, w: Int, h: Int, cheats: Int): Int
@@ -58,11 +76,12 @@ object Pre2Native {
     // ---------- the game's settings ----------
 
     /** Wide (16:9, more of the level on the screen) or the original 4:3 picture. */
-    fun wide(ctx: Context) = Prefs.of(ctx).getBoolean("pre2_wide", true)
-    fun setWide(ctx: Context, on: Boolean) = Prefs.of(ctx).edit().putBoolean("pre2_wide", on).apply()
+    fun wide(ctx: Context, kind: Kind) = Prefs.of(ctx).getBoolean("${kind.id}_wide", true)
+    fun setWide(ctx: Context, kind: Kind, on: Boolean) = Prefs.of(ctx).edit().putBoolean("${kind.id}_wide", on).apply()
 
-    fun unlimitedLives(ctx: Context) = Prefs.of(ctx).getBoolean("pre2_lives", false)
-    fun setUnlimitedLives(ctx: Context, on: Boolean) = Prefs.of(ctx).edit().putBoolean("pre2_lives", on).apply()
+    /** The easy mode ([Kind.easy]): unlimited lives, or no damage. */
+    fun easy(ctx: Context, kind: Kind) = Prefs.of(ctx).getBoolean("${kind.id}_lives", false)
+    fun setEasy(ctx: Context, kind: Kind, on: Boolean) = Prefs.of(ctx).edit().putBoolean("${kind.id}_lives", on).apply()
 
     /**
      * The screen the engine is asked for: 200 lines as the original, as wide as a 16:9 TV shows
@@ -72,29 +91,32 @@ object Pre2Native {
 
     // ---------- the data files ----------
 
-    /** Whether the zip has Prehistorik 2's DOS data files in it (MOTIF.SQZ marks them). */
-    fun hasData(zip: File): Boolean = try {
-        ZipFile(zip).use { z -> z.entries().asSequence().any { !it.isDirectory && baseName(it.name).equals("MOTIF.SQZ", true) } }
+    /** Whether the zip has the game's DOS data files in it (its [Kind.marker] file marks them). */
+    fun hasData(zip: File, kind: Kind): Boolean = try {
+        ZipFile(zip).use { z -> z.entries().asSequence().any { !it.isDirectory && baseName(it.name).equals(kind.marker, true) } }
     } catch (e: Exception) { false }
 
     private fun baseName(n: String) = n.replace('\\', '/').substringAfterLast('/')
 
     /** Where the game's data files are taken out to, beside its other copies on the TV. */
-    fun dataDir(ctx: Context, g: Games.Game) = File(Games.gameDir(ctx, g), "pre2")
+    fun dataDir(ctx: Context, g: Games.Game, kind: Kind) = File(Games.gameDir(ctx, g), kind.id)
+
+    /** All the folders the engines may have taken the game out to. */
+    fun dataDirs(ctx: Context, g: Games.Game) = Kind.values().map { dataDir(ctx, g, it) }
 
     /**
-     * The game's data files out of its zip (the folder MOTIF.SQZ is in), once for each copy of the
-     * zip: the folder, or null when the zip has no Prehistorik 2 in it. Background thread.
+     * The game's data files out of its zip (the folder its [Kind.marker] file is in), once for each
+     * copy of the zip: the folder, or null when the zip does not have that game in it. Background thread.
      */
-    fun extract(ctx: Context, g: Games.Game, zip: File): File? {
-        val dir = dataDir(ctx, g)
+    fun extract(ctx: Context, g: Games.Game, zip: File, kind: Kind): File? {
+        val dir = dataDir(ctx, g, kind)
         val stamp = File(dir, ".stamp")
         val want = "${zip.length()}|${zip.lastModified()}"
         if ((try { stamp.readText() } catch (e: Exception) { "" }) == want) return dir
         ZipFile(zip).use { z ->
             val files = z.entries().asSequence().filter { !it.isDirectory }.toList()
-            val motif = files.firstOrNull { baseName(it.name).equals("MOTIF.SQZ", true) } ?: return null
-            val folder = motif.name.replace('\\', '/').substringBeforeLast('/', "")
+            val marker = files.firstOrNull { baseName(it.name).equals(kind.marker, true) } ?: return null
+            val folder = marker.name.replace('\\', '/').substringBeforeLast('/', "")
             dir.deleteRecursively()
             if (!dir.mkdirs()) throw IllegalStateException("The game could not be unpacked on the TV")
             for (e in files) {

@@ -266,22 +266,29 @@ class SeamTest {
             }
         }
         val good = zip("p2.zip", "README.TXT", "PRE2/MOTIF.SQZ", "PRE2/MAP.SQZ", "PRE2/PRES.TRK", "PRE2/SAVE/x.dat")
-        org.junit.Assert.assertTrue(p2.hasData(good))
-        val dir = p2.extract(ctx, g, good)!!
+        val K = hu.otthon.launcher.games.Pre2Native.Kind.PRE2
+        org.junit.Assert.assertTrue(p2.hasData(good, K))
+        org.junit.Assert.assertFalse(p2.hasData(good, hu.otthon.launcher.games.Pre2Native.Kind.BLUES))
+        val dir = p2.extract(ctx, g, good, K)!!
         // the folder MOTIF.SQZ is in, nothing above or below it
         assertEquals(listOf("MAP.SQZ", "MOTIF.SQZ", "PRES.TRK"), dir.list()!!.filter { !it.startsWith(".") }.sorted())
         assertEquals("PRE2/MAP.SQZ", java.io.File(dir, "MAP.SQZ").readText())
         // taken out once for each copy of the zip
         java.io.File(dir, "MAP.SQZ").writeText("kept")
-        p2.extract(ctx, g, good)
+        p2.extract(ctx, g, good, K)
         assertEquals("kept", java.io.File(dir, "MAP.SQZ").readText())
         // gone with the game's other copies
         org.junit.Assert.assertTrue(hu.otthon.launcher.games.Games.removeCopies(ctx, g) > 0)
         org.junit.Assert.assertFalse(dir.exists())
         // a zip that is not Prehistorik 2
         val other = zip("other.zip", "GAME.EXE", "DATA/LEVEL1.DAT")
-        org.junit.Assert.assertFalse(p2.hasData(other))
-        org.junit.Assert.assertNull(p2.extract(ctx, g, other))
+        org.junit.Assert.assertFalse(p2.hasData(other, K))
+        org.junit.Assert.assertNull(p2.extract(ctx, g, other, K))
+        // The Blues Brothers: its own marker, its own folder
+        val bb = zip("bb.zip", "BLUES/SPRITE.SQV", "BLUES/MAGASIN.BIN", "BLUES/RUN.COM")
+        val bbDir = p2.extract(ctx, g, bb, hu.otthon.launcher.games.Pre2Native.Kind.BLUES)!!
+        assertEquals("blues", bbDir.name)
+        assertEquals(listOf("MAGASIN.BIN", "RUN.COM", "SPRITE.SQV"), bbDir.list()!!.filter { !it.startsWith(".") }.sorted())
     }
 
     private class FakeHa : HaApi {

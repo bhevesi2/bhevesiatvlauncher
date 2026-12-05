@@ -40,7 +40,8 @@ import hu.otthon.launcher.ui.rounded
 
 /**
  * The DOS games of the NAS's "Games" folder, as covers. OK starts one, built in ([DosActivity]),
- * in RetroArch, or Prehistorik 2 in its own engine ([Pre2Activity]), as [RetroArch.engine] says
+ * in RetroArch, or in the game's own engine ([Pre2Activity]: Prehistorik 2, the Blues Brothers
+ * games), as [RetroArch.engine] says
  * (written under the cover); Hold OK offers the rest: which way it runs, which program starts it,
  * the picture, forgetting its saves, copying it again.
  */
@@ -204,8 +205,10 @@ class GamesActivity : PanelActivity() {
         when (engine) {
             GameEngine.RETROARCH -> playFast(g)
             GameEngine.NATIVE -> {
+                val kind = RetroArch.nativeKind(g) ?: return DosActivity.start(this, g)
                 ownGame = g
-                Pre2Activity.start(this, g)
+                ownKind = kind
+                Pre2Activity.start(this, g, kind)
             }
             else -> DosActivity.start(this, g)
         }
@@ -213,15 +216,17 @@ class GamesActivity : PanelActivity() {
 
     /** The game in its own engine: started again when its picture or lives changed there. */
     private var ownGame: Games.Game? = null
+    private var ownKind: Pre2Native.Kind? = null
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         val g = ownGame
-        if (requestCode == Pre2Activity.REQUEST && resultCode == Pre2Activity.RESULT_AGAIN && g != null) {
+        val kind = ownKind
+        if (requestCode == Pre2Activity.REQUEST && resultCode == Pre2Activity.RESULT_AGAIN && g != null && kind != null) {
             // the game's process ends with it: a moment, so the new one is not started in the old
-            grid.postDelayed({ if (!isFinishing) Pre2Activity.start(this, g) }, 700)
+            grid.postDelayed({ if (!isFinishing) Pre2Activity.start(this, g, kind) }, 700)
         }
     }
 
@@ -304,15 +309,16 @@ class GamesActivity : PanelActivity() {
         val acts = ArrayList<Pair<String, () -> Unit>>()
         acts.add(Lang.tr("Play") to { play(g) })
         if (fast || RetroArch.native(g)) acts.add(Lang.tr("Run with") + ": " + engineName(engine) to { chooseEngine(g) })
-        if (engine == GameEngine.NATIVE) {
-            val wide = Pre2Native.wide(this)
+        val kind = RetroArch.nativeKind(g)
+        if (engine == GameEngine.NATIVE && kind != null) {
+            val wide = Pre2Native.wide(this, kind)
             acts.add(Lang.tr("Picture: ") + Lang.tr(if (wide) "wide (16:9)" else "original (4:3)") to {
-                Pre2Native.setWide(this, !wide)
+                Pre2Native.setWide(this, kind, !wide)
                 more(g)
             })
-            val lives = Pre2Native.unlimitedLives(this)
-            acts.add(Lang.tr(if (lives) "Unlimited lives: on" else "Unlimited lives: off") to {
-                Pre2Native.setUnlimitedLives(this, !lives)
+            val lives = Pre2Native.easy(this, kind)
+            acts.add(Lang.tr(kind.easy + if (lives) ": on" else ": off") to {
+                Pre2Native.setEasy(this, kind, !lives)
                 more(g)
             })
         }

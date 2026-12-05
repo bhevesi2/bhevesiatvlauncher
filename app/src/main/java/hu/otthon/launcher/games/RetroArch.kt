@@ -93,8 +93,11 @@ object RetroArch {
 
     fun heavy(g: Games.Game): Boolean = GameEngine.heavy(g.title, g.path, g.size)
 
-    /** Whether the launcher has an engine of its own for the game (Prehistorik 2: [Pre2Native]). */
+    /** Whether the launcher has an engine of its own for the game ([Pre2Native]). */
     fun native(g: Games.Game): Boolean = GameEngine.hasOwnEngine(g.title, g.path)
+
+    /** Which of the own engines the game has, or null. */
+    fun nativeKind(g: Games.Game): Pre2Native.Kind? = Pre2Native.Kind.of(GameEngine.ownEngine(g.title, g.path))
 
     /** The game's own choice; null: it follows the one for every game again. */
     fun setEngine(ctx: Context, g: Games.Game, engine: String?) {

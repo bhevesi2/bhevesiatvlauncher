@@ -42,8 +42,8 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 
 /**
- * Prehistorik 2 with its own engine ([Pre2Native]), in a process of its own (":pre2"): if the
- * game breaks, only the game closes. The picture is 16:9 wide (more of the level shows) or the
+ * Prehistorik 2, The Blues Brothers or Jukebox Adventure with its own engine ([Pre2Native.Kind]),
+ * in a process of its own (":pre2"): if the game breaks, only the game closes. The picture is 16:9 wide (more of the level shows) or the
  * original 4:3, scaled up on the GPU with "sharp bilinear": every pixel stays a sharp square,
  * only its edges are softened by less than a TV pixel, so it neither blurs nor shimmers at 4K.
  *
@@ -58,8 +58,8 @@ class Pre2Activity : Activity() {
         /** The result when the game is to start again (its picture or lives changed): [GamesActivity] starts it. */
         const val RESULT_AGAIN = 2
 
-        fun start(act: PanelActivity, g: Games.Game) {
-            act.open(Intent(act, Pre2Activity::class.java).putExtra("game", g.toJson().toString()), REQUEST)
+        fun start(act: PanelActivity, g: Games.Game, kind: Pre2Native.Kind) {
+            act.open(Intent(act, Pre2Activity::class.java).putExtra("game", g.toJson().toString()).putExtra("kind", kind.id), REQUEST)
         }
 
         /** A DOS pixel is 1.2 times taller than wide: 320×200 filled a 4:3 screen. */
@@ -67,6 +67,7 @@ class Pre2Activity : Activity() {
     }
 
     private lateinit var game: Games.Game
+    private lateinit var kind: Pre2Native.Kind
     private lateinit var root: FrameLayout
     private lateinit var veil: LinearLayout
     private lateinit var status: TextView
@@ -98,6 +99,7 @@ class Pre2Activity : Activity() {
         // the language, in this process too (only read: the home screen's process owns the settings)
         try { Lang.set(Schema.language.get(ConfigStore.read(this))) } catch (e: Exception) { }
         game = Games.Game.from(JSONObject(intent.getStringExtra("game") ?: "{}")) ?: run { finish(); return }
+        kind = Pre2Native.Kind.of(intent.getStringExtra("kind")) ?: Pre2Native.Kind.PRE2
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         root.setBackgroundColor(0xFF000000.toInt())
@@ -110,7 +112,7 @@ class Pre2Activity : Activity() {
         veil.addView(label(game.title, 22f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12f), 0, dp(6f)) })
         status = label("Preparing the game…", 12f, C.TEXT3).apply { gravity = Gravity.CENTER }
         veil.addView(status)
-        veil.addView(label("A or up: jump   ·   B: club   ·   Start: start", 11f, C.TEXT2).apply {
+        veil.addView(label(kind.controls, 11f, C.TEXT2).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(26f), 0, 0)
         })
@@ -128,12 +130,14 @@ class Pre2Activity : Activity() {
     private fun prepare() {
         val app = applicationContext
         val g = game
+        val k = kind
         Bg.slow({
             try {
-                if (!Pre2Native.load()) throw IllegalStateException("The game's engine is not in this build")
+                if (!Pre2Native.load(k)) throw IllegalStateException("The game's engine is not in this build")
                 val zip = Games.prepare(app, g) { msg -> main.post { status.text = msg } }
                 main.post { status.text = Lang.tr("Unpacking…") }
-                Pre2Native.extract(app, g, zip) ?: throw IllegalStateException("This is not Prehistorik 2 for DOS: MOTIF.SQZ is missing")
+                Pre2Native.extract(app, g, zip, k)
+                    ?: throw IllegalStateException(Lang.tr("The game's DOS data files are missing") + ": " + k.marker)
             } catch (e: Exception) { e }
         }) { r ->
             if (isFinishing) return@slow
@@ -147,8 +151,8 @@ class Pre2Activity : Activity() {
     }
 
     private fun begin(dir: File) {
-        val (w, h) = Pre2Native.size(Pre2Native.wide(this))
-        val cheats = if (Pre2Native.unlimitedLives(this)) Pre2Native.UNLIMITED_LIVES else 0
+        val (w, h) = Pre2Native.size(Pre2Native.wide(this, kind))
+        val cheats = if (Pre2Native.easy(this, kind)) kind.easyCheats else 0
         if (Pre2Native.start(dir.path, w, h, cheats) != 0) {
             failed(Lang.tr("The game could not start"))
             return
@@ -415,20 +419,20 @@ class Pre2Activity : Activity() {
             return
         }
         if (leaving) return
-        val wide = Pre2Native.wide(this)
-        val lives = Pre2Native.unlimitedLives(this)
+        val wide = Pre2Native.wide(this, kind)
+        val lives = Pre2Native.easy(this, kind)
         val items = listOf(
             Lang.tr("Continue"),
             Lang.tr("Picture: ") + Lang.tr(if (wide) "wide (16:9)" else "original (4:3)"),
             Lang.tr(if (muted) "Sound on" else "Sound off"),
-            Lang.tr(if (lives) "Unlimited lives: on" else "Unlimited lives: off"),
+            Lang.tr(kind.easy + if (lives) ": on" else ": off"),
             Lang.tr("Quit the game"))
         menu(game.title, items) { i ->
             when (i) {
-                1 -> again(Lang.tr("Start the game again with the other picture?")) { Pre2Native.setWide(this, !wide) }
+                1 -> again(Lang.tr("Start the game again with the other picture?")) { Pre2Native.setWide(this, kind, !wide) }
                 2 -> muted = !muted
-                3 -> again(Lang.tr(if (lives) "Start the game again without unlimited lives?" else "Start the game again with unlimited lives?")) {
-                    Pre2Native.setUnlimitedLives(this, !lives)
+                3 -> again(Lang.tr(kind.easy + if (lives) ": off" else ": on") + "  ·  " + Lang.tr("Start the game again?")) {
+                    Pre2Native.setEasy(this, kind, !lives)
                 }
                 4 -> leave()
             }

@@ -321,7 +321,7 @@ menu (Back on the remote, the Xbox button, or holding View): continue, controlle
 which program starts, save and quit. The remote's arrows and OK work too, and a keyboard is a
 keyboard. When the game ends, the TV goes back to the list.
 
-### Prehistorik 2: its own engine
+### Prehistorik 2 and the Blues Brothers games: their own engines
 
 Prehistorik 2 (a game named so, or a file `PRE2`) runs with no DOS at all (`Pre2Activity`): in
 Gregory Montoir's rewrite of the game's engine ("blues", github.com/cyxx/blues), in
@@ -351,6 +351,13 @@ on the remote the arrows, up jumps, OK swings; the code screen takes the remote'
 (and a keyboard's a-f). Play/Pause pauses. The game runs in a process of
 its own (`:pre2`): if it breaks, only the game closes; an error of the engine (a missing file) is
 shown on its screen. Hold OK › Run with can still put it in the built-in DOS or RetroArch.
+
+The same engine runs The Blues Brothers (a game or file named so: `libblues.so`, its data files
+marked by `SPRITE.SQV`) and Blues Brothers: Jukebox Adventure (named "jukebox" or `BBJA`:
+`libbbja.so`, `FOND.EAT`), one library for each game, with the same screen. The Blues Brothers
+plays its music and sounds only with the Amiga version's files or the ExoticA set beside the DOS
+files; without them it is silent. Jukebox Adventure's easy mode is no damage (it has no lives
+cheat).
 
 ## Répakaland (easter egg)
 

@@ -263,6 +263,13 @@ class CoreTest {
         assertFalse(A.hasOwnEngine("Prehistorik", "Games\\prehistorik.zip"))
         assertFalse(A.hasOwnEngine("Prehistorik Man", "x.zip"))
         assertFalse(A.hasOwnEngine("Prepare 2", "Games\\Pre2x.zip"))
+        // and the two Blues Brothers games, each with its own
+        assertEquals("blues", A.ownEngine("bluesbrothers", "Games\\bluesbrothers.zip"))
+        assertEquals("blues", A.ownEngine("The Blues Brothers", "x.zip"))
+        assertEquals("ja", A.ownEngine("Blues Brothers Jukebox Adventure", "x.zip"))
+        assertEquals("ja", A.ownEngine("Game", "Games\\BBJA"))
+        assertEquals("pre2", A.ownEngine("Prehistorik 2", "x.zip"))
+        assertEquals(null, A.ownEngine("Aladdin", "Games\\Aladdin.zip"))
         // and runs with it, whatever the one for every game, with or without RetroArch
         assertEquals(A.NATIVE, A.pick(null, A.AUTO, false, false, true))
         assertEquals(A.NATIVE, A.pick(null, A.RETROARCH, true, true, true))

@@ -306,11 +306,12 @@ object Games {
                 if (f.delete()) freed += n
             }
         }
-        // Prehistorik 2's data files, taken out of the zip for its own engine
-        val own = Pre2Native.dataDir(ctx, g)
-        if (own.exists()) {
-            val n = own.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            if (own.deleteRecursively()) freed += n
+        // the data files taken out of the zip for the game's own engine
+        for (own in Pre2Native.dataDirs(ctx, g)) {
+            if (own.exists()) {
+                val n = own.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                if (own.deleteRecursively()) freed += n
+            }
         }
         File(gameDir(ctx, g), "stamp").delete()
         RetroArch.forgetCopy(ctx, g)
@@ -320,7 +321,7 @@ object Games {
     /** How much the game's copies take on the TV, in bytes. */
     fun copiesSize(ctx: Context, g: Game): Long =
         (listOf(localZip(ctx, g)) + RetroArch.copies(ctx, g)).filter { it.exists() }.sumOf { it.length() } +
-            Pre2Native.dataDir(ctx, g).let { d -> if (d.exists()) d.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L }
+            Pre2Native.dataDirs(ctx, g).sumOf { d -> if (d.exists()) d.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L }
 
     private fun copy(inp: java.io.InputStream, out: java.io.OutputStream, size: Long, progress: ((String) -> Unit)?) {
         val buf = ByteArray(64 * 1024)
