@@ -40,6 +40,12 @@ target_compile_options(modplug PRIVATE -w -O2)
 configure_file(${modplug_SOURCE_DIR}/src/modplug.h ${CMAKE_CURRENT_BINARY_DIR}/inc/libmodplug/modplug.h COPYONLY)
 
 # ---------- the engine (Prehistorik 2 only) and its Android side ----------
+# a copy of the engine's sources, changed for the wide screen (patch_engine.cmake)
+set(ENGINE ${CMAKE_CURRENT_BINARY_DIR}/engine)
+file(REMOVE_RECURSE ${ENGINE})
+file(COPY ${blues_SOURCE_DIR}/ DESTINATION ${ENGINE})
+include(${CMAKE_CURRENT_SOURCE_DIR}/patch_engine.cmake)
+set(blues_SOURCE_DIR ${ENGINE})
 set(P2 ${blues_SOURCE_DIR}/p2)
 add_library(pre2 SHARED
     ${P2}/bosses.c ${P2}/game.c ${P2}/level.c ${P2}/monsters.c ${P2}/resource.c
