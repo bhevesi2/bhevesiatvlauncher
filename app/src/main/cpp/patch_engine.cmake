@@ -10,6 +10,11 @@
 #    ones in sight;
 #  - the camera's right end (the fork's change lets it scroll past the level's end once the
 #    player has left the first screen): back to the original's, the level's width.
+#
+# And one that is not about the width: a hidden platform (blocks found by hitting them) came out
+# one block at a time. The original, hit on one block, takes out every hidden block connected to
+# it (8-adjacency, a flood fill: DOS code at 1030:89F0, as missingno7/pre2_port recovered it);
+# the rewrite only counted the direct neighbours. The found blocks are also drawn at once.
 
 function(engine_replace file old new)
     file(READ "${ENGINE}/${file}" text)
@@ -46,3 +51,56 @@ engine_replace(p2/level.c "	int end_x;
 		x = g_res.level.tilemap_w + 20;
 	}
 	return x - (TILEMAP_SCREEN_W / 16);")
+
+engine_replace(p2/level.c "	level_set_tile(pos, bonus->tile_num1);
+	int8_t al = (pos & 0xFF) - g_vars.tilemap.x;" "	level_set_tile(pos, bonus->tile_num1);
+	g_vars.redraw_cache = true;
+	int8_t al = (pos & 0xFF) - g_vars.tilemap.x;")
+engine_replace(p2/level.c "		memset(g_vars.level_bonuses_count_tbl, 0, 80);
+		int count = 0;
+		const uint16_t pos = bonus->pos;
+		for (int j = 0; j < MAX_LEVEL_BONUSES; ++j) {
+			struct level_bonus_t *bonus2 = &g_res.level.bonuses_tbl[j];
+			if (bonus2->pos == 0xFFFF || bonus2->pos == pos) {
+				continue;
+			}
+			if (abs((bonus2->pos & 0xFF) - bonus_x) > 1) {
+				continue;
+			}
+			if (abs((bonus2->pos >> 8) - bonus_y) > 1) {
+				continue;
+			}
+			if (g_vars.level_bonuses_count_tbl[j] == 0) {
+				++g_vars.level_bonuses_count_tbl[j];
+				++g_vars.level_current_secrets_count;
+				++count;
+			}
+		}
+		if (count == 0) {
+			return true;
+		}" "		/* every hidden block connected to this one comes out with it (the original's flood fill) */
+		memset(g_vars.level_bonuses_count_tbl, 0, 80);
+		uint16_t stack[MAX_LEVEL_BONUSES + 1];
+		int sp = 0;
+		stack[sp++] = (uint16_t)((bonus_y << 8) | bonus_x);
+		while (sp > 0) {
+			const uint16_t cur = stack[--sp];
+			for (int j = 0; j < MAX_LEVEL_BONUSES; ++j) {
+				struct level_bonus_t *bonus2 = &g_res.level.bonuses_tbl[j];
+				const uint16_t pos2 = bonus2->pos;
+				if (pos2 == 0xFFFF || pos2 == cur || g_vars.level_bonuses_count_tbl[j] != 0) {
+					continue;
+				}
+				if (abs((pos2 & 0xFF) - (cur & 0xFF)) > 1 || abs((pos2 >> 8) - (cur >> 8)) > 1) {
+					continue;
+				}
+				g_vars.level_bonuses_count_tbl[j] = 1;
+				++g_vars.level_current_secrets_count;
+				if (sp < MAX_LEVEL_BONUSES + 1) {
+					stack[sp++] = pos2;
+				}
+				level_update_found_bonus_tile(bonus2);
+			}
+		}
+		g_vars.redraw_cache = true;
+		return true;")
