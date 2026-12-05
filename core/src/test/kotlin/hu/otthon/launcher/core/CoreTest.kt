@@ -256,6 +256,22 @@ class CoreTest {
         // without RetroArch: built in, whatever was chosen
         assertEquals(A.BUILTIN, A.pick(A.RETROARCH, A.RETROARCH, false, true))
         assertEquals(A.AUTO, Schema.gamesEngine.get(JSONObject()))
+        // Prehistorik 2 has an engine of its own, by its name or its file's
+        assertTrue(A.hasOwnEngine("Prehistorik 2", "Games\\Prehistorik 2"))
+        assertTrue(A.hasOwnEngine("Game", "Games\\PRE2.zip"))
+        assertTrue(A.hasOwnEngine("Prehistorik II", "x.zip"))
+        assertFalse(A.hasOwnEngine("Prehistorik", "Games\\prehistorik.zip"))
+        assertFalse(A.hasOwnEngine("Prehistorik Man", "x.zip"))
+        assertFalse(A.hasOwnEngine("Prepare 2", "Games\\Pre2x.zip"))
+        // and runs with it, whatever the one for every game, with or without RetroArch
+        assertEquals(A.NATIVE, A.pick(null, A.AUTO, false, false, true))
+        assertEquals(A.NATIVE, A.pick(null, A.RETROARCH, true, true, true))
+        assertEquals(A.NATIVE, A.pick(A.NATIVE, A.BUILTIN, true, false, true))
+        // unless its own choice says otherwise
+        assertEquals(A.BUILTIN, A.pick(A.BUILTIN, A.AUTO, true, false, true))
+        assertEquals(A.RETROARCH, A.pick(A.RETROARCH, A.AUTO, true, false, true))
+        // a choice of the own engine for a game that has none: as before
+        assertEquals(A.BUILTIN, A.pick(A.NATIVE, A.AUTO, true, false, false))
     }
 
     @Test

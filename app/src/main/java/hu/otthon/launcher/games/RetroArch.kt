@@ -81,17 +81,20 @@ object RetroArch {
 
     // ---------- which way a game runs ([GameEngine]) ----------
 
-    /** The game's own choice: "builtin", "retroarch", or null when it follows the one for every game. */
+    /** The game's own choice: "builtin", "retroarch", "native", or null when it follows the one for every game. */
     fun ownEngine(ctx: Context, g: Games.Game): String? = Prefs.of(ctx).getString("game_engine_" + g.id, null)
 
     /** The one for every game, from the settings: automatic, RetroArch or built in. */
     fun allEngine(ctx: Context): String = try { Schema.gamesEngine.get(ConfigStore.read(ctx)) } catch (e: Exception) { GameEngine.AUTO }
 
-    /** "builtin" or "retroarch": how this game runs now. [all] can be given when asked for many games at once. */
+    /** "builtin", "retroarch" or "native": how this game runs now. [all] can be given when asked for many games at once. */
     fun engine(ctx: Context, g: Games.Game, all: String = allEngine(ctx)): String =
-        GameEngine.pick(ownEngine(ctx, g), all, installed(ctx), heavy(g))
+        GameEngine.pick(ownEngine(ctx, g), all, installed(ctx), heavy(g), native(g))
 
     fun heavy(g: Games.Game): Boolean = GameEngine.heavy(g.title, g.path, g.size)
+
+    /** Whether the launcher has an engine of its own for the game (Prehistorik 2: [Pre2Native]). */
+    fun native(g: Games.Game): Boolean = GameEngine.hasOwnEngine(g.title, g.path)
 
     /** The game's own choice; null: it follows the one for every game again. */
     fun setEngine(ctx: Context, g: Games.Game, engine: String?) {

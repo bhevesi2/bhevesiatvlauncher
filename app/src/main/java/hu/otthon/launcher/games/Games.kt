@@ -22,7 +22,8 @@ import hu.otthon.launcher.ui.label
  * DOS games from the NAS: a "Games" folder at the top of a share the film library already reads
  * (\\NAS\share\Games). One game per folder, or per .zip / .jsdos file; a picture beside it or
  * in it (cover.jpg) is its cover. A game is copied to the TV once (as one zip) and runs in
- * [DosActivity]; what the game writes (saves, settings) is kept on the TV, apart from the game.
+ * [DosActivity] (or RetroArch, or Prehistorik 2 in its own engine, [Pre2Native]); what the game
+ * writes (saves, settings) is kept on the TV, apart from the game.
  */
 object Games {
     data class Game(val id: String, val title: String, val source: String, val path: String, val kind: String,
@@ -305,6 +306,12 @@ object Games {
                 if (f.delete()) freed += n
             }
         }
+        // Prehistorik 2's data files, taken out of the zip for its own engine
+        val own = Pre2Native.dataDir(ctx, g)
+        if (own.exists()) {
+            val n = own.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            if (own.deleteRecursively()) freed += n
+        }
         File(gameDir(ctx, g), "stamp").delete()
         RetroArch.forgetCopy(ctx, g)
         freed
@@ -312,7 +319,8 @@ object Games {
 
     /** How much the game's copies take on the TV, in bytes. */
     fun copiesSize(ctx: Context, g: Game): Long =
-        (listOf(localZip(ctx, g)) + RetroArch.copies(ctx, g)).filter { it.exists() }.sumOf { it.length() }
+        (listOf(localZip(ctx, g)) + RetroArch.copies(ctx, g)).filter { it.exists() }.sumOf { it.length() } +
+            Pre2Native.dataDir(ctx, g).let { d -> if (d.exists()) d.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L }
 
     private fun copy(inp: java.io.InputStream, out: java.io.OutputStream, size: Long, progress: ((String) -> Unit)?) {
         val buf = ByteArray(64 * 1024)

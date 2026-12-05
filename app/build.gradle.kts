@@ -24,6 +24,18 @@ android {
         versionName = buildName
         // the VLC engine's native code: the TVs' ARM processors only (most run 32-bit, a few 64-bit only)
         ndk { abiFilters += setOf("armeabi-v7a", "arm64-v8a") }
+        // Prehistorik 2's engine (app/src/main/cpp): libmodplug is C++, linked in statically
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
+    }
+
+    // the NDK and CMake are fetched by the Android SDK the first time (their licences are accepted
+    // by tools/setup-windows.ps1); the engine's own sources are fetched by CMakeLists.txt
+    ndkVersion = "26.1.10909125"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     // The release key is never in the repository: the build takes it from the environment

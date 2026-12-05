@@ -321,6 +321,28 @@ menu (Back on the remote, the Xbox button, or holding View): continue, controlle
 which program starts, save and quit. The remote's arrows and OK work too, and a keyboard is a
 keyboard. When the game ends, the TV goes back to the list.
 
+### Prehistorik 2: its own engine
+
+Prehistorik 2 (a game named so, or a file `PRE2`) runs with no DOS at all (`Pre2Activity`): in
+Gregory Montoir's rewrite of the game's engine ("blues", github.com/cyxx/blues), built for the TV
+by `app/src/main/cpp` with libmodplug for the music. Both are fetched by CMake at build time, at
+fixed commits, and are not kept in this repository; the first build needs the internet, and the
+Android SDK fetches the NDK and CMake by itself. The game's own data files come from its zip as
+for DOS (the folder with `MOTIF.SQZ` in it, the full DOS game or the demo), taken out on the TV
+once (`files/games/<id>/pre2`).
+
+The picture is 16:9 wide by default: the engine is asked for a 432×200 screen, so more of the
+level shows at the sides (the menus and pictures stay 4:3 in the middle); Hold OK › Picture
+switches to the original 320×200. It is scaled up on the GPU with "sharp bilinear" (each pixel a
+sharp square, its edges blended over less than one screen pixel), at the DOS pixel's shape (1.2
+times taller than wide). Hold OK › Unlimited lives is there for the kids. Both are also in the
+game's menu (Back, the Xbox button or holding View), which starts the game again with them.
+
+Controls: the stick or the cross moves, A, Y or up jumps, B or X swings the club, Start starts;
+on the remote the arrows, up jumps, OK swings. Play/Pause pauses. The game runs in a process of
+its own (`:pre2`): if it breaks, only the game closes; an error of the engine (a missing file) is
+shown on its screen. Hold OK › Run with can still put it in the built-in DOS or RetroArch.
+
 ## Répakaland (easter egg)
 
 Settings › About: press OK on the version number seven times. A small platform game of the

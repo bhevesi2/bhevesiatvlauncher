@@ -32,15 +32,17 @@ import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.games.RetroArch
+import hu.otthon.launcher.games.Pre2Native
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
 /**
- * The DOS games of the NAS's "Games" folder, as covers. OK starts one, built in ([DosActivity]) or
- * in RetroArch, as [RetroArch.engine] says (written under the cover); Hold OK offers the rest:
- * which way it runs, which program starts it, forgetting its saves, copying it again.
+ * The DOS games of the NAS's "Games" folder, as covers. OK starts one, built in ([DosActivity]),
+ * in RetroArch, or Prehistorik 2 in its own engine ([Pre2Activity]), as [RetroArch.engine] says
+ * (written under the cover); Hold OK offers the rest: which way it runs, which program starts it,
+ * the picture, forgetting its saves, copying it again.
  */
 class GamesActivity : PanelActivity() {
     private lateinit var backdrop: Backdrop
@@ -136,7 +138,7 @@ class GamesActivity : PanelActivity() {
         val all = RetroArch.allEngine(this)
         val fast = RetroArch.installed(this)
         for (g in list) {
-            val card = card(g, if (fast) RetroArch.engine(this, g, all) else null)
+            val card = card(g, if (fast || RetroArch.native(g)) RetroArch.engine(this, g, all) else null)
             grid.addView(card)
             if (g.id == focusedId) refocus = card
         }
@@ -166,7 +168,7 @@ class GamesActivity : PanelActivity() {
         }, 1)
         box.addView(name)
         if (engine != null) {
-            box.addView(box.ink(label(engineName(engine), 10f, if (engine == GameEngine.RETROARCH) C.ON else C.TEXT3).apply {
+            box.addView(box.ink(label(engineName(engine), 10f, if (engine == GameEngine.BUILTIN) C.TEXT3 else C.ON).apply {
                 setPadding(dp(2f), dp(2f), dp(2f), 0)
             }, 2))
         }
@@ -195,10 +197,32 @@ class GamesActivity : PanelActivity() {
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
     } catch (e: Exception) { null }
 
-    /** Built in, or the fast way (RetroArch) for the heavy games. */
+    /** Built in, the fast way (RetroArch) for the heavy games, or the game's own engine (Prehistorik 2). */
     private fun play(g: Games.Game) {
-        android.util.Log.i("OtthonGames", "play ${g.title}: ${RetroArch.engine(this, g)}, RetroArch ${RetroArch.pkg(this) ?: "not seen"}")
-        if (RetroArch.engine(this, g) == GameEngine.RETROARCH) playFast(g) else DosActivity.start(this, g)
+        val engine = RetroArch.engine(this, g)
+        android.util.Log.i("OtthonGames", "play ${g.title}: $engine, RetroArch ${RetroArch.pkg(this) ?: "not seen"}")
+        when (engine) {
+            GameEngine.RETROARCH -> playFast(g)
+            GameEngine.NATIVE -> {
+                ownGame = g
+                Pre2Activity.start(this, g)
+            }
+            else -> DosActivity.start(this, g)
+        }
+    }
+
+    /** The game in its own engine: started again when its picture or lives changed there. */
+    private var ownGame: Games.Game? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val g = ownGame
+        if (requestCode == Pre2Activity.REQUEST && resultCode == Pre2Activity.RESULT_AGAIN && g != null) {
+            // the game's process ends with it: a moment, so the new one is not started in the old
+            grid.postDelayed({ if (!isFinishing) Pre2Activity.start(this, g) }, 700)
+        }
     }
 
     private var busy = false
@@ -247,21 +271,27 @@ class GamesActivity : PanelActivity() {
         }
     }
 
-    private fun engineName(engine: String) = Lang.tr(if (engine == GameEngine.RETROARCH) "RetroArch" else "Built-in DOS")
+    private fun engineName(engine: String) = Lang.tr(when (engine) {
+        GameEngine.RETROARCH -> "RetroArch"
+        GameEngine.NATIVE -> "Own engine"
+        else -> "Built-in DOS"
+    })
 
-    /** Which way this game runs: as for every game (the settings), or its own way. */
+    /** Which way this game runs: as for every game (the settings), its own engine (Prehistorik 2), or its own way. */
     private fun chooseEngine(g: Games.Game) {
         val all = RetroArch.allEngine(this)
-        val asAll = GameEngine.pick(null, all, true, RetroArch.heavy(g))
+        val native = RetroArch.native(g)
+        val fast = RetroArch.installed(this)
         val own = RetroArch.ownEngine(this, g)
-        val items = listOf(
-            Lang.tr("As for every game") + "  ·  " + engineName(asAll),
-            Lang.tr("RetroArch (fast, for the heavy games)"),
-            Lang.tr("Built-in DOS")
-        )
-        val now = when (own) { GameEngine.RETROARCH -> 1; GameEngine.BUILTIN -> 2; else -> 0 }
-        Popup.menu(this, Lang.tr("Run with") + "  ·  " + g.title, items, now) { k ->
-            RetroArch.setEngine(this, g, when (k) { 1 -> GameEngine.RETROARCH; 2 -> GameEngine.BUILTIN; else -> null })
+        // what each line sets: null follows the one for every game (or the game's own engine)
+        val choices = ArrayList<Pair<String, String?>>()
+        if (native) choices.add(Lang.tr("Own engine: no DOS, wide picture") to null)
+        else choices.add(Lang.tr("As for every game") + "  ·  " + engineName(GameEngine.pick(null, all, true, RetroArch.heavy(g))) to null)
+        if (fast) choices.add(Lang.tr("RetroArch (fast, for the heavy games)") to GameEngine.RETROARCH)
+        choices.add(Lang.tr("Built-in DOS") to GameEngine.BUILTIN)
+        val now = choices.indexOfFirst { it.second == own }.coerceAtLeast(0)
+        Popup.menu(this, Lang.tr("Run with") + "  ·  " + g.title, choices.map { it.first }, now) { k ->
+            RetroArch.setEngine(this, g, choices.getOrNull(k)?.second)
             fill(shown)
         }
     }
@@ -273,8 +303,20 @@ class GamesActivity : PanelActivity() {
         // what each line does, so the lines can come and go
         val acts = ArrayList<Pair<String, () -> Unit>>()
         acts.add(Lang.tr("Play") to { play(g) })
-        if (fast) acts.add(Lang.tr("Run with") + ": " + engineName(engine) to { chooseEngine(g) })
-        acts.add(Lang.tr("Which program starts the game") to {
+        if (fast || RetroArch.native(g)) acts.add(Lang.tr("Run with") + ": " + engineName(engine) to { chooseEngine(g) })
+        if (engine == GameEngine.NATIVE) {
+            val wide = Pre2Native.wide(this)
+            acts.add(Lang.tr("Picture: ") + Lang.tr(if (wide) "wide (16:9)" else "original (4:3)") to {
+                Pre2Native.setWide(this, !wide)
+                more(g)
+            })
+            val lives = Pre2Native.unlimitedLives(this)
+            acts.add(Lang.tr(if (lives) "Unlimited lives: on" else "Unlimited lives: off") to {
+                Pre2Native.setUnlimitedLives(this, !lives)
+                more(g)
+            })
+        }
+        if (engine != GameEngine.NATIVE) acts.add(Lang.tr("Which program starts the game") to {
             // the copy of the way it runs: no second one just to look into it
             Bg.slow({
                 try {
@@ -290,7 +332,7 @@ class GamesActivity : PanelActivity() {
                 }
             }
         })
-        acts.add(Lang.tr("Forget the saves") to {
+        if (engine != GameEngine.NATIVE) acts.add(Lang.tr("Forget the saves") to {
             Popup.menu(this, Lang.tr("Forget the saves") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
                 if (k == 0) Games.forgetSaves(this, g)
             }

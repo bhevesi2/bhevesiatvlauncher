@@ -126,6 +126,14 @@
             android:hardwareAccelerated="true"
             android:screenOrientation="landscape" />
 
+        <!-- Prehistorik 2's own engine, in a process of its own: if the game breaks, only the game closes -->
+        <activity
+            android:name=".Pre2Activity"
+            android:exported="false"
+            android:process=":pre2"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:screenOrientation="landscape" />
+
         <activity
             android:name=".PickEntityActivity"
             android:exported="false"

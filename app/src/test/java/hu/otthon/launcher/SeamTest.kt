@@ -252,6 +252,38 @@ class SeamTest {
         org.junit.Assert.assertTrue("the saves stay", games.changes(ctx, g).exists())
     }
 
+    @Test
+    fun prehistorik2DataTakenOutOfItsZip() {
+        val g = hu.otthon.launcher.games.Games.Game("p2", "Prehistorik 2", "nas", "Games\\Prehistorik 2", "dir", 0, 1000L, null)
+        val p2 = hu.otthon.launcher.games.Pre2Native
+        fun zip(name: String, vararg files: String) = java.io.File(ctx.cacheDir, name).apply {
+            java.util.zip.ZipOutputStream(outputStream()).use { z ->
+                for (f in files) {
+                    z.putNextEntry(java.util.zip.ZipEntry(f))
+                    z.write(f.toByteArray())
+                    z.closeEntry()
+                }
+            }
+        }
+        val good = zip("p2.zip", "README.TXT", "PRE2/MOTIF.SQZ", "PRE2/MAP.SQZ", "PRE2/PRES.TRK", "PRE2/SAVE/x.dat")
+        org.junit.Assert.assertTrue(p2.hasData(good))
+        val dir = p2.extract(ctx, g, good)!!
+        // the folder MOTIF.SQZ is in, nothing above or below it
+        assertEquals(listOf("MAP.SQZ", "MOTIF.SQZ", "PRES.TRK"), dir.list()!!.filter { !it.startsWith(".") }.sorted())
+        assertEquals("PRE2/MAP.SQZ", java.io.File(dir, "MAP.SQZ").readText())
+        // taken out once for each copy of the zip
+        java.io.File(dir, "MAP.SQZ").writeText("kept")
+        p2.extract(ctx, g, good)
+        assertEquals("kept", java.io.File(dir, "MAP.SQZ").readText())
+        // gone with the game's other copies
+        org.junit.Assert.assertTrue(hu.otthon.launcher.games.Games.removeCopies(ctx, g) > 0)
+        org.junit.Assert.assertFalse(dir.exists())
+        // a zip that is not Prehistorik 2
+        val other = zip("other.zip", "GAME.EXE", "DATA/LEVEL1.DAT")
+        org.junit.Assert.assertFalse(p2.hasData(other))
+        org.junit.Assert.assertNull(p2.extract(ctx, g, other))
+    }
+
     private class FakeHa : HaApi {
         override fun state(entity: String) = JSONObject()
         override fun call(domain: String, service: String, data: JSONObject, readMs: Int) {}
