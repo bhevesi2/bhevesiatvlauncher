@@ -188,7 +188,7 @@ class StartTest {
     fun settingsEveryPage() {
         val pages = listOf("home", "look", "kids", "smart", "media", "storage", "remote", "system", "about")
         val subs = listOf("buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco", "clock",
-            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps", "storage")
+            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps", "storage", "photos")
         for (p in pages) {
             val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("page", p)).setup()
             idle()
@@ -201,6 +201,25 @@ class StartTest {
             frame(c.get())
             c.pause().stop().destroy()
         }
+    }
+
+    /** The photos with no photo server set up: the screen says how to connect one, nothing breaks. */
+    @Test
+    fun photosNotSetUp() {
+        val ctx = RuntimeEnvironment.getApplication()
+        // the Photos button placed, but not shown until the server is connected
+        ConfigStore.edit(ctx) { r -> HomeSlots.normalize(listOf("apps", "photos", "games"), listOf("status", "quick")).write(r) }
+        home()
+        val c = Robolectric.buildActivity(PhotosActivity::class.java).setup()
+        idle()
+        frame(c.get())
+        c.pause().stop().destroy()
+        // nothing to show: the viewer closes at once
+        val v = Robolectric.buildActivity(PhotoViewerActivity::class.java).setup()
+        idle()
+        org.junit.Assert.assertTrue(v.get().isFinishing)
+        v.pause().stop().destroy()
+        org.junit.Assert.assertNull(hu.otthon.launcher.photos.PhotoReco.row(ctx))
     }
 
     @Test

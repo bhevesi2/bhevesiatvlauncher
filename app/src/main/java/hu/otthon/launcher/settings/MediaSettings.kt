@@ -24,7 +24,14 @@ import hu.otthon.launcher.ui.label
 
 /** Media: the film library, TMDB, the music, the player. */
 class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
+    private val photos = PhotoSettings(ui)
+
     override fun root() = mediaPage()
+
+    override fun sub(key: String): Pair<String, () -> Unit>? = when (key) {
+        "photos" -> "Photos" to { photos.page() }
+        else -> null
+    }
 
     fun mediaPage() {
         with(ui) {
@@ -97,6 +104,9 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     render(focusedRow() ?: 0)
                 }
             }
+            section("Photos")
+            go("photos", "Photos", photos.summary())
+            note("The photos on the home server (Immich): browsing, slideshows, the TV's screensaver and \"On this day\".")
             section("Games")
             go("storage", "Games folder", Games.placeLabel(this))
             row("Controllers", Controllers.connected().size.let { if (it == 0) "None connected" else if (it == 1) "1 connected" else "$it connected" }) {

@@ -155,6 +155,30 @@
             android:exported="false"
             android:screenOrientation="landscape" />
 
+        <!-- the photos on the home server (Immich): the browser, the full-screen viewer, the screensaver -->
+        <activity
+            android:name=".PhotosActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".PhotoViewerActivity"
+            android:exported="false"
+            android:theme="@style/LauncherTheme"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode"
+            android:screenOrientation="landscape" />
+
+        <service
+            android:name=".PhotoDream"
+            android:exported="true"
+            android:label="@string/photo_dream"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- the library's background work: pictures made from the frames of the films nobody knows -->
         <service
             android:name=".media.FrameJob"

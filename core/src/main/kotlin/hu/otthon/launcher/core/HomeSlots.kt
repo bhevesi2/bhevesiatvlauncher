@@ -16,6 +16,7 @@ object HomeSlots {
 
     const val APPS = "apps"
     const val LIBRARY = "library"
+    const val PHOTOS = "photos"
     const val GAMES = "games"
     const val CAMERAS = "cameras"
     const val MUSIC = "music"
@@ -24,7 +25,7 @@ object HomeSlots {
     const val QUICK = "quick"
     const val STATUS = "status"
 
-    val ALL = listOf(APPS, LIBRARY, GAMES, CAMERAS, MUSIC, DASHBOARD, TODAY, QUICK, STATUS)
+    val ALL = listOf(APPS, LIBRARY, PHOTOS, GAMES, CAMERAS, MUSIC, DASHBOARD, TODAY, QUICK, STATUS)
     val TOP_ONLY = setOf(STATUS)
     /** Can't be taken off the screen. */
     val ALWAYS = setOf(QUICK)
@@ -106,6 +107,7 @@ object HomeSlots {
     fun name(id: String): String = when (id) {
         APPS -> "All apps"
         LIBRARY -> "Library"
+        PHOTOS -> "Photos"
         GAMES -> "Games"
         CAMERAS -> "Cameras"
         MUSIC -> "Music"

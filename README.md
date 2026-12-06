@@ -266,6 +266,38 @@ wrote there. Every TV reads it before looking anything up itself, so a TV withou
 TMDB's data too, and a file it took for a film but is an episode is put right. Writing needs the
 NAS user's write access; reading works without it. Only TMDB's data goes there.
 
+## Photos (Immich)
+
+The photos on the home server's Immich, on the TV: Settings › Media › Photos connects it. The
+address is the server's on the home network (for the Home Assistant add-on usually
+`http://<server>:8181`); signing in with the Immich e-mail and password makes the TV a key of its
+own that may only look (assets, albums, people, memories, partners, timeline: read only). The
+password is not kept; the key is sealed with the other secrets, and shows in Immich under
+Account settings › API keys. A key made there by hand works too (Advanced), or written into
+`config.json` as `"photos": {"key": "…"}` over ADB, which the launcher moves into its sealed
+storage at once.
+
+- **Whose photos**: everyone's (the TV's account and the partners who share theirs with it, with
+  "Show in timeline" on), only the account's own, or one partner's. A pill at the top of the
+  photos screen switches it; captions say whose a photo is when there is more than one person.
+- **The photos screen** (the photo button in the corners, `photos`): On this day (a row for each
+  year), Albums, People (the account's own faces), then the months, newest first, more as the
+  cursor goes down. OK opens a photo full screen (◀ ▶ through its month), Hold OK starts a
+  slideshow from it, ▶❚❚ a slideshow of what the screen shows.
+- **Slideshow**: seconds per photo, a slow drift (Ken Burns) or a plain crossfade, shuffled,
+  newest or oldest first, videos too or not, date and place on the photos.
+- **Screensaver** (`PhotoDream`): all the photos, On this day, or an album; videos silent. Set as
+  the TV's screensaver from the same page, over ADB
+  (`settings put secure screensaver_components hu.otthon.launcher/.PhotoDream`), and back.
+- **On this day** among the recommendations: found on a slow thread at most every six hours,
+  shown the next time the home screen reads its rows; its own switch on the page.
+- **Kids profile**: only the albums a grown-up ticks; none, no photos.
+
+Keys in `config.json`, group `photos`: `url`, `whose`, `seconds`, `effect` (`kenburns`/`fade`),
+`order` (`shuffle`/`newest`/`oldest`), `videos`, `caption`, `saver` (`all`, `today`,
+`album:<id>`), `home_row`, `kids_albums`. The pictures are kept in the app's cache (at most
+400 MB, 200 MB on the smaller TVs), the longest unused going first.
+
 ## Music library (Music Assistant)
 
 The music button opens Music Assistant's library in the film library's look: the chosen album's,

@@ -54,6 +54,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun slotNote(id: String): String? = with(ui) {
         when (id) {
             HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) "Shows once the Library has a source" else null
+            HomeSlots.PHOTOS -> if (!hu.otthon.launcher.photos.Photos.ready(this)) "Shows once the photo server is connected (Media › Photos)" else null
             HomeSlots.GAMES -> if (!Games.found(this)) "Shows once the Games folder has games" else null
             HomeSlots.CAMERAS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.cameras.isEmpty()) "Shows once cameras are chosen" else null
             HomeSlots.MUSIC, HomeSlots.DASHBOARD, HomeSlots.TODAY -> if (!cfg.haEnabled) "Needs Home Assistant" else null

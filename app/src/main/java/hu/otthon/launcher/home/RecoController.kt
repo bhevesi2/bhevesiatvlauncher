@@ -363,10 +363,12 @@ class RecoController(h: HomeActivity) : HomePart(h) {
      */
     fun withLibrary(ctx: Context, rows: List<Reco.Row>, on: Boolean, custom: List<String>): List<Reco.Row> {
         with(h) {
-            if (!on) return rows
-            val lib = try { MediaLib.newRow(ctx) } catch (e: Exception) { null } ?: return rows
             val out = rows.toMutableList()
-            out.add(if (out.firstOrNull()?.key == "watchnext") 1 else 0, lib)
+            var at = if (out.firstOrNull()?.key == "watchnext") 1 else 0
+            if (on) (try { MediaLib.newRow(ctx) } catch (e: Exception) { null })?.let { out.add(at, it); at++ }
+            // the photos taken on this day in earlier years (it has its own switch, in Media › Photos)
+            (try { hu.otthon.launcher.photos.PhotoReco.row(ctx) } catch (e: Exception) { null })?.let { out.add(at, it) }
+            if (out.size == rows.size) return rows
             if (custom.isEmpty()) return out
             return out.withIndex().sortedWith(compareBy({ custom.indexOf(it.value.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.index })).map { it.value }
     }

@@ -124,12 +124,16 @@ object Secrets {
     private fun nasPassword(j: JSONObject): String = j.optJSONObject("nas")?.optString("password", "") ?: ""
 
     /** True when the settings carry a secret of their own. */
-    fun hasAny(j: JSONObject): Boolean = j.optString("ha_token", "").isNotBlank() || nasPassword(j).isNotEmpty()
+    fun hasAny(j: JSONObject): Boolean = j.optString("ha_token", "").isNotBlank() || nasPassword(j).isNotEmpty() || photosKey(j).isNotEmpty()
+
+    /** The photo server's key, when it was written into the settings file (over ADB). */
+    private fun photosKey(j: JSONObject): String = j.optJSONObject("photos")?.optString("key", "")?.trim() ?: ""
 
     /** The settings without their secrets. */
     fun strip(j: JSONObject): JSONObject {
         j.remove("ha_token")
         j.optJSONObject("nas")?.remove("password")
+        j.optJSONObject("photos")?.remove("key")
         return j
     }
 
@@ -137,9 +141,11 @@ object Secrets {
     fun extract(ctx: Context, j: JSONObject): JSONObject {
         val token = j.optString("ha_token", "").trim()
         val pass = nasPassword(j)
-        if (token.isNotEmpty() || pass.isNotEmpty()) update(ctx) { s ->
+        val photos = photosKey(j)
+        if (token.isNotEmpty() || pass.isNotEmpty() || photos.isNotEmpty()) update(ctx) { s ->
             if (token.isNotEmpty()) s.put("ha_token", token)
             if (pass.isNotEmpty()) s.put("nas_password", pass)
+            if (photos.isNotEmpty()) s.put("immich_key", photos)
         }
         return strip(j)
     }

@@ -69,6 +69,23 @@ object Schema {
     // Games: how the DOS games run (a game's own choice comes first)
     val gamesEngine = choice("games_engine", GameEngine.AUTO, GameEngine.CHOICES)
 
+    // Photos: the photo library on the home server (Immich). The key is kept with the other secrets.
+    val photosUrl = optional("photos/url") { Immich.normalize(it).ifBlank { null } }
+    /** Whose photos the screens show: "all", "mine" or a partner's id ([Immich.Whose]). */
+    val photosWhose = text("photos/whose", Immich.Whose.ALL)
+    val photosSeconds = int("photos/seconds", 8, 3..120)
+    /** "kenburns": a slow drift into the photo; "fade": still photos, crossfaded. */
+    val photosEffect = choice("photos/effect", "kenburns", listOf("kenburns", "fade"))
+    val photosVideos = flag("photos/videos", true)
+    val photosOrder = choice("photos/order", Immich.Order.SHUFFLE, Immich.Order.ALL)
+    val photosCaption = flag("photos/caption", true)
+    /** What the screensaver shows: "all", "today" (on this day) or "album:<id>". */
+    val photosSaver = text("photos/saver", "all")
+    /** The "On this day" row among the recommendations. */
+    val photosHomeRow = flag("photos/home_row", true)
+    /** The albums the kids profile may look at; none: no photos for it. */
+    val photosKidsAlbums = words("photos/kids_albums")
+
     // Remote
     val SETTINGS_KEY_MODES = listOf("auto", "quick", "display_sound", "settings", "tv")
     val settingsKey = choice("settings_key", "auto", SETTINGS_KEY_MODES)

@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.time.ZonedDateTime
 import hu.otthon.launcher.home.AmbientController
+import hu.otthon.launcher.photos.Photos
 import hu.otthon.launcher.home.AnalogClock
 import hu.otthon.launcher.apps.AppTile
 import hu.otthon.launcher.apps.Apps
@@ -562,6 +563,9 @@ class HomeActivity : Activity() {
             // the film and series library, once it has somewhere to look
             HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) null
                 else corners.iconButton(R.drawable.ic_clapper, "Library", !top) { open(MediaActivity::class.java) }
+            // the photo server's photos, once it is connected
+            HomeSlots.PHOTOS -> if (!Photos.ready(this)) null
+                else corners.iconButton(R.drawable.ic_picture, "Photos", !top) { open(PhotosActivity::class.java) }
             // DOS games, once the games folder has something in it
             HomeSlots.GAMES -> if (!Games.found(this)) null
                 else corners.iconButton(R.drawable.ic_gamepad, "Games", !top) { open(GamesActivity::class.java) }
