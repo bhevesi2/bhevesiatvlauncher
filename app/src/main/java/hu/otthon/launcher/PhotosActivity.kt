@@ -80,6 +80,8 @@ class PhotosActivity : Activity() {
     private var rowsStop = false
     /** Why there is nothing to show, in place of the rows. */
     private var emptyBox: View? = null
+    /** The page says the server is not connected: back from the settings, it looks again. */
+    private var notSetUp = false
     private val bigWidth get() = if (LowRam.on) 1280 else 1920
     private val cardH get() = dp(124f)
 
@@ -152,6 +154,9 @@ class PhotosActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CrashLog.entered(this)
+        // connected meanwhile in the settings: the photos, not the "not set up" page
+        // (made again whole: the pill for whose photos needs the partners just read)
+        if (notSetUp && Photos.ready(this)) { notSetUp = false; recreate() }
     }
 
     override fun onPause() {
@@ -192,7 +197,8 @@ class PhotosActivity : Activity() {
         months.clear()
         monthsShown = 0
         focusPending = false
-        if (!Photos.ready(this)) {
+        notSetUp = !Photos.ready(this)
+        if (notSetUp) {
             if (kids) { finish(); return }
             empty("Photos are not set up yet", "Connect the photo server (Immich) in Settings › Media › Photos.", "Open the settings") {
                 startActivity(Intent(this, SettingsActivity::class.java).putExtra("sub", "photos"))
@@ -262,13 +268,6 @@ class PhotosActivity : Activity() {
         }
         val first = firstCard()
         if (first != null) rows.post { first.requestFocus() } else focusPending = true
-        // opened from the home screen's "On this day" row: straight to that photo, among that day's
-        intent?.getStringExtra("today")?.let { id ->
-            intent?.removeExtra("today")
-            val day = s.today.values.flatten()
-            val at = day.indexOfFirst { it.id == id }
-            if (at >= 0) PhotoViewerActivity.open(this, day, at, slideshow = false)
-        }
     }
 
     private fun empty(title: String, text: String, button: String, action: () -> Unit) {

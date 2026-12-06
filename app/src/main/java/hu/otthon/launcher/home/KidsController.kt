@@ -39,9 +39,16 @@ class KidsController(h: HomeActivity) : HomePart(h) {
     private fun bindKidsUnguarded() {
         with(h) {
             // the films tile stands among the apps, where a grown-up put it
-            val apps = cfg.kids.apps.mapNotNull { if (it == KidsLibrary.PKG) KidsLibrary.entry(this, cfg) else Apps.one(this, it) }
+            val apps = cfg.kids.apps.mapNotNull {
+                when (it) {
+                    KidsLibrary.PKG -> KidsLibrary.entry(this, cfg)
+                    KidsLibrary.PHOTOS -> KidsLibrary.photos(this)
+                    else -> Apps.one(this, it)
+                }
+            }
             kidsHome.bind(cfg, apps) { app ->
                 if (app.pkg == KidsLibrary.PKG) MediaActivity.open(this)
+                else if (app.pkg == KidsLibrary.PHOTOS) hu.otthon.launcher.PhotosActivity.open(this)
                 else if (!Apps.launch(this, app.pkg)) kidsHome.say("${app.label} does not open 🙈")
             }
             kidsHome.reco.onHold = null

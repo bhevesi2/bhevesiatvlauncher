@@ -120,7 +120,7 @@ object Lang {
         "Pictures kept on this TV" to "A tévén tárolt képek",
         "Deleted: fetched again when they are needed" to "Törölve: szükség esetén újra letöltődnek",
         "Open the photos" to "Fotók megnyitása",
-        "Only these albums show in the kids profile, and nothing else of the photos. Make an album for them in Immich with the photos they may see." to "A gyerekprofilban csak ezek az albumok látszanak, más fotó nem. Készíts nekik egy albumot az Immich-ben azokkal a fotókkal, amelyeket láthatnak.",
+        "Only these albums show in the kids profile, on a Photos tile among their apps, and nothing else of the photos. Make an album for them in Immich with the photos they may see." to "A gyerekprofilban csak ezek az albumok látszanak, egy Fotók csempén az appjaik között, más fotó nem. Készíts nekik egy albumot az Immich-ben azokkal a fotókkal, amelyeket láthatnak.",
         "Reading the albums…" to "Albumok beolvasása…",
         "No albums yet" to "Még nincs album",
         "Write the photo server's address first" to "Előbb add meg a fotószerver címét",

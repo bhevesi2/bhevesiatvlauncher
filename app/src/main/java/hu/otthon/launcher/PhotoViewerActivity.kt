@@ -30,8 +30,10 @@ class PhotoViewerActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         LowRam.init(this)
-        val items = pending
-        if (items.isEmpty()) { finish(); return }
+        // from the home screen's "On this day" row: that day's photos, from where the row keeps them
+        val today = intent.getStringExtra("today")
+        val items = if (today != null) hu.otthon.launcher.photos.PhotoReco.assets(this) else pending
+        if (items.isEmpty() || !Photos.ready(this)) { finish(); return }
         val json = ConfigStore.read(this)
         val v = SlideshowView(this).apply {
             seconds = Schema.photosSeconds.get(json)
@@ -44,7 +46,8 @@ class PhotoViewerActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val slideshow = intent.getBooleanExtra("slideshow", false)
         slideshowMode = slideshow
-        v.start(items, intent.getIntExtra("index", 0), slideshow)
+        val at = if (today != null) items.indexOfFirst { it.id == today }.coerceAtLeast(0) else intent.getIntExtra("index", 0)
+        v.start(items, at, slideshow)
         if (!slideshow) v.peek()
     }
 

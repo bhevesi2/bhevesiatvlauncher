@@ -120,7 +120,10 @@ class SlideshowView(ctx: Context, private val silent: Boolean = false) : FrameLa
         removeCallbacks(advance)
         flash(if (on) "▶" else "❚❚")
         if (on && list.getOrNull(index)?.image == true) postDelayed(advance, seconds * 1000L)
-        if (!on) player?.pause() else player?.play()
+        if (!on) { player?.pause(); return }
+        // a video that already ended (or could not play) is not waited for: on to the next one
+        val p = player
+        if (showingVideo && p != null && (p.playbackState == Player.STATE_ENDED || p.playerError != null)) next() else p?.play()
     }
 
     /** The caption for a while (OK / ▲ in the viewer). */
@@ -258,7 +261,7 @@ class SlideshowView(ctx: Context, private val silent: Boolean = false) : FrameLa
 
     fun resume() {
         if (auto && list.getOrNull(index)?.image == true) { removeCallbacks(advance); postDelayed(advance, seconds * 1000L) }
-        if (auto) player?.play()
+        if (auto && showingVideo) player?.play()
     }
 
     fun release() {

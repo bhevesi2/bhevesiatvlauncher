@@ -2,7 +2,7 @@ package hu.otthon.launcher.photos
 
 import android.content.Context
 import android.content.Intent
-import hu.otthon.launcher.PhotosActivity
+import hu.otthon.launcher.PhotoViewerActivity
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.core.Immich
@@ -44,7 +44,8 @@ object PhotoReco {
             val o = items.optJSONObject(i) ?: continue
             val pic = o.optString("file", "").ifBlank { null } ?: continue
             if (!File(pic).exists()) continue
-            val open = Intent(ctx, PhotosActivity::class.java).putExtra("today", o.optString("id"))
+            // straight to the photo, among that day's ones (the viewer reads them from here)
+            val open = Intent(ctx, PhotoViewerActivity::class.java).putExtra("today", o.optString("id"))
                 .toUri(Intent.URI_INTENT_SCHEME)
             programs.add(Reco.Program(
                 id = -1000L - i, pkg = ctx.packageName,
@@ -57,6 +58,24 @@ object PhotoReco {
         }
         if (programs.isEmpty()) return null
         return Reco.Row(ROW, ctx.packageName, "On this day", programs, null)
+    }
+
+    /** The photos of today's row, in its order, for the viewer. */
+    fun assets(ctx: Context): List<Immich.Asset> {
+        val items = try { JSONObject(file(ctx).readText()).optJSONArray("items") } catch (e: Exception) { null } ?: return emptyList()
+        return (0 until items.length()).mapNotNull { i ->
+            val o = items.optJSONObject(i) ?: return@mapNotNull null
+            Immich.Asset(
+                id = o.optString("id", "").ifBlank { null } ?: return@mapNotNull null,
+                owner = o.optString("owner", ""),
+                image = o.optBoolean("image", true),
+                ratio = o.optDouble("ratio", 1.0).toFloat(),
+                taken = try { java.time.LocalDateTime.parse(o.optString("taken", "")) } catch (e: Exception) { null },
+                duration = o.optString("duration", "").ifBlank { null },
+                city = o.optString("city", "").ifBlank { null },
+                country = o.optString("country", "").ifBlank { null }
+            )
+        }
     }
 
     private fun findSoon(ctx: Context, today: String, whose: String) {
@@ -77,6 +96,8 @@ object PhotoReco {
             val f = try { Photos.file(ctx, a.id, Immich.BIG) } catch (e: Exception) { null } ?: continue
             items.put(JSONObject()
                 .put("id", a.id).put("ago", ago).put("file", f.path).put("ratio", a.ratio.toDouble())
+                .put("owner", a.owner).put("image", a.image).put("taken", a.taken?.toString() ?: "")
+                .put("duration", a.duration ?: "").put("city", a.city ?: "").put("country", a.country ?: "")
                 .put("caption", Immich.caption(a, if (names.size > 1) names[a.owner] else null)))
         }
         val out = JSONObject().put("date", today).put("whose", whose).put("at", System.currentTimeMillis()).put("items", items)

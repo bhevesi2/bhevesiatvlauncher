@@ -46,10 +46,11 @@ class PhotoSettings(private val ui: SettingsActivity) {
                 note("The password is not kept: the server gives this TV a key of its own that may only look at the photos, never change or delete them. It shows in Immich under Account settings › API keys, where it can be taken back.")
                 advanced("photos-key") {
                     row("Use an API key instead") {
-                        Popup.text(this, "API key", "", "Immich › Account settings › API keys › New API key") { k ->
-                            if (k.isBlank()) return@text
-                            val address = Photos.url(this) ?: Immich.suggest(cfg.haUrl)
-                            connect({ Photos.useKey(applicationContext, address, k) })
+                        withAddress { address ->
+                            Popup.text(this, "API key", "", "Immich › Account settings › API keys › New API key") { k ->
+                                if (k.isBlank()) return@text
+                                connect({ Photos.useKey(applicationContext, address, k) })
+                            }
                         }
                     }
                 }
@@ -164,29 +165,49 @@ class PhotoSettings(private val ui: SettingsActivity) {
         with(ui) {
             open(SettingsActivity.Page("Albums the kids may see") {
                 val chosen = Schema.photosKidsAlbums.get(ConfigStore.read(this)).toSet()
-                note("Only these albums show in the kids profile, and nothing else of the photos. Make an album for them in Immich with the photos they may see.")
+                note("Only these albums show in the kids profile, on a Photos tile among their apps, and nothing else of the photos. Make an album for them in Immich with the photos they may see.")
                 val list = albums
                 when {
                     list == null -> { row("Reading the albums…"); loadAlbums() }
                     list.isEmpty() -> row("No albums yet")
                     else -> for (a in list) toggle(a.name, a.id in chosen) { on ->
-                        edit { r -> Schema.photosKidsAlbums.put(r, if (on) (chosen + a.id).toList() else (chosen - a.id).toList()) }
+                        val now = if (on) chosen + a.id else chosen - a.id
+                        edit { r -> Schema.photosKidsAlbums.put(r, now.toList()) }
+                        // the kids' Photos tile comes with the first album and goes with the last
+                        hu.otthon.launcher.kids.KidsLibrary.syncPhotos(this, now.isNotEmpty())
                     }
                 }
             })
         }
     }
 
+    /**
+     * The server's address, then the e-mail and the password. An address not set yet is asked
+     * first (the guess from Home Assistant's address is only offered, never used unasked: that
+     * may be a public name, not the server on the home network).
+     */
     private fun signIn() {
-        with(ui) {
-            val address = Photos.url(this) ?: Immich.suggest(cfg.haUrl)
-            if (address.isBlank()) { toast("Write the photo server's address first"); return }
-            Popup.text(this, "E-mail", "", "The e-mail you sign in to Immich with") { email ->
-                if (email.isBlank()) return@text
-                Popup.text(this, "Password", "", "", secret = true) { pass ->
-                    if (pass.isEmpty()) return@text
-                    connect({ Photos.signIn(applicationContext, address, email, pass) })
+        withAddress { address ->
+            with(ui) {
+                Popup.text(this, "E-mail", "", "The e-mail you sign in to Immich with") { email ->
+                    if (email.isBlank()) return@text
+                    Popup.text(this, "Password", "", "", secret = true) { pass ->
+                        if (pass.isEmpty()) return@text
+                        connect({ Photos.signIn(applicationContext, address, email, pass) })
+                    }
                 }
+            }
+        }
+    }
+
+    private fun withAddress(then: (String) -> Unit) {
+        with(ui) {
+            Photos.url(this)?.let { then(it); return }
+            Popup.text(this, "Server address", Immich.suggest(cfg.haUrl), "e.g. http://192.168.2.2:8181") { v ->
+                val address = Immich.normalize(v)
+                if (address.isEmpty()) { toast("Write the photo server's address first"); return@text }
+                ConfigStore.edit(this) { Schema.photosUrl.put(it, address) }
+                then(address)
             }
         }
     }

@@ -172,7 +172,7 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
             inlineNote("Tick the ones made for kids, like YouTube Kids; in apps with their own profiles (Netflix, Disney+) choose the kids profile inside the app as well.")
             val chosen = cfg.kids.apps.toMutableList()
             // the films tile is put in order like the apps (it is added with the films' folders)
-            val all = Apps.all(this) + listOfNotNull(KidsLibrary.entry(this, cfg))
+            val all = Apps.all(this) + listOfNotNull(KidsLibrary.entry(this, cfg), KidsLibrary.photos(this))
             section("Allowed")
             val shown = chosen.mapNotNull { p -> all.firstOrNull { it.pkg == p } }
             if (shown.isEmpty()) row("None yet")

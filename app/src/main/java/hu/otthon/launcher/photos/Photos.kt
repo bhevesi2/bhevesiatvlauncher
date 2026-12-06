@@ -271,9 +271,15 @@ object Photos {
         try {
             c.setRequestProperty("Accept", "image/*")
             if (c.responseCode != 200) return null
-            val tmp = File(f.path + ".part")
-            c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
-            if (!tmp.renameTo(f)) { tmp.delete(); return null }
+            // a name of its own: the same picture may be fetched by two threads at once (the
+            // viewer and its look-ahead, the home row and the photos screen)
+            val tmp = File(f.path + "." + Thread.currentThread().id + "." + System.nanoTime() + ".part")
+            try {
+                c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+                if (!tmp.renameTo(f) && f.length() <= 0) return null
+            } finally {
+                tmp.delete()
+            }
         } finally {
             c.disconnect()
         }

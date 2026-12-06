@@ -84,6 +84,8 @@ class PhotoDream : DreamService() {
                 return@slow
             }
             s.message(null)
+            // a day's photos are few: they go round again, without asking the server each time
+            if (src == "today") s.onEnd = null
             if (first || s.list.isEmpty()) s.start(list, 0, autoPlay = true) else s.append(list)
         }
     }
