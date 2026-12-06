@@ -103,6 +103,13 @@ object Photos {
         return call(base, path, key = key)
     }
 
+    /** A question with a body, with the TV's key. */
+    fun post(ctx: Context, path: String, body: JSONObject): String {
+        val base = url(ctx) ?: throw IOException("not set up")
+        val key = key(ctx).ifBlank { throw IOException("no key") }
+        return call(base, path, "POST", body, key = key)
+    }
+
     /** What went wrong, in the words the settings show. */
     fun explain(e: Throwable?): String = when {
         e is Failed && e.code == 401 -> "The server did not accept the e-mail or the password"
@@ -222,6 +229,46 @@ object Photos {
         }
         val found = picked.flatMap { month(ctx, it, whose, albumId, personId) }.filter { videos || it.image }
         return found.shuffled(rnd).take(n)
+    }
+
+    /** The places the photos were taken in (for the filters), read once a day. */
+    fun places(ctx: Context): List<String> {
+        val p = Prefs.of(ctx)
+        val kept = p.getString("photos_places", null)
+        if (kept != null && System.currentTimeMillis() - p.getLong("photos_places_at", 0L) < 24 * 3600_000L) {
+            return try { Immich.strings(JSONArray(kept)) } catch (e: Exception) { emptyList() }
+        }
+        val a = JSONArray(get(ctx, "/search/suggestions?type=city&includeNull=false"))
+        p.edit().putString("photos_places", a.toString()).putLong("photos_places_at", System.currentTimeMillis()).apply()
+        return Immich.strings(a)
+    }
+
+    /** What a search finds. */
+    class Found(val assets: List<Immich.Asset>, val more: Boolean, val place: String?)
+
+    /**
+     * Searches by [query] (what is in the photo, by the server's smart search) and [filters]; words
+     * that are just a place the library knows search by that place. Everyone's photos come back,
+     * [whose] keeps only theirs. Up to [pages] pages of 200.
+     */
+    fun search(ctx: Context, query: String, filters: Immich.Filters, whose: String, albumId: String? = null, personId: String? = null, pages: Int = 2): Found {
+        var q = query.trim()
+        var f = filters
+        var place: String? = null
+        if (q.isNotEmpty() && f.city == null) {
+            place = try { Immich.placeOf(q, places(ctx)) } catch (e: Exception) { null }
+            if (place != null) { f = f.copy(city = place); q = "" }
+        }
+        val path = if (q.isNotEmpty()) "/search/smart" else "/search/metadata"
+        val out = ArrayList<Immich.Asset>()
+        var more = false
+        for (page in 1..pages) {
+            val (list, next) = Immich.searchResult(JSONObject(post(ctx, path, Immich.searchBody(q, f, albumId, personId, 200, page))))
+            out.addAll(list)
+            more = next
+            if (!next) break
+        }
+        return Found(Immich.only(out, whose, me(ctx)?.id), more, place)
     }
 
     // ---------- the pictures ----------

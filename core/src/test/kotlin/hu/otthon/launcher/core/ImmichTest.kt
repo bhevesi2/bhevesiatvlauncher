@@ -124,4 +124,38 @@ class ImmichTest {
         }
         assertEquals("March 2024", Immich.monthName(Immich.Bucket("2024-03-01", 1)))
     }
+
+    @Test
+    fun searchAndFilters() {
+        val none = Immich.Filters()
+        assertTrue(none.isEmpty)
+        val f = Immich.Filters(type = "videos", year = 2023, city = "Győr", personId = "p1", personName = "Anna", favorites = true)
+        assertEquals(5, f.count)
+        assertEquals("Videos only  ·  2023  ·  Győr  ·  Anna  ·  Favourites", f.describe())
+        val smart = Immich.searchBody("kutya a hóban", f, albumId = "a1")
+        assertEquals("kutya a hóban", smart.getString("query"))
+        assertFalse(smart.has("order"))
+        assertEquals("VIDEO", smart.getString("type"))
+        assertEquals("2023-01-01T00:00:00.000Z", smart.getString("takenAfter"))
+        assertEquals("2024-01-01T00:00:00.000Z", smart.getString("takenBefore"))
+        assertEquals("a1", smart.getJSONArray("albumIds").getString(0))
+        assertEquals(true, smart.getBoolean("isFavorite"))
+        val meta = Immich.searchBody(" ", Immich.Filters(type = "photos"), personId = "p2")
+        assertFalse(meta.has("query"))
+        assertEquals("desc", meta.getString("order"))
+        assertEquals("p2", meta.getJSONArray("personIds").getString(0))
+        val (found, more) = Immich.searchResult(JSONObject("""{"albums":{},"assets":{"items":[
+            {"id":"a","ownerId":"me","type":"IMAGE","localDateTime":"2024-03-09T12:00:00.000Z","exifInfo":{"city":"Győr","exifImageWidth":4000,"exifImageHeight":3000}},
+            {"id":"b","ownerId":"anna","type":"VIDEO","duration":"0:00:10.000000"}],"nextPage":"2"}}"""))
+        assertTrue(more)
+        assertEquals(listOf("a", "b"), found.map { it.id })
+        assertEquals("Győr", found[0].city)
+        assertEquals(12, found[0].taken!!.hour)
+        assertTrue(found[1].video)
+        assertEquals(listOf("b"), Immich.only(found, "anna", "me").map { it.id })
+        assertEquals(listOf("a"), Immich.only(found, Immich.Whose.MINE, "me").map { it.id })
+        assertEquals("Győr", Immich.placeOf(" győr ", listOf("Budapest", "Győr")))
+        assertNull(Immich.placeOf("kutya", listOf("Győr")))
+        assertEquals(listOf("Budapest", "Győr", "Siófok"), Immich.strings(JSONArray("""["Siófok","Győr","Budapest","Győr",""]""")))
+    }
 }

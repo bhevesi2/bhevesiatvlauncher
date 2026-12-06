@@ -257,6 +257,72 @@ object Immich {
         }
     }
 
+    // ---------- search and filters ----------
+
+    /** What the photos are narrowed to: photos or videos, a year, a place, a person, favourites. */
+    data class Filters(
+        /** "all", "photos" or "videos". */
+        val type: String = "all",
+        val year: Int? = null,
+        val city: String? = null,
+        val personId: String? = null,
+        val personName: String? = null,
+        val favorites: Boolean = false
+    ) {
+        val isEmpty: Boolean get() = type == "all" && year == null && city == null && personId == null && !favorites
+        val count: Int get() = listOf(type != "all", year != null, city != null, personId != null, favorites).count { it }
+
+        /** "Videos · 2023 · Győr · Anna · Favourites", each part in the screen's language. */
+        fun describe(): String = listOfNotNull(
+            when (type) { "photos" -> Lang.tr("Photos only"); "videos" -> Lang.tr("Videos only"); else -> null },
+            year?.toString(), city, personName, if (favorites) Lang.tr("Favourites") else null
+        ).joinToString("  ·  ")
+    }
+
+    /**
+     * The question for a search: [query] in words (smart search, by what is in the photo), or with
+     * no words only the filters (the newest first). An album or a person narrows it further.
+     */
+    fun searchBody(query: String, f: Filters, albumId: String? = null, personId: String? = null, size: Int = 200, page: Int = 1): JSONObject {
+        val o = JSONObject()
+        if (query.isNotBlank()) o.put("query", query.trim()) else o.put("order", "desc")
+        o.put("size", size).put("page", page).put("withExif", true)
+        when (f.type) { "photos" -> o.put("type", "IMAGE"); "videos" -> o.put("type", "VIDEO") }
+        f.year?.let { y ->
+            o.put("takenAfter", "%04d-01-01T00:00:00.000Z".format(y))
+            o.put("takenBefore", "%04d-01-01T00:00:00.000Z".format(y + 1))
+        }
+        f.city?.let { o.put("city", it) }
+        val people = listOfNotNull(f.personId, personId).distinct()
+        if (people.isNotEmpty()) o.put("personIds", JSONArray(people))
+        if (f.favorites) o.put("isFavorite", true)
+        albumId?.let { o.put("albumIds", JSONArray(listOf(it))) }
+        return o
+    }
+
+    /** A search's photos and whether there are more of them. */
+    fun searchResult(o: JSONObject?): Pair<List<Asset>, Boolean> {
+        val a = o?.optJSONObject("assets") ?: return emptyList<Asset>() to false
+        val more = !a.isNull("nextPage") && a.optString("nextPage", "").isNotBlank()
+        return assets(a.optJSONArray("items")) to more
+    }
+
+    /** Only [whose]'s photos of a search (searches answer with everyone's), [me] being the TV's account. */
+    fun only(list: List<Asset>, whose: String, me: String?): List<Asset> = when (whose) {
+        Whose.ALL -> list
+        Whose.MINE -> if (me == null) list else list.filter { it.owner == me }
+        else -> list.filter { it.owner == whose }
+    }
+
+    /** Words that are just a place the library knows ("balaton", "Győr") search by that place. */
+    fun placeOf(query: String, places: List<String>): String? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        return places.firstOrNull { it.equals(q, ignoreCase = true) }
+    }
+
+    fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optString(it, "").trim().ifBlank { null } }.distinct().sortedWith(compareBy(java.text.Collator.getInstance(Lang.locale)) { it })
+
     // ---------- the slideshow ----------
 
     object Order {

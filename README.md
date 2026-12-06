@@ -284,6 +284,13 @@ storage at once.
   year), Albums, People (the account's own faces), then the months, newest first, more as the
   cursor goes down. OK opens a photo full screen (◀ ▶ through its month), Hold OK starts a
   slideshow from it, ▶❚❚ a slideshow of what the screen shows.
+- **Search and filters** (Search and Filter pills, the remote's search key): words search by
+  what is in the photo (Immich's smart search, which needs its machine learning running); words
+  that are just a place the library knows search by that place. Filters: photos or videos, a
+  year, a place, a person, favourites; with no words, the filters alone (newest first). An album's
+  or a person's screen searches within it. Searches answer with everyone's photos the account may
+  see (its own and the partners' in the timeline); whose photos are shown still applies. Back
+  clears the search.
 - **Slideshow**: seconds per photo, a slow drift (Ken Burns) or a plain crossfade, shuffled,
   newest or oldest first, videos too or not, date and place on the photos.
 - **Screensaver** (`PhotoDream`): all the photos, On this day, or an album; videos silent. Set as

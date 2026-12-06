@@ -82,6 +82,18 @@ class PhotosActivity : Activity() {
     private var emptyBox: View? = null
     /** The page says the server is not connected: back from the settings, it looks again. */
     private var notSetUp = false
+
+    // search and filters: words (smart search: what is in the photo) and/or the filters
+    private var query = ""
+    private var filters = Immich.Filters()
+    private var searchPill: TextView? = null
+    private var filterPill: TextView? = null
+    /** What the last search found (the slideshow shows these while searching). */
+    private var results: List<Immich.Asset> = emptyList()
+    /** The years and the people the filters offer, from what was read last. */
+    private var knownYears: List<Int> = emptyList()
+    private var knownPeople: List<Immich.Person> = emptyList()
+    private val searching get() = query.isNotBlank() || !filters.isEmpty
     private val bigWidth get() = if (LowRam.on) 1280 else 1920
     private val cardH get() = dp(124f)
 
@@ -120,6 +132,17 @@ class PhotosActivity : Activity() {
         top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         status = label("", 10f, C.TEXT2)
         top.addView(status, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14f) })
+        // search by words and narrow by filters (not in the kids profile)
+        if (!kids) {
+            val sp = pill("Search")
+            sp.setOnClickListener { askSearch() }
+            searchPill = sp
+            top.addView(sp, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+            val fp = pill("Filter")
+            fp.setOnClickListener { chooseFilter() }
+            filterPill = fp
+            top.addView(fp, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+        }
         // whose photos: only where there is more than one person and nothing narrows it already
         if (!kids && albumId == null && personId == null && Photos.partners(this).isNotEmpty()) {
             val p = pill(Lang.tr(Immich.whoseName(whose, Photos.partners(this))) + "  ▾")
@@ -205,6 +228,7 @@ class PhotosActivity : Activity() {
             }
             return
         }
+        if (searching) { runSearch(); return }
         status.text = Lang.tr("Loading…")
         val app = applicationContext
         val w = whose
@@ -251,6 +275,8 @@ class PhotosActivity : Activity() {
     private fun build(s: Start) {
         clearEmpty()
         rows.removeAllViews()
+        if (s.months.isNotEmpty()) knownYears = s.months.map { it.year }.distinct().sortedDescending()
+        if (s.people.isNotEmpty()) knownPeople = s.people
         if (!rowsStop) { rowsStop = true; scroll.rowsAtTop(rows, dp(22f), dp(18f)) }
         for ((ago, list) in s.today) {
             val day = list.firstOrNull()?.taken?.let { Lang.dtf("MMMM d, yyyy").format(it) } ?: ""
@@ -532,6 +558,13 @@ class PhotosActivity : Activity() {
         val json = ConfigStore.read(this)
         val order = Schema.photosOrder.get(json)
         val videos = Schema.photosVideos.get(json)
+        // while searching: what was found
+        if (searching) {
+            val list = Immich.slideshow(results, order, videos, System.currentTimeMillis())
+            if (list.isEmpty()) android.widget.Toast.makeText(this, Lang.tr("No photos for a slideshow"), android.widget.Toast.LENGTH_SHORT).show()
+            else PhotoViewerActivity.open(this, list, 0, slideshow = true)
+            return
+        }
         val app = applicationContext
         val w = whose
         val album = albumId
@@ -556,11 +589,165 @@ class PhotosActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // Back while searching: the photos again, not out of the screen
+        if (e.keyCode == KeyEvent.KEYCODE_BACK && searching) {
+            if (e.action == KeyEvent.ACTION_UP) clearSearch()
+            return true
+        }
+        if (e.keyCode == KeyEvent.KEYCODE_SEARCH && !kids) {
+            if (e.action == KeyEvent.ACTION_UP) askSearch()
+            return true
+        }
         // ▶❚❚ on the remote: a slideshow straight away
         if ((e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY) && e.action == KeyEvent.ACTION_UP) {
             slideshow(); return true
         }
         return super.dispatchKeyEvent(e)
+    }
+
+    // ---------- search and filters ----------
+
+    private fun askSearch() {
+        Popup.text(this, "Search", query, "What is in the photo: dog in the snow, birthday cake, beach; or a place") { v ->
+            query = v.trim()
+            pills()
+            load()
+        }
+    }
+
+    private fun clearSearch() {
+        query = ""
+        filters = Immich.Filters()
+        pills()
+        heroKey = null
+        load()
+    }
+
+    private fun pills() {
+        searchPill?.text = if (query.isBlank()) Lang.tr("Search") else "“$query”"
+        filterPill?.text = if (filters.isEmpty) Lang.tr("Filter") else Lang.tr("Filter") + " · " + filters.count
+    }
+
+    private fun setFilters(f: Immich.Filters) {
+        filters = f
+        pills()
+        heroKey = null
+        load()
+    }
+
+    /** The filters, each with what it is set to now; picking one shows its choices. */
+    private fun chooseFilter() {
+        val f = filters
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        val typeNames = listOf("all" to "Photos and videos", "photos" to "Photos only", "videos" to "Videos only")
+        acts.add(Lang.tr("Photos and videos") + ":  " + Lang.tr(typeNames.first { it.first == f.type }.second) to {
+            Popup.menu(this, Lang.tr("Photos and videos"), typeNames.map { Lang.tr(it.second) }, typeNames.indexOfFirst { it.first == f.type }) { k ->
+                setFilters(f.copy(type = typeNames[k].first))
+            }
+        })
+        if (knownYears.isNotEmpty() || f.year != null) acts.add(Lang.tr("Year") + ":  " + (f.year?.toString() ?: Lang.tr("Any")) to {
+            val years = knownYears.ifEmpty { listOfNotNull(f.year) }
+            Popup.menu(this, Lang.tr("Year"), listOf(Lang.tr("Any")) + years.map { it.toString() }, if (f.year == null) 0 else years.indexOf(f.year) + 1) { k ->
+                setFilters(f.copy(year = if (k == 0) null else years[k - 1]))
+            }
+        })
+        acts.add(Lang.tr("Place") + ":  " + (f.city ?: Lang.tr("Any")) to {
+            val app = applicationContext
+            Bg.slow({ Photos.places(app) }) { places ->
+                if (places.isNullOrEmpty()) { android.widget.Toast.makeText(this, Lang.tr("No places known yet"), android.widget.Toast.LENGTH_SHORT).show(); return@slow }
+                Popup.menu(this, Lang.tr("Place"), listOf(Lang.tr("Any")) + places, if (f.city == null) 0 else places.indexOf(f.city) + 1) { k ->
+                    setFilters(f.copy(city = if (k == 0) null else places[k - 1]))
+                }
+            }
+        })
+        if (personId == null && (knownPeople.isNotEmpty() || f.personId != null)) acts.add(Lang.tr("Person") + ":  " + (f.personName ?: Lang.tr("Anyone")) to {
+            val people = knownPeople
+            Popup.menu(this, Lang.tr("Person"), listOf(Lang.tr("Anyone")) + people.map { it.name }, if (f.personId == null) 0 else people.indexOfFirst { it.id == f.personId } + 1) { k ->
+                setFilters(if (k == 0) f.copy(personId = null, personName = null) else f.copy(personId = people[k - 1].id, personName = people[k - 1].name))
+            }
+        })
+        acts.add(Lang.tr("Favourites only") + ":  " + Lang.tr(if (f.favorites) "On" else "Off") to { setFilters(f.copy(favorites = !f.favorites)) })
+        if (!f.isEmpty) acts.add(Lang.tr("Clear the filters") to { setFilters(Immich.Filters()) })
+        Popup.menu(this, Lang.tr("Filter"), acts.map { it.first }) { k -> acts[k].second() }
+    }
+
+    private fun runSearch() {
+        status.text = Lang.tr("Searching…")
+        val app = applicationContext
+        val q = query
+        val f = filters
+        val w = whose
+        val album = albumId
+        val person = personId
+        Bg.slow({ Photos.search(app, q, f, w, album, person) }) { found ->
+            if (isFinishing) return@slow
+            status.text = ""
+            if (found == null) {
+                empty("The photo server could not search",
+                    if (q.isNotBlank()) "Searching by words needs Immich's smart search (its machine learning) to be running. The filters alone work without it." else "Try again in a minute.",
+                    "Clear the search") { clearSearch() }
+                return@slow
+            }
+            showResults(found)
+        }
+    }
+
+    /** What was found, in rows of eight; the first row is the way back to all the photos. */
+    private fun showResults(found: Photos.Found) {
+        clearEmpty()
+        rows.removeAllViews()
+        if (!rowsStop) { rowsStop = true; scroll.rowsAtTop(rows, dp(22f), dp(18f)) }
+        results = found.assets
+        val what = listOfNotNull(query.takeIf { it.isNotBlank() && found.place == null }?.let { "“$it”" }, filters.copy(city = filters.city ?: found.place).describe().ifBlank { null })
+            .joinToString("  ·  ")
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(label(what, 13f, C.TEXT, bold = true).apply { maxLines = 1 })
+        bar.addView(label("  ·  " + Lang.tr("${found.assets.size} found") + if (found.more) "+" else "", 12f, C.TEXT2))
+        val clear = pill("Clear the search")
+        clear.setOnClickListener { clearSearch() }
+        bar.addView(clear, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16f) })
+        rows.addView(bar, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(6f) })
+        if (found.assets.isEmpty()) {
+            rows.addView(label("Nothing found. Other words, or fewer filters?", 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(14f) })
+            heroTitle.text = ""
+            heroMeta.text = ""
+            clear.requestFocus()
+            return
+        }
+        val list = found.assets
+        var from = 0
+        while (from < list.size) {
+            val until = minOf(list.size, from + 8)
+            val line = newLine().second
+            for (i in from until until) {
+                val a = list[i]
+                val card = PhotoCard(this, a.id, badge = if (a.video) ("▶ " + (a.length ?: "")).trim() else null)
+                card.setOnClickListener { PhotoViewerActivity.open(this, list, i, slideshow = false) }
+                card.setOnLongClickListener { photoMenu(list, i); true }
+                card.setOnFocusChangeListener { v, f ->
+                    Look.grow(v, f, 1.08f)
+                    card.focused(f)
+                    if (f) { near(line, line.indexOfChild(v)); heroPhoto(a); nearBelow(line) }
+                }
+                line.addView(card, LinearLayout.LayoutParams(widthOf(a), cardH).apply { if (i > from) leftMargin = dp(10f) })
+            }
+            // the first two rows' pictures straight away, the others as the cursor comes near
+            if (from < 16) near(line, 0)
+            from = until
+        }
+        rows.post { firstCard()?.requestFocus() }
+    }
+
+    /** The pictures of the next two rows below [line], before the cursor gets there. */
+    private fun nearBelow(line: LinearLayout) {
+        val at = (0 until rows.childCount).indexOfFirst { (rows.getChildAt(it) as? RowScroller)?.getChildAt(0) === line }
+        if (at < 0) return
+        var found = 0
+        for (i in at + 1 until rows.childCount) {
+            val next = (rows.getChildAt(i) as? RowScroller)?.getChildAt(0) as? LinearLayout ?: continue
+            near(next, 0)
+            if (++found == 2) break
+        }
     }
 
     companion object {

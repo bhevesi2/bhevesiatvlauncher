@@ -48,6 +48,25 @@ object Lang {
 
     private val words: Map<String, String> = mapOf(
         // the photos (Immich)
+        "Filter" to "Szűrés",
+        "Searching…" to "Keresés…",
+        "Photos and videos" to "Fotók és videók",
+        "Photos only" to "Csak fotók",
+        "Videos only" to "Csak videók",
+        "Year" to "Év",
+        "Any" to "Bármelyik",
+        "Place" to "Hely",
+        "Anyone" to "Bárki",
+        "Favourites" to "Kedvencek",
+        "Favourites only" to "Csak a kedvencek",
+        "Clear the filters" to "Szűrők törlése",
+        "Clear the search" to "Keresés törlése",
+        "No places known yet" to "Még nincs ismert hely",
+        "What is in the photo: dog in the snow, birthday cake, beach; or a place" to "Mi van a fotón: kutya a hóban, születésnapi torta, strand; vagy egy hely",
+        "The photo server could not search" to "A fotószerver nem tudott keresni",
+        "Searching by words needs Immich's smart search (its machine learning) to be running. The filters alone work without it." to "A szavas kereséshez az Immich okos keresésének (gépi tanulásának) futnia kell. A szűrők enélkül is működnek.",
+        "Try again in a minute." to "Próbáld újra egy perc múlva.",
+        "Nothing found. Other words, or fewer filters?" to "Nincs találat. Más szavakkal vagy kevesebb szűrővel?",
         "Slideshow" to "Diavetítés",
         "Photos are not set up yet" to "A fotók még nincsenek beállítva",
         "Connect the photo server (Immich) in Settings › Media › Photos." to "Csatlakoztasd a fotószervert (Immich) a Beállítások › Média › Fotók alatt.",
@@ -1153,6 +1172,7 @@ object Lang {
 
     /** Texts with something in them: whole-text patterns, the parts in brackets kept. */
     private val rules: List<Pair<Regex, (List<String>) -> String>> = listOf(
+        Regex("(\\d+) found") to { g -> "${g[1]} találat" },
         Regex("(\\d+) photos") to { g -> "${g[1]} fotó" },
         Regex("(\\d+) more") to { g -> "még ${g[1]}" },
         Regex("(\\d+) years ago") to { g -> "${g[1]} éve" },
