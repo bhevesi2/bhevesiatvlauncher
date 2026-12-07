@@ -13,7 +13,7 @@ import org.videolan.libvlc.util.VLCVideoLayout
  * through [LocalStream]; the picture goes into a [VLCVideoLayout]. Only the player's process uses
  * it, and only when a film needs it (the engine is loaded then, not before).
  */
-class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val events: (Event) -> Unit) : java.io.Closeable {
+class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: List<String> = emptyList(), private val events: (Event) -> Unit) : java.io.Closeable {
     /** What the screen needs to know, on the main thread. */
     sealed class Event {
         object Playing : Event()
@@ -32,7 +32,7 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val events: (E
         "--codec=mediacodec_ndk,mediacodec_jni,all",
         "--subsdec-encoding=Windows-1250",
         "-v"
-    ))
+    ) + audio)
     private val player = MediaPlayer(vlc)
     val stream = LocalStream(app)
 
@@ -57,11 +57,30 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val events: (E
         m.addOption(":network-caching=3000")
         m.addOption(":file-caching=3000")
         if (at > 0) m.addOption(":start-time=" + (at / 1000.0))
+        // the levelling's options for this film too (the gain differs film by film)
+        for (o in audio) m.addOption(":" + o.removePrefix("--"))
         player.setMedia(m)
         m.release()
         // 0: a subtitle file (IMedia.Slave.Type.Subtitle)
         for ((uri, subName) in subtitles) player.addSlave(0, Uri.parse(stream.url(uri, subName)), false)
         player.play()
+    }
+
+    companion object {
+        /**
+         * VLC's own levelling for a film: its gain when its level is known, else VLC's volume
+         * normaliser; night mode adds VLC's compressor.
+         */
+        fun levelling(mode: String, gainDb: Double?): List<String> {
+            if (mode == hu.otthon.launcher.core.Loudness.OFF) return emptyList()
+            val filters = ArrayList<String>()
+            if (mode == hu.otthon.launcher.core.Loudness.NIGHT) filters.add("compressor")
+            if (gainDb == null) filters.add("normvol")
+            val out = ArrayList<String>()
+            if (gainDb != null) out.add("--gain=" + "%.3f".format(java.util.Locale.US, hu.otthon.launcher.core.Loudness.linear(gainDb).coerceIn(0.1, 8.0)))
+            if (filters.isNotEmpty()) out.add("--audio-filter=" + filters.joinToString(":"))
+            return out
+        }
     }
 
     val playing get() = player.isPlaying()

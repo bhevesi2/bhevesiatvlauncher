@@ -24,6 +24,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioCapabilities
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import hu.otthon.launcher.core.Loudness
+import hu.otthon.launcher.media.Levelling
+import hu.otthon.launcher.media.LevelProcessor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -90,6 +96,9 @@ class PlayerActivity : Activity() {
      * that TV from the start, once it has helped there.
      */
     private var mend = false
+    /** Volume levelling in the sound path (Settings › Library, ▲): null when it is off. */
+    private var level: LevelProcessor? = null
+    private var levelMode = Loudness.OFF
     /** The built-in engine was chosen by hand for this film: no handing over to VLC by itself. */
     private var chosen = false
     private var index = 0
@@ -156,7 +165,19 @@ class PlayerActivity : Activity() {
             val fit = all.filter { c -> c.name !in skip && (mime == MimeTypes.VIDEO_DOLBY_VISION || !dolbyVisionDecoder(c.name)) }
             fit.ifEmpty { all.filter { it.name !in skip }.ifEmpty { all } }
         }
-        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true).setMediaCodecSelector(selector)
+        // volume levelling: the sound decoded here (not passed on as Dolby/DTS) and levelled on its way out
+        levelMode = Levelling.mode(this)
+        val lv = if (levelMode != Loudness.OFF) LevelProcessor().also { it.night = levelMode == Loudness.NIGHT } else null
+        level = lv
+        val renderers = (if (lv == null) DefaultRenderersFactory(this) else object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                    .setAudioProcessors(arrayOf(lv))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }).setEnableDecoderFallback(true).setMediaCodecSelector(selector)
         // a bigger buffer than the default for films from the NAS, as much as the player's memory allows,
         // and less on the TVs with less memory (the home screen must stay alive behind the film)
         val heap = Runtime.getRuntime().maxMemory()
@@ -256,8 +277,12 @@ class PlayerActivity : Activity() {
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
-        Bg.slow({ Sidecars.find(this, src, it.path) }) { found ->
+        val levelled = level != null
+        Bg.slow({ Sidecars.find(this, src, it.path) to (if (levelled) Levelling.gainFor(this, it.source, it.path) else null) }) { got ->
             if (isFinishing || item?.id != it.id) return@slow
+            val found = got?.first
+            // the film's own level when it was measured; else the levelling follows what it hears
+            level?.film(got?.second)
             val subs = (found ?: emptyList()).map { (path, mime) ->
                 MediaItem.SubtitleConfiguration.Builder(LibraryDataSource.uriOf(src, path)).setMimeType(mime)
                     .setLanguage(if (path.lowercase().contains(".hu.") || path.lowercase().contains(".hun.")) "hu" else null)
@@ -289,7 +314,37 @@ class PlayerActivity : Activity() {
         show()
     }
 
+    /** What the levelling heard of the film: kept as its level when it heard enough. */
+    private fun rememberLevel() {
+        val lv = level ?: return
+        val it = item ?: return
+        val (lufs, seconds) = lv.heard()
+        val app = applicationContext
+        try { writer.execute { Levelling.played(app, it.source, it.path, lufs, seconds) } } catch (e: Exception) { }
+    }
+
+    /** ▲ › Volume levelling: between night mode and not at once; on or off starts the film again where it is (the sound path changes). */
+    private fun chooseLevelling() {
+        val names = Levelling.NAMES.map { (m, n) -> (if (m == levelMode) "● " else "") + Lang.tr(n) }
+        Popup.menu(this, Lang.tr("Volume levelling"), names) { which ->
+            val mode = Levelling.NAMES.getOrNull(which)?.first ?: return@menu
+            if (mode == levelMode) return@menu
+            Levelling.setMode(this, mode)
+            val lv = level
+            if (lv != null && mode != Loudness.OFF) { lv.night = mode == Loudness.NIGHT; levelMode = mode; return@menu }
+            rememberLevel()
+            save()
+            handedOver = true
+            startActivity(Intent(this, PlayerActivity::class.java)
+                .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
+                .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("mend", mend).putExtra("chosen", chosen))
+            overridePendingTransition(0, 0)
+            finish()
+        }
+    }
+
     private fun ended() {
+        rememberLevel()
         PlayerLog.w(this, "ended at ${player.currentPosition} of ${player.duration} ms")
         item?.let { store(it.id, player.duration, player.duration) }
         if (index + 1 < queue.size) { index++; start(0L) } else finish()
@@ -536,6 +591,8 @@ class PlayerActivity : Activity() {
         // the engine, by hand: this film plays with VLC's from now on
         names.add(Lang.tr("Engine: built-in  ·  switch to VLC"))
         actions.add { toVlc("chosen by hand") }
+        names.add(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(levelMode)))
+        actions.add { chooseLevelling() }
         for (g in player.currentTracks.groups) {
             if (g.type != M3.TRACK_TYPE_AUDIO && g.type != M3.TRACK_TYPE_TEXT) continue
             for (i in 0 until g.length) {
@@ -624,6 +681,7 @@ class PlayerActivity : Activity() {
         PlayerLog.w(this, "closed at ${try { player.currentPosition } catch (e: Exception) { -1 }} ms" + if (handedOver) " (started again)" else "")
         main.removeCallbacksAndMessages(null)
         save()
+        if (!handedOver) rememberLevel()
         player.release()
         Thread { SharePool.closeAll() }.start()
         if (!handedOver) hu.otthon.launcher.media.Frames.playerEnds(this)

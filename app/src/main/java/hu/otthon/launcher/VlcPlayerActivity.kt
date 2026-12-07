@@ -21,6 +21,8 @@ import hu.otthon.launcher.media.FrameRate
 import hu.otthon.launcher.media.Frames
 import hu.otthon.launcher.media.LibraryDataSource
 import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.core.Loudness
+import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.PlayerLog
 import hu.otthon.launcher.media.ProgressLine
 import hu.otthon.launcher.media.SharePool
@@ -98,7 +100,11 @@ class VlcPlayerActivity : Activity() {
         setContentView(root)
 
         engine = try {
-            VlcEngine(this, layout) { e -> main.post { onEngine(e) } }
+            // the levelling as the first film needs it (VLC's own gain, normaliser and compressor)
+            val first = queue.getOrNull(index)?.let { id -> MediaLib.item(this, id) }
+            val mode = Levelling.mode(this)
+            val gain = if (mode != Loudness.OFF && first != null) Levelling.gainFor(this, first.source, first.path) else null
+            VlcEngine(this, layout, VlcEngine.levelling(mode, gain)) { e -> main.post { onEngine(e) } }
         } catch (e: Throwable) {
             // the engine's native part could not be loaded on this TV
             PlayerLog.w(this, "VLC engine can't start: $e")
@@ -265,11 +271,29 @@ class VlcPlayerActivity : Activity() {
         // the engine, by hand: back to the built-in one, for this film from now on
         names.add(Lang.tr("Engine: VLC  ·  switch to built-in"))
         actions.add { toBuiltIn() }
+        val mode = Levelling.mode(this)
+        names.add(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(mode)))
+        actions.add { chooseLevelling(mode) }
         for (t in e.soundTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Sound") + ": " + t.name); actions.add(t.choose) }
         for (t in e.subtitleTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Subtitles") + ": " + t.name); actions.add(t.choose) }
         names.add(Lang.tr("Subtitles off"))
         actions.add { e.subtitlesOff() }
         Popup.menu(this, Lang.tr("Sound and subtitles"), names) { which -> actions.getOrNull(which)?.invoke() }
+    }
+
+    /** ▲ › Volume levelling: the film starts again where it is, with the new setting (VLC takes it at the start). */
+    private fun chooseLevelling(now: String) {
+        val names = Levelling.NAMES.map { (m, n) -> (if (m == now) "● " else "") + Lang.tr(n) }
+        Popup.menu(this, Lang.tr("Volume levelling"), names) { which ->
+            val mode = Levelling.NAMES.getOrNull(which)?.first ?: return@menu
+            if (mode == now) return@menu
+            Levelling.setMode(this, mode)
+            save()
+            handedOver = true
+            open(this, queue, index, engine?.position ?: 0L)
+            overridePendingTransition(0, 0)
+            finish()
+        }
     }
 
     private fun toBuiltIn() {

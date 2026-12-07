@@ -30,6 +30,7 @@ class FrameJob : JobService() {
             if (Frames.lookingThrough(app)) soon(app)
             return false
         }
+        val began = System.currentTimeMillis()
         worker = Thread({
             try {
                 val waits = if (MediaLib.sources(app).isEmpty()) "no folders" else Frames.busyWhy(app)
@@ -45,12 +46,20 @@ class FrameJob : JobService() {
                         Frames.noteRun(app, "made $made")
                         if (made > 0) android.util.Log.i("OtthonMedia", "pictures made from the frames of $made titles")
                     }
+                    // then the films' levels for the volume levelling, in what is left of the run (the system allows ten minutes)
+                    val left = 9 * 60_000L - (System.currentTimeMillis() - began)
+                    if (Levelling.on(app) && left > 30_000 && !Frames.busy(app)) {
+                        mine = true
+                        val measured = Levelling.measureSome(app, left)
+                        mine = false
+                        if (measured > 0) android.util.Log.i("OtthonMedia", "levels measured: $measured")
+                    }
                 }
             } catch (e: Throwable) {
                 if (e is OutOfMemoryError) MediaLib.trim()
                 CrashLog.note(e, "FrameJob")
             } finally {
-                if (Frames.lookingThrough(app) && MediaLib.sources(app).isNotEmpty()) soon(app)
+                if ((Frames.lookingThrough(app) || Levelling.pending) && MediaLib.sources(app).isNotEmpty()) soon(app)
                 jobFinished(params, false)
             }
         }, "frames").apply { priority = Thread.MIN_PRIORITY; start() }

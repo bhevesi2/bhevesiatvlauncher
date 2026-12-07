@@ -104,6 +104,7 @@ object TvState {
             .put("reco_images", RecoDisk.sizeReport())
             .put("player_log", hu.otthon.launcher.media.PlayerLog.tail(ctx, 8))
             .put("frames", hu.otthon.launcher.media.Frames.status(ctx))
+            .put("levelling", hu.otthon.launcher.media.Levelling.status(ctx))
             .put("updated", java.time.OffsetDateTime.now().withNano(0).toString())
         try {
             client.setState(entity(ctx, cfg), st, a)

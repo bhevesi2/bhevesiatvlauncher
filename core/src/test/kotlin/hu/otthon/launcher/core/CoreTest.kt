@@ -329,4 +329,46 @@ class CoreTest {
         assertEquals(90L to 99L, S.range("bytes=-10", 100))
         assertEquals(10L to 99L, S.range("bytes=10-500", 100))
     }
+
+    @Test
+    fun loudnessAsBroadcastingMeasuresIt() {
+        fun sine(rate: Int, ch: Int, amp: Double, seconds: Double): FloatArray {
+            val n = (rate * seconds).toInt()
+            return FloatArray(n * ch) { i -> (amp * Math.sin(2 * Math.PI * 997.0 * (i / ch) / rate)).toFloat() }
+        }
+        // a full-scale 997 Hz sine in one channel is -3.01 LUFS (BS.1770's own check)
+        val m = Loudness.Meter(48000, 1)
+        m.feed(sine(48000, 1, 1.0, 10.0), 480000)
+        assertEquals(-3.01, m.integrated()!!, 0.1)
+        // in both channels at -20 dBFS: -20 + 3 - 3.01
+        val st = Loudness.Meter(44100, 2)
+        st.feed(sine(44100, 2, Loudness.linear(-20.0), 10.0), 441000)
+        assertEquals(-20.0, st.integrated()!!, 0.15)
+        // silence between does not pull it down (the gates), a jump does not break it
+        val g = Loudness.Meter(48000, 1)
+        g.feed(sine(48000, 1, Loudness.linear(-20.0), 5.0), 240000)
+        g.gap()
+        g.feed(FloatArray(240000), 240000)
+        g.feed(sine(48000, 1, Loudness.linear(-20.0), 5.0), 240000)
+        assertEquals(-23.01, g.integrated()!!, 0.15)
+        // too little: no answer
+        val short = Loudness.Meter(48000, 1)
+        short.feed(sine(48000, 1, 1.0, 1.0), 48000)
+        assertEquals(null, short.integrated())
+        // the gain, kept within 10 dB
+        assertEquals(3.0, Loudness.gainDb(-26.0), 1e-9)
+        assertEquals(10.0, Loudness.gainDb(-45.0), 1e-9)
+        assertEquals(-10.0, Loudness.gainDb(-5.0), 1e-9)
+        // following a film's level while it plays: slowly, and only after half a minute
+        assertEquals(0.0, Loudness.follow(0.0, -30.0, 10.0), 1e-9)
+        assertEquals(0.5, Loudness.follow(0.0, -30.0, 60.0), 1e-9)
+        // night mode: nothing below the threshold, two thirds of what is above it off
+        assertEquals(0.0, Loudness.compress(-30.0), 1e-9)
+        assertEquals(-6.0, Loudness.compress(-17.0), 1e-9)
+        // the soft limit: never past full scale
+        assertEquals(0.5f, Loudness.soft(0.5f), 0f)
+        assertTrue(Loudness.soft(3f) <= 1f && Loudness.soft(-3f) >= -1f)
+        assertEquals(6, Loudness.weights(6).size)
+        assertEquals(5, Loudness.sampleTimes(100 * 60_000L).size)
+    }
 }

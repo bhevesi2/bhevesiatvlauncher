@@ -312,37 +312,16 @@ object Frames {
             (if (metered) ", network metered (the background run waits for an unmetered one)" else "")
     }
 
-    /** A file on the NAS read for the frame grabber: only the parts it asks for, and no more than the budget. */
-    private class SmbSource(private val share: MediaLib.SmbShare, path: String) : MediaDataSource() {
-        private val file = share.share.openFile(path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
-        private val length = file.fileInformation.standardInformation.endOfFile
-        var read = 0L
-
-        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
-            if (stop || position >= length) return -1
-            if (read > FramePick.BUDGET * 2) throw java.io.IOException("read enough of it")
-            val n = file.read(buffer, position, offset, minOf(size.toLong(), length - position).toInt())
-            if (n > 0) read += n
-            return n
-        }
-
-        override fun getSize() = length
-        override fun close() {
-            try { file.close() } catch (e: Exception) { }
-            share.close()
-        }
-    }
-
     /** The best of a few frames of the item's file, its black bars cut off; null when it cannot be read. */
     private fun grab(ctx: Context, item: MediaLib.Item): Bitmap? {
         val src = MediaLib.sources(ctx).firstOrNull { it.id == item.source } ?: return null
         val r = MediaMetadataRetriever()
-        var smb: SmbSource? = null
+        var smb: SmbMediaSource? = null
         try {
             if (src.kind == "usb") r.setDataSource(item.path)
             else {
                 val share = try { MediaLib.openShare(ctx, src) } catch (e: Exception) { throw Unreachable("can't reach ${src.host}: $e") }
-                smb = try { SmbSource(share, item.path) } catch (e: Exception) {
+                smb = try { SmbMediaSource(share, item.path, FramePick.BUDGET * 2) { stop } } catch (e: Exception) {
                     share.close()
                     // the file itself gone or locked: this film's; the connection dropped: nobody's
                     if (e.toString().contains("NOT_FOUND", true) || e.toString().contains("ACCESS_DENIED", true)) throw e
