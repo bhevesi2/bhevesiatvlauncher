@@ -4,7 +4,6 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import hu.otthon.launcher.tv.AmpRemote
-import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.Ha
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.core.HomeSlots
@@ -12,7 +11,6 @@ import hu.otthon.launcher.kids.Kids
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.storage.NasSource
 import hu.otthon.launcher.core.Schema
-import hu.otthon.launcher.ui.label
 
 data class HaItem(
     val entity: String,
@@ -153,6 +151,9 @@ data class Config(
             "org.videolan.vlc"
         )
 
+        /** Christmas decorations on (the focus glow's lights, the winter scenes): read by the UI, set here. */
+        @Volatile var festive = false
+
         fun load(ctx: Context): Config {
             ConfigStore.migrate(ctx)
             return parse(ConfigStore.read(ctx))
@@ -166,7 +167,7 @@ data class Config(
             json.optJSONObject(S.INPUT_NAMES)?.let { o -> o.keys().forEach { k -> names[k] = o.optString(k) } }
             val animations = S.animations.get(json)
             Motion.level = when (animations) { "off" -> Motion.OFF; "reduced" -> Motion.REDUCED; else -> Motion.FULL }
-            FocusGlide.festive = S.christmas.get(json)
+            festive = S.christmas.get(json)
             Lang.set(S.language.get(json))
             return Config(
                 haUrl = S.haUrl.get(json),

@@ -288,7 +288,7 @@ object Reco {
     private val staleUris = HashSet<String>()
 
     private fun stale(uri: String) {
-        synchronized(staleUris) { staleUris.add(uri) }
+        synchronized(staleUris) { if (staleUris.size > 500) staleUris.clear(); staleUris.add(uri) }
         synchronized(pictures) { pictures.keys.removeAll { it.startsWith("$uri#") } }
     }
 

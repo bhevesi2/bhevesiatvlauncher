@@ -186,6 +186,10 @@ class PopupService : Service() {
     }
 
     override fun onCreate() {
+        // the media parts' lines in the TV's state, and the quick panel for the colour keys (the
+        // parts' own: this service and the home screen are where they are put together)
+        hu.otthon.launcher.media.MediaReport.install()
+        hu.otthon.launcher.tv.ColorKeys.openQuick = { hu.otthon.launcher.home.QuickPanel.toggle(it) }
         super.onCreate()
         CrashLog.install(this)
         CrashLog.recover(this)

@@ -293,6 +293,7 @@ class Pre2Activity : Activity() {
         private var aUv = 0
         private var uSize = 0
         private var uScale = 0
+        private var uTex = 0
         private var vw = 1
         private var vh = 1
         private var over = false
@@ -345,6 +346,7 @@ class Pre2Activity : Activity() {
             aUv = GLES20.glGetAttribLocation(program, "aUv")
             uSize = GLES20.glGetUniformLocation(program, "uSize")
             uScale = GLES20.glGetUniformLocation(program, "uScale")
+            uTex = GLES20.glGetUniformLocation(program, "uTex")
             val t = IntArray(1)
             GLES20.glGenTextures(1, t, 0)
             tex = t[0]
@@ -388,7 +390,7 @@ class Pre2Activity : Activity() {
             GLES20.glUseProgram(program)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uTex"), 0)
+            GLES20.glUniform1i(uTex, 0)
             GLES20.glUniform2f(uSize, w.toFloat(), h.toFloat())
             GLES20.glUniform2f(uScale, maxOf(1f, dw.toFloat() / w), maxOf(1f, dh.toFloat() / h))
             quad.position(0)

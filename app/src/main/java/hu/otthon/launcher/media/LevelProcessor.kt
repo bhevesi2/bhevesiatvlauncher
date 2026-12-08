@@ -37,7 +37,8 @@ class LevelProcessor : BaseAudioProcessor() {
     fun film(gainDb: Double?) { next = arrayOf(gainDb) }
 
     override fun onConfigure(input: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (input.encoding != C.ENCODING_PCM_16BIT && input.encoding != C.ENCODING_PCM_FLOAT) throw AudioProcessor.UnhandledAudioFormatException(input)
+        // another kind of sound (24/32-bit): passed on untouched, the film still plays
+        if (input.encoding != C.ENCODING_PCM_16BIT && input.encoding != C.ENCODING_PCM_FLOAT) return AudioProcessor.AudioFormat.NOT_SET
         channels = input.channelCount
         rate = input.sampleRate
         floatPcm = input.encoding == C.ENCODING_PCM_FLOAT
@@ -79,17 +80,18 @@ class LevelProcessor : BaseAudioProcessor() {
         val up = 1.0 - Math.exp(-1.0 / (0.01 * rate))
         val down = 1.0 - Math.exp(-1.0 / (0.3 * rate))
         var i = 0
+        var squash = 1.0
         for (f in 0 until frames) {
             gain += (want - gain) * glide
-            var g = gain
             if (night) {
                 var e = 0.0
                 for (c in 0 until channels) { val x = buf[i + c] * gain; e += x * x }
                 e /= channels
                 env += (e - env) * (if (e > env) up else down)
-                val levelDb = if (env > 1e-12) 10.0 * log10(env) else -120.0
-                g *= Loudness.linear(Loudness.compress(levelDb))
+                // the compressor's gain worked out every 32 frames (under a millisecond): its log and power are not per sample
+                if (f and 31 == 0) squash = Loudness.linear(Loudness.compress(if (env > 1e-12) 10.0 * log10(env) else -120.0))
             }
+            val g = if (night) gain * squash else gain
             for (c in 0 until channels) {
                 buf[i] = Loudness.soft((buf[i] * g).toFloat())
                 i++

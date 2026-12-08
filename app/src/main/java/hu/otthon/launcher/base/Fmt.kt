@@ -2,8 +2,6 @@ package hu.otthon.launcher.base
 
 import org.json.JSONObject
 import java.util.Locale
-import hu.otthon.launcher.ui.chip
-import hu.otthon.launcher.ui.label
 
 /** Turns Home Assistant states into short, readable text. */
 object Fmt {

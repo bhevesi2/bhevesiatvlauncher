@@ -40,7 +40,10 @@ object MusicInfo {
 
     private const val ADB = "https://www.theaudiodb.com/api/v1/json/123/"
     private const val WEEK = 7 * 24 * 3600_000L
-    private val memory = HashMap<String, Info?>()
+    // the last few hundred artists and albums: the launcher runs for weeks, a large music library would only grow it
+    private val memory = object : LinkedHashMap<String, Info?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Info?>?) = size > 400
+    }
     private val gate = Any()
     private var lastAdb = 0L
 

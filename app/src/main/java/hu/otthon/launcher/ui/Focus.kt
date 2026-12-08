@@ -114,9 +114,8 @@ class FocusGlide private constructor(private val host: View) {
             shapes[v] = Shape(radius, outset)
         }
 
-        /** Christmas: the glow around app tiles becomes a string of twinkling fairy lights. */
-        @Volatile
-        var festive = false
+        /** Christmas: the glow around app tiles becomes a string of twinkling fairy lights (the setting is kept in [hu.otthon.launcher.base.Config]). */
+        val festive: Boolean get() = hu.otthon.launcher.base.Config.festive
 
         /** The bulbs' colours, in the order they hang on the string. */
         private val BULBS = intArrayOf(

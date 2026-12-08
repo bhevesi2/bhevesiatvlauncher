@@ -11,7 +11,6 @@ import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.KeyService
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.PopupService
-import hu.otthon.launcher.home.QuickPanel
 import hu.otthon.launcher.core.Schema
 
 /**
@@ -21,6 +20,12 @@ import hu.otthon.launcher.core.Schema
  * [KeyService] (an accessibility service, switched on over ADB) catches them first.
  */
 object ColorKeys {
+    /**
+     * Opens or closes the quick settings in one of the launcher's own screens: the home screen
+     * hands it in (the quick panel is the home screen's part), the TV's settings until then.
+     */
+    @Volatile var openQuick: (android.content.Context) -> Unit = { hu.otthon.launcher.apps.Apps.openSystemSettings(it) }
+
     /** Config key, name shown in Settings, key code. */
     val KEYS = listOf(
         Triple("red", "Red button", KeyEvent.KEYCODE_PROG_RED),
@@ -50,7 +55,7 @@ object ColorKeys {
         if (item.entity == QUICK) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 // from the button service's own process the panel opens in the main process
-                if (ctx is KeyService) PopupService.quick(ctx) else QuickPanel.toggle(ctx)
+                if (ctx is KeyService) PopupService.quick(ctx) else openQuick(ctx)
             }
             return true
         }
@@ -143,7 +148,7 @@ object SettingsKey {
         if (cfg.settingsKey == "auto" || cfg.settingsKey == "quick") {
             android.util.Log.i("OtthonQuick", "gear ${event.keyCode} in ${ctx.javaClass.simpleName}")
             // from the button service's own process: the panel opens in the main process
-            if (ctx is KeyService) PopupService.quick(ctx) else QuickPanel.toggle(ctx)
+            if (ctx is KeyService) PopupService.quick(ctx) else ColorKeys.openQuick(ctx)
             return true
         }
         for (i in intents(cfg)) {

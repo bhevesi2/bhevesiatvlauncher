@@ -10,7 +10,6 @@ import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Prefs
-import hu.otthon.launcher.media.RecoDisk
 import hu.otthon.launcher.ui.label
 
 /**
@@ -77,6 +76,12 @@ object TvState {
     } catch (e: Exception) { null }?.trim()?.takeIf { it.isNotBlank() } ?: Build.MODEL
 
     /** Sends the state when it changed, or when five minutes passed. Background thread only. */
+    /** Lines the other parts add to the TV's state (the library's work, the player's log…), by name. */
+    private val extras = java.util.concurrent.ConcurrentHashMap<String, (Context) -> Any>()
+
+    /** A part's own line in the TV's state in Home Assistant, worked out at each report. */
+    fun extra(name: String, value: (Context) -> Any) { extras[name] = value }
+
     fun report(ctx: Context, cfg: Config, client: HaApi, force: Boolean = false) {
         if (!cfg.reportState) return
         val st = state(ctx)
@@ -101,11 +106,8 @@ object TvState {
             .put("crashes_24h", crashes)
             .put("last_crash", lastCrash ?: "")
             .put("notifications", Inbox.list(ctx).size)
-            .put("reco_images", RecoDisk.sizeReport())
-            .put("player_log", hu.otthon.launcher.media.PlayerLog.tail(ctx, 8))
-            .put("frames", hu.otthon.launcher.media.Frames.status(ctx))
-            .put("levelling", hu.otthon.launcher.media.Levelling.status(ctx))
             .put("updated", java.time.OffsetDateTime.now().withNano(0).toString())
+        for ((k, f) in extras) try { a.put(k, f(ctx)) } catch (e: Exception) { }
         try {
             client.setState(entity(ctx, cfg), st, a)
             sent = st

@@ -126,12 +126,34 @@ object QuickPanel {
         android.util.Log.i("OtthonQuick", "shown (type $type)")
         root = view
         wm = manager
+        // in an activity's own window (no overlay allowed): closed with that activity, or its window
+        // and the activity itself would be kept by this object
+        if (ctx is Activity && type == WindowManager.LayoutParams.TYPE_APPLICATION) watch(ctx)
         shownAt = System.currentTimeMillis()
         view.enter()
         poke()
     }
 
+    private var owner: java.lang.ref.WeakReference<Activity>? = null
+    private var watching = false
+
+    private fun watch(act: Activity) {
+        owner = java.lang.ref.WeakReference(act)
+        if (watching) return
+        watching = true
+        act.application.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(a: Activity) { if (owner?.get() === a) hide() }
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) {}
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) {}
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+        })
+    }
+
     fun hide() {
+        owner = null
         val v = root ?: return
         root = null
         LandscapeView.hold(false)

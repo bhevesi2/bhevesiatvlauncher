@@ -212,6 +212,8 @@ object Frames {
         dir(ctx).mkdirs()
         var made = 0
         var cut = false
+        // the folders once for the run (each read is a JSON parse), not once per title
+        val sources = MediaLib.sources(ctx)
         for (t in wanting(ctx)) {
             if (made >= max || stop || System.currentTimeMillis() > until || busy(ctx)) { cut = true; break }
             if (backdropFile(ctx, t.key).exists()) continue
@@ -220,7 +222,7 @@ object Frames {
             if (!whole && items.none { it.id > upto }) continue
             val item = items.firstOrNull() ?: continue
             // a folder not set up on this TV (any more): not this film's fault, nothing kept against it
-            if (MediaLib.sources(ctx).none { it.id == item.source }) continue
+            if (sources.none { it.id == item.source }) continue
             val mtime = MediaLib.mtime(ctx, item.id)
             val failed = failedFile(ctx, t.key)
             var tries = 0
