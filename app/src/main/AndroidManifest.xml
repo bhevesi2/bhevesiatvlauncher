@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- the built-in music player: plays on with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- the streaming apps' recommendation rows, as the Google TV home reads them -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- the film library: films on USB drives plugged into the TV (granted over ADB) -->
@@ -178,6 +181,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!-- the built-in music player (a Music Assistant player), in a process of its own -->
+        <service
+            android:name=".audio.SlimService"
+            android:exported="false"
+            android:process=":audio"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- the library's background work: pictures made from the frames of the films nobody knows -->
         <service

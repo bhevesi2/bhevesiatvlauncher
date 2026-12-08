@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.audio.BuiltIn
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -722,6 +723,7 @@ class HomeActivity : Activity() {
         resumed = true
         reload()
         ServiceKeeper.ensure(this, cfg)
+        if (BuiltIn.on(this)) BuiltIn.apply(this)
         LocalAdb.askOnce(this) { resumed && !isFinishing }
         CrashLog.showIfAny(this)
         critters?.setCount(cfg.critters, cfg.christmas)

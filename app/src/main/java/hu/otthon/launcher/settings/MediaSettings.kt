@@ -1,6 +1,8 @@
 package hu.otthon.launcher.settings
 
 import android.content.Intent
+import hu.otthon.launcher.audio.BuiltIn
+import hu.otthon.launcher.audio.UsbOut
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
@@ -31,6 +33,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     override fun sub(key: String): Pair<String, () -> Unit>? = when (key) {
         "photos" -> "Photos" to { photos.page() }
+        "music" -> "Built-in music player" to { builtInPage() }
         else -> null
     }
 
@@ -118,6 +121,8 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     toast("Fetching the stories in the background…")
                     render(focusedRow() ?: 0)
                 }
+                go("music", "Built-in music player", if (BuiltIn.on(this)) BuiltIn.name(this) else Lang.tr("Off"))
+                note("This TV as a Music Assistant player of its own, through its own sound output; bit-perfect to a USB DAC on Android 14.")
             }
             section("Photos")
             go("photos", "Photos", photos.summary())
@@ -146,5 +151,63 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             }
             note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
     }
+    }
+
+    /** The built-in music player: this TV as a Music Assistant player, bit-perfect to a USB DAC where Android allows it. */
+    fun builtInPage() {
+        with(ui) {
+            note("This TV becomes a Music Assistant player of its own: whatever Music Assistant plays (the music on the Network Storage, Qobuz, Tidal, YouTube Music, Spotify…) comes out of the TV's own sound output, or a USB DAC plugged into it. In the music screen it is the first player; any other Music Assistant player can still be chosen there.")
+            toggle("Built-in player", BuiltIn.on(this)) { on -> BuiltIn.set(this, on = on); render(focusedRow() ?: 0) }
+            if (!BuiltIn.on(this)) return
+            val st = BuiltIn.status(this)
+            row("State", builtInState(st)) { render(focusedRow() ?: 0) }
+            row("Name in Music Assistant", BuiltIn.name(this)) {
+                Popup.text(this, "Name in Music Assistant", BuiltIn.name(this)) { v ->
+                    if (v.isNotBlank()) { BuiltIn.set(this, name = v); render(focusedRow() ?: 0) }
+                }
+            }
+            row("Music Assistant address", BuiltIn.serverSet(this).ifBlank { (BuiltIn.server(this) ?: "?") + " · " + Lang.tr("Home Assistant's") }) {
+                Popup.text(this, "Music Assistant address", BuiltIn.serverSet(this), "Empty: the same as Home Assistant's (the add-on)") { v ->
+                    BuiltIn.set(this, server = v); render(focusedRow() ?: 0)
+                }
+            }
+            toggle("Music plays on this TV first", BuiltIn.defaultHere(this)) { on -> BuiltIn.set(this, defaultHere = on); render(focusedRow() ?: 0) }
+            note("On: the music screen always starts with this TV as the player. Off: with the one chosen last.")
+            section("Sound output")
+            toggle("Bit-perfect to a USB DAC", BuiltIn.bitPerfect(this)) { on -> BuiltIn.set(this, bitPerfect = on); render(focusedRow() ?: 0) }
+            val am = getSystemService(android.media.AudioManager::class.java)
+            val dac = UsbOut.device(am)
+            row("USB DAC", dac?.productName?.toString()?.ifBlank { null } ?: Lang.tr(if (dac == null) "None plugged in" else "Plugged in"))
+            if (android.os.Build.VERSION.SDK_INT < 34) {
+                note(Lang.tr("Bit-perfect needs Android 14; this TV has Android ") + android.os.Build.VERSION.RELEASE + Lang.tr(": the music goes through Android's mixer, resampled to its rate."))
+            } else if (dac != null) {
+                row("Bit-perfect formats", UsbOut.describe(am, dac) ?: Lang.tr("None: this TV does not offer bit-perfect for this DAC"))
+                note("While the music plays bit-perfect, the TV's volume does not change it: set the volume on the DAC or the amplifier. The TV's own sounds are not heard then.")
+            } else {
+                note("Plug in a USB DAC: songs then go to it unchanged, at their own sample rate and bit depth, in every format the DAC takes.")
+            }
+            note("In Music Assistant, in this player's settings, turn off volume normalisation, the equaliser (DSP) and the output limiter, leave flow mode off and keep FLAC as the output codec: otherwise Music Assistant changes the sound before it gets here.")
+        }
+    }
+
+    private fun builtInState(st: org.json.JSONObject): String {
+        val err = st.optString("error")
+        val fmt = st.optString("format")
+        val path = st.optString("path")
+        val s = when (st.optString("state")) {
+            "playing" -> Lang.tr("Playing")
+            "paused" -> Lang.tr("Paused")
+            "idle" -> Lang.tr("Ready, connected to Music Assistant")
+            "connecting" -> if (err.isNotBlank()) Lang.tr(err) else Lang.tr("Connecting…")
+            else -> Lang.tr("Starting…")
+        }
+        val dac = st.optString("dac")
+        val how = when {
+            path.isBlank() -> ""
+            st.optBoolean("bitperfect") -> Lang.tr("Bit-perfect") + if (dac.isNotBlank()) " · $dac" else ""
+            else -> (if (dac.isNotBlank()) "$dac · " else "") + Lang.tr("through Android's mixer (resampled)")
+        }
+        val trouble = if (err.isNotBlank() && st.optString("state") != "connecting") Lang.tr(err) else ""
+        return listOf(s, fmt, how, trouble).filter { it.isNotBlank() }.joinToString(" · ")
     }
 }

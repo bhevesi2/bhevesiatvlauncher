@@ -25,6 +25,7 @@ import hu.otthon.launcher.media.Bars
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.audio.BuiltIn
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.core.Lang
@@ -72,8 +73,8 @@ class MaActivity : PanelActivity() {
     /** A page under the one on top, and the control to give focus back to. */
     private class Under(val page: View, val focus: View?)
 
-    /** A player: entity, name to show, state. */
-    private class Player(val id: String, val name: String, val state: String)
+    /** A player: entity, name to show, state; [here] is this TV's built-in player. */
+    private class Player(val id: String, val name: String, val state: String, val here: Boolean = false)
 
     private lateinit var cfg: Config
     private var ha: HaApi? = null
@@ -1393,11 +1394,16 @@ class MaActivity : PanelActivity() {
                 "{% endfor %}{{ ns.o | tojson }}"
         )
         val arr = JSONArray(text)
+        val mine = if (BuiltIn.on(this)) BuiltIn.name(this) else null
         return (0 until arr.length()).map { i ->
             val a = arr.getJSONArray(i)
             val area = a.optString(3, "")
-            Player(a.getString(0), if (area.isNotBlank() && !a.getString(1).contains(area, true)) "${a.getString(1)} · $area" else a.getString(1), a.getString(2))
-        }
+            if (mine != null && a.getString(1).trim().equals(mine, true)) {
+                Player(a.getString(0), a.getString(1) + " · " + Lang.tr("this TV"), a.getString(2), here = true)
+            } else {
+                Player(a.getString(0), if (area.isNotBlank() && !a.getString(1).contains(area, true)) "${a.getString(1)} · $area" else a.getString(1), a.getString(2))
+            }
+        }.sortedByDescending { it.here }
     }
 
     /**
@@ -1470,7 +1476,9 @@ class MaActivity : PanelActivity() {
                 JSONArray(client.template("{{ area_entities('$adbArea') | select('in', integration_entities('music_assistant')) | select('match', 'media_player') | list | tojson }}"))
             } catch (x: Exception) { JSONArray() } else JSONArray()
             val roomIds = (0 until inRoom.length()).map { inRoom.getString(it) }
-            val pick = list.firstOrNull { it.id == saved }
+            val here = if (BuiltIn.on(this) && BuiltIn.defaultHere(this)) list.firstOrNull { it.here } else null
+            val pick = here
+                ?: list.firstOrNull { it.id == saved }
                 ?: list.firstOrNull { it.id in roomIds }
                 ?: list.firstOrNull { it.state == "playing" }
                 ?: list.firstOrNull()
