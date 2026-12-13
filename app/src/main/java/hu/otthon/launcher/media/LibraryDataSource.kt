@@ -51,8 +51,8 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
             var s = SharePool.take(ctx, src)
             val f = try { openOn(s, path) } catch (e: Exception) {
                 // the kept connection may have gone stale (the NAS slept): once more, on a new one
-                s.close()
-                s = MediaLib.openShare(ctx, src)
+                s.closeLater()
+                s = MediaLib.openPlayerShare(ctx, src)
                 openOn(s, path)
             }
             share = s
@@ -104,11 +104,13 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
 
     /** A new connection and the file opened again on it (the old one is not kept). */
     private fun reconnect() {
-        try { smbFile?.close() } catch (e: Exception) { }
+        // the old one is closed in the background: on a dropped connection that waited 20 s each time
+        val old = share
+        val oldFile = smbFile
         smbFile = null
-        try { share?.close() } catch (e: Exception) { }
         share = null
-        val s = MediaLib.openShare(ctx, src ?: throw java.io.IOException("No source"))
+        Thread({ try { oldFile?.close() } catch (e: Exception) { }; old?.close() }, "otthon-smb-close").apply { isDaemon = true }.start()
+        val s = MediaLib.openPlayerShare(ctx, src ?: throw java.io.IOException("No source"))
         share = s
         smbFile = openOn(s, path ?: "")
         PlayerLog.w(ctx, "connected again")
@@ -120,7 +122,13 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
         ahead = null
         var got = -1
         if (a != null) {
-            val ready = try { a.get() } catch (e: Exception) {
+            val ready = try { a.get() } catch (e: InterruptedException) {
+                // the player gave up this read (a seek): the read ahead goes on writing into spare
+                // without us, so spare is left to it and a new one is taken
+                abandon(a)
+                Thread.currentThread().interrupt()
+                throw java.io.InterruptedIOException("seek")
+            } catch (e: Exception) {
                 PlayerLog.w(ctx, "read ahead at $aheadAt failed: ${e.cause ?: e}")
                 -1
             }   // also waits for it to stop writing into spare
@@ -172,11 +180,27 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
 
     override fun getUri(): Uri? = uri
 
+    /**
+     * A read ahead that is no longer waited for may still be writing into [spare]: that buffer is
+     * left to it and the next read ahead gets a new one. (Sharing it was how, after a few seeks,
+     * the bytes of an old read could land in the middle of the new one: the film stuck loading.)
+     */
+    private fun abandon(a: java.util.concurrent.Future<Int>) {
+        if (!a.isDone) spare = ByteArray(BLOCK)
+    }
+
     override fun close() {
-        // the block being read ahead finishes first: its file is closed next
-        try { ahead?.get(5, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
+        // the block being read ahead finishes first: its file is closed next. A seek closes this
+        // on the player's interrupted thread, where waiting stops at once: then it is abandoned.
+        ahead?.let { a ->
+            try { a.get(5, java.util.concurrent.TimeUnit.SECONDS) }
+            catch (e: InterruptedException) { Thread.currentThread().interrupt() }
+            catch (e: Exception) { }
+            abandon(a)
+        }
         ahead = null
-        try { smbFile?.close() } catch (e: Exception) { }
+        // on a dropped connection closing the file would only wait for its timeout (a seek would wait with it)
+        if (share?.alive != false) try { smbFile?.close() } catch (e: Exception) { }
         // the share is kept for the next open (a seek, the next episode)
         share?.let { s -> sourceId?.let { id -> SharePool.give(id, s) } ?: s.close() }
         try { local?.close() } catch (e: Exception) { }
@@ -210,15 +234,16 @@ object SharePool {
     fun take(ctx: Context, src: MediaLib.Source): MediaLib.SmbShare {
         val kept = synchronized(this) { idle.remove(src.id) }
         if (kept != null) {
-            if (try { kept.share.isConnected() } catch (e: Exception) { false }) return kept
-            kept.close()
+            if (kept.alive) return kept
+            kept.closeLater()
         }
-        return MediaLib.openShare(ctx, src)
+        return MediaLib.openPlayerShare(ctx, src)
     }
 
     fun give(id: String, s: MediaLib.SmbShare) {
+        if (!s.alive) { s.closeLater(); return }
         val extra = synchronized(this) { if (idle.containsKey(id)) s else { idle[id] = s; null } }
-        extra?.close()
+        extra?.closeLater()
     }
 
     fun closeAll() {

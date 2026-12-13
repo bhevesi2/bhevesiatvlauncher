@@ -148,6 +148,19 @@ class PopupService : Service() {
             } catch (e: Exception) { }
         }
 
+        private const val PLAYER = "player"
+
+        /**
+         * From the library's players: playing, paused or loading; "" when the player has left.
+         * The TV's state in Home Assistant is "watching" meanwhile (see TvState).
+         */
+        fun player(ctx: Context, state: String) {
+            val i = Intent(ctx, PopupService::class.java).putExtra(PLAYER, state)
+            try {
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            } catch (e: Exception) { }
+        }
+
         fun allowed(ctx: Context): Boolean = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
 
         /** Lets the launcher draw over other apps; only possible over ADB on a TV. */
@@ -233,6 +246,12 @@ class PopupService : Service() {
         intent?.getStringExtra(CAMERA)?.let { cam -> main.post { show(cam, intent.getStringExtra(CAMERA_TITLE) ?: "", true) } }
         intent?.getStringExtra(FRONT)?.let { pkg ->
             TvState.front = pkg
+            val c = cfg
+            val api = client
+            if (c != null && api != null) bg.post { try { TvState.report(this, c, api) } catch (e: Throwable) { CrashLog.note(e) } }
+        }
+        intent?.getStringExtra(PLAYER)?.let { st ->
+            TvState.player = st.ifBlank { null }
             val c = cfg
             val api = client
             if (c != null && api != null) bg.post { try { TvState.report(this, c, api) } catch (e: Throwable) { CrashLog.note(e) } }

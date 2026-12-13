@@ -15,7 +15,8 @@ import hu.otthon.launcher.ui.label
 /**
  * What this TV is doing, told to Home Assistant as a sensor of its own
  * (sensor.<the TV's name>_launcher): off, screensaver, home (the launcher in front), menu (the
- * TV's settings, the app store, the search), or watching (any other app). The launcher knows this
+ * TV's settings, the app store, the search), or watching (any other app, or the launcher's own
+ * film player: then the "player" attribute says playing, paused or loading). The launcher knows this
  * first hand, so Home Assistant no longer has to guess from the app ADB reports (a screensaver
  * counted as a film). The attributes tell the app in front, the launcher's version and the TV's
  * health: crashes in the last day, the last crash, low memory.
@@ -30,7 +31,14 @@ object TvState {
     /** The screensaver is on: Android tells it (a screensaver's window is not always seen as an app). */
     @Volatile var dreaming = false
 
+    /**
+     * The library's player (in the launcher's own app, so the app in front says "home"): playing,
+     * paused or loading while a film is open, else null.
+     */
+    @Volatile var player: String? = null
+
     private var sent: String? = null
+    private var sentPlayer: String? = null
     private var sentAt = 0L
 
     private val MENU = setOf(
@@ -56,6 +64,7 @@ object TvState {
         val p = front ?: Prefs.of(ctx).getString("front_app", null) ?: return "home"
         return when {
             isDream(p) -> "screensaver"
+            p == ctx.packageName && player != null -> "watching"
             p == ctx.packageName -> "home"
             p in MENU -> "menu"
             else -> "watching"
@@ -86,7 +95,8 @@ object TvState {
         if (!cfg.reportState) return
         val st = state(ctx)
         val now = System.currentTimeMillis()
-        if (!force && st == sent && now - sentAt < 5 * 60_000L) return
+        val pl = if (st == "watching") player else null
+        if (!force && st == sent && pl == sentPlayer && now - sentAt < 5 * 60_000L) return
         val app = front ?: Prefs.of(ctx).getString("front_app", null)
         val label = app?.let { p ->
             try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(p, 0)).toString() } catch (e: Exception) { p }
@@ -97,6 +107,8 @@ object TvState {
             .put("icon", when (st) { "off" -> "mdi:television-off"; "screensaver" -> "mdi:image-filter-hdr"; "watching" -> "mdi:television-play"; else -> "mdi:television" })
             .put("app", app ?: "")
             .put("app_name", label ?: "")
+            // the launcher's own player: playing / paused / loading ("" when not in it)
+            .put("player", pl ?: "")
             .put("version", try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (e: Exception) { "?" })
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("android", Build.VERSION.RELEASE)
@@ -111,6 +123,7 @@ object TvState {
         try {
             client.setState(entity(ctx, cfg), st, a)
             sent = st
+            sentPlayer = pl
             sentAt = now
         } catch (e: Exception) {
             android.util.Log.w("OtthonState", "couldn't tell Home Assistant: ${e.message}")

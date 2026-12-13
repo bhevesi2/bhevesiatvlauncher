@@ -43,6 +43,7 @@ import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.Mp4vExtractors
 import hu.otthon.launcher.media.PlayerLog
+import hu.otthon.launcher.media.PlayerSession
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.media.ProgressLine
@@ -86,6 +87,8 @@ class PlayerActivity : Activity() {
     /** Decoders not to use (they got stuck on this film), and how many times it started again so. */
     private var avoid = ArrayList<String>()
     private var recovered = 0
+    /** Started again where it was with the same decoders (loading stuck after a seek, the NAS silent). */
+    private var resumed = 0
     private var videoDecoder: String? = null
     private var audioDecoder: String? = null
     /** Started again in this process: its end must not end the process. */
@@ -104,6 +107,8 @@ class PlayerActivity : Activity() {
     private var index = 0
     private var item: MediaLib.Item? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The TV's media session and the TV's state in Home Assistant (a film here counts as a film). */
+    private lateinit var session: PlayerSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +117,7 @@ class PlayerActivity : Activity() {
         queue = intent.getLongArrayExtra("queue") ?: longArrayOf(intent.getLongExtra("id", -1))
         avoid = intent.getStringArrayListExtra("avoid") ?: ArrayList()
         recovered = intent.getIntExtra("recovered", 0)
+        resumed = intent.getIntExtra("resumed", 0)
         chosen = intent.getBooleanExtra("chosen", false)
         mend = intent.getBooleanExtra("mend", Prefs.of(this).getBoolean("avi_mend", false))
         LowRam.init(this)
@@ -197,6 +203,12 @@ class PlayerActivity : Activity() {
                 if (mend) Mp4vExtractors else androidx.media3.extractor.DefaultExtractorsFactory()))
             .build()
         view.player = player
+        session = PlayerSession(this, object : PlayerSession.Controls {
+            override fun play() { player.play(); show() }
+            override fun pause() { player.pause(); show() }
+            override fun stop() { save(); finish() }
+            override fun seekTo(ms: Long) { player.seekTo(ms) }
+        })
         player.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 videoDecoder = decoderName
@@ -221,11 +233,14 @@ class PlayerActivity : Activity() {
                 if (state == Player.STATE_BUFFERING) { bufferingSince = android.os.SystemClock.elapsedRealtime(); readAtBuffering = LibraryDataSource.read.get() }
                 else bufferingSince = 0L
                 loadingSoon(state == Player.STATE_BUFFERING)
+                tell()
                 tick()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) { save(); show() } else hideSoon()
+                tell()
             }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { tell() }
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.w("OtthonPlayer", "can't play (${error.errorCodeName})", error)
                 PlayerLog.w(this@PlayerActivity, "player error ${error.errorCodeName}: ${error.cause}" + (error.cause?.cause?.let { " / $it" } ?: ""))
@@ -275,6 +290,7 @@ class PlayerActivity : Activity() {
         val uri = LibraryDataSource.uriOf(src, it.path)
         PlayerLog.w(this, "play ${src.kind} ${PlayerLog.file(it.path)} from ${if (startAt >= 0) startAt else it.position} ms")
         titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
+        session.film(titleText.text.toString(), it.duration)
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
         val levelled = level != null
@@ -423,14 +439,34 @@ class PlayerActivity : Activity() {
      * loading with 40 MB read and still no picture: a decoder that takes the film and gives
      * nothing back. Started again where it was, without that decoder (the second time without the
      * sound decoder too); twice at most, then the message.
+     *
+     * Not the decoders' fault when this player has already shown the film's picture, or when
+     * nothing has come from the NAS for 20 s (a read that hangs): then it starts again where it was
+     * with the same decoders and new connections (three times), as after a seek this is the reading
+     * that got stuck, not the decoder.
      */
     private fun watch(now: Long) {
         if (bufferingSince == 0L || seekTarget >= 0 || !player.playWhenReady || handedOver) return
         val waited = now - bufferingSince
         val read = LibraryDataSource.read.get() - readAtBuffering
-        val stuck = (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20))
+        val silent = waited > 20_000 && read == 0L && player.isLoading
+        val stuck = silent || (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20))
         if (!stuck) return
         PlayerLog.w(this, "stuck loading ${waited / 1000} s, ${read shr 20} MB read, loading ${player.isLoading}; video $videoDecoder, audio $audioDecoder")
+        val shown = (player.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
+        if ((shown || silent) && resumed < 3) {
+            PlayerLog.w(this, "started again with the same decoders (" + (if (silent) "nothing read" else "the picture was shown") + ")")
+            bufferingSince = 0L
+            save()
+            handedOver = true
+            startActivity(Intent(this, PlayerActivity::class.java)
+                .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
+                .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("resumed", resumed + 1)
+                .putExtra("mend", mend).putExtra("chosen", chosen))
+            overridePendingTransition(0, 0)
+            finish()
+            return
+        }
         // what the video decoder was given and gave back
         player.videoDecoderCounters?.let { c ->
             PlayerLog.w(this, "video decoder: ${c.decoderInitCount} started, ${c.queuedInputBufferCount} frames in, ${c.renderedOutputBufferCount} shown, " +
@@ -677,7 +713,14 @@ class PlayerActivity : Activity() {
         player.pause()
     }
 
+    /** The player's state to the TV's media session and to Home Assistant. */
+    private fun tell() {
+        val loading = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        session.state(player.isPlaying, loading, player.currentPosition)
+    }
+
     override fun onDestroy() {
+        try { session.end(leaving = !handedOver) } catch (e: Exception) { }
         PlayerLog.w(this, "closed at ${try { player.currentPosition } catch (e: Exception) { -1 }} ms" + if (handedOver) " (started again)" else "")
         main.removeCallbacksAndMessages(null)
         save()
