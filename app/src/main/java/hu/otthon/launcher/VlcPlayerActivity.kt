@@ -24,6 +24,7 @@ import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.core.Loudness
 import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.PlayerLog
+import hu.otthon.launcher.media.PlayerSession
 import hu.otthon.launcher.media.ProgressLine
 import hu.otthon.launcher.media.SharePool
 import hu.otthon.launcher.media.Sidecars
@@ -59,6 +60,8 @@ class VlcPlayerActivity : Activity() {
     private var modeSet = false
     private var pictureShown = false
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The TV's media session and the TV's state in Home Assistant (a film here counts as a film). */
+    private var session: PlayerSession? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,6 +114,12 @@ class VlcPlayerActivity : Activity() {
             null
         }
         if (engine == null) { cant("This TV can't play this file"); return }
+        session = PlayerSession(this, object : PlayerSession.Controls {
+            override fun play() { engine?.resume(); show() }
+            override fun pause() { engine?.pause(); show() }
+            override fun stop() { save(); finish() }
+            override fun seekTo(ms: Long) { engine?.seek(ms) }
+        })
         start(intent.getLongExtra("start", -1L))
         main.post(ticker)
     }
@@ -125,6 +134,8 @@ class VlcPlayerActivity : Activity() {
         badges.text = "VLC"
         pictureShown = false
         loading.visibility = View.VISIBLE
+        session?.film(titleText.text.toString(), it.duration)
+        session?.state(playing = false, loading = true, positionMs = startAt.coerceAtLeast(0))
         show()
         val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
         PlayerLog.w(this, "VLC plays ${src.kind} ${PlayerLog.file(it.path)} from $at ms")
@@ -149,8 +160,8 @@ class VlcPlayerActivity : Activity() {
     private fun onEngine(e: VlcEngine.Event) {
         if (isFinishing) return
         when (e) {
-            is VlcEngine.Event.Playing -> { loading.visibility = View.INVISIBLE; hideSoon(); badges() }
-            is VlcEngine.Event.Paused -> { save(); show() }
+            is VlcEngine.Event.Playing -> { loading.visibility = View.INVISIBLE; hideSoon(); badges(); session?.state(true, false, engine?.position ?: 0L) }
+            is VlcEngine.Event.Paused -> { save(); show(); session?.state(false, false, engine?.position ?: 0L) }
             is VlcEngine.Event.Ended -> ended()
             is VlcEngine.Event.Error -> {
                 PlayerLog.w(this, "VLC error on ${item?.path?.let { p -> PlayerLog.file(p) }}")
@@ -368,6 +379,7 @@ class VlcPlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        try { session?.end(leaving = !handedOver) } catch (e: Exception) { }
         PlayerLog.w(this, "VLC closed at ${engine?.position ?: -1} ms" + if (handedOver) " (handed over)" else "")
         main.removeCallbacksAndMessages(null)
         save()

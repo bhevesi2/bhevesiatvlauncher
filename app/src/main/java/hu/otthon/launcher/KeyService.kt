@@ -145,12 +145,21 @@ class KeyService : AccessibilityService() {
 
     /** The app last told to the main process, so each change is passed on once. */
     private var lastFront: String? = null
+    /** The launcher's own screen in front was one of the library's players. */
+    private var wasInPlayer = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         QuickPanel.onAppChanged(pkg, packageName)
-        if (TvState.counts(pkg, event.className?.toString(), packageName) && pkg != lastFront) {
+        val cls = event.className?.toString()
+        // the library's player gone from the front without saying so (it broke): the TV no longer counts as watching
+        if (pkg == packageName && TvState.counts(pkg, cls, packageName)) {
+            val inPlayer = cls == "$packageName.PlayerActivity" || cls == "$packageName.VlcPlayerActivity"
+            if (wasInPlayer && !inPlayer) PopupService.player(this, "")
+            wasInPlayer = inPlayer
+        } else if (TvState.counts(pkg, cls, packageName)) wasInPlayer = false
+        if (TvState.counts(pkg, cls, packageName) && pkg != lastFront) {
             lastFront = pkg
             // kept, so a main process that starts again later still knows it
             Prefs.of(this).edit().putString("front_app", pkg).apply()

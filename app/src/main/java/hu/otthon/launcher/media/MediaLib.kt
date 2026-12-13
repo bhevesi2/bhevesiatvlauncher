@@ -493,11 +493,24 @@ object MediaLib {
         }
     }
 
-    private fun smbClient() = SMBClient(SmbConfig.builder().withTimeout(20, TimeUnit.SECONDS).withSoTimeout(30, TimeUnit.SECONDS)
+    /**
+     * [idle]: how long the connection may hear nothing before it is dropped (the socket's timeout).
+     * Not for the player: with its buffer full it reads nothing for a minute, and a dropped
+     * connection cost 20 s of loading each time ("DiskShare has already been closed" in its log).
+     * Its reads still give up after 20 s each.
+     */
+    private fun smbClient(idle: Boolean = true) = SMBClient(SmbConfig.builder().withTimeout(20, TimeUnit.SECONDS)
+        .withSoTimeout(if (idle) 30L else 0L, TimeUnit.SECONDS)
         .withSecurityProvider(com.hierynomus.security.bc.BCSecurityProvider()).build())
 
     /** A connection to a source's share, for reading its files (the player keeps one open while it plays). */
     class SmbShare(val client: SMBClient, val connection: Connection, val session: Session, val share: DiskShare) : java.io.Closeable {
+        /** Still usable: the share and the connection under it (the share does not hear of a dropped connection). */
+        val alive: Boolean get() = try { share.isConnected && connection.isConnected } catch (e: Exception) { false }
+
+        /** Closed on a thread of its own: closing a dead connection waits out its timeouts, nobody waits for that. */
+        fun closeLater() { Thread({ close() }, "otthon-smb-close").apply { isDaemon = true }.start() }
+
         override fun close() {
             try { share.close() } catch (e: Exception) { }
             try { session.close() } catch (e: Exception) { }
@@ -508,9 +521,12 @@ object MediaLib {
 
     fun openShare(ctx: Context, src: Source): SmbShare = openShareWith(src, password(ctx, src.id))
 
+    /** A connection for the player: kept open while nothing is read (its buffer is full, or it is paused). */
+    fun openPlayerShare(ctx: Context, src: Source): SmbShare = openShareWith(src, password(ctx, src.id), idle = false)
+
     /** A connection to [src]'s share with the given password (a place whose password is kept elsewhere). */
-    fun openShareWith(src: Source, password: String): SmbShare {
-        val client = smbClient()
+    fun openShareWith(src: Source, password: String, idle: Boolean = true): SmbShare {
+        val client = smbClient(idle)
         val conn = client.connect(src.host)
         val auth = AuthenticationContext(src.user, password.toCharArray(), "")
         val session = conn.authenticate(auth)
