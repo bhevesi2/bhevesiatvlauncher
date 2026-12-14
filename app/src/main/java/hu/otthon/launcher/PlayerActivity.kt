@@ -230,14 +230,19 @@ class PlayerActivity : Activity() {
                         PlayerLog.w(this@PlayerActivity, "the mended AVI plays: kept for this TV")
                     }
                 }
-                if (state == Player.STATE_BUFFERING) { bufferingSince = android.os.SystemClock.elapsedRealtime(); readAtBuffering = LibraryDataSource.read.get() }
-                else bufferingSince = 0L
+                if (state == Player.STATE_BUFFERING) { bufferingSince = android.os.SystemClock.elapsedRealtime(); readAtBuffering = LibraryDataSource.read.get(); slowLogged = false }
+                else {
+                    if (bufferingSince > 0 && slowLogged) PlayerLog.w(this@PlayerActivity, "loaded after ${(android.os.SystemClock.elapsedRealtime() - bufferingSince) / 1000} s")
+                    bufferingSince = 0L
+                }
                 loadingSoon(state == Player.STATE_BUFFERING)
                 tell()
                 tick()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) { save(); show() } else hideSoon()
+                if (!isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY)
+                    PlayerLog.w(this@PlayerActivity, "held at ${player.currentPosition} ms (${player.playbackSuppressionReason})")
                 tell()
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { tell() }
@@ -423,7 +428,13 @@ class PlayerActivity : Activity() {
             } else "${clock(p)} / ${clock(d)}   ·   " + Lang.tr("${clock(d - p)} left") + "   ·   " + Lang.tr("ends at $ends")
         }
         bufferText.text = Lang.tr("Ready ahead: $ahead s") + "   ·   $net"
+        if (bufferingSince > 0 && !slowLogged && now - bufferingSince > 5_000) {
+            slowLogged = true
+            PlayerLog.w(this, "loading over 5 s at ${player.currentPosition} ms: ${ahead} s ready, $net, loading ${player.isLoading}, " +
+                "${(LibraryDataSource.read.get() - readAtBuffering) shr 10} kB read since")
+        }
         watch(now)
+        frozen(now)
         if (loading.visibility == View.VISIBLE && retries < 2) {
             loadingText.text = Lang.tr("Loading…") + "\n$net"
         }
@@ -496,6 +507,46 @@ class PlayerActivity : Activity() {
         startActivity(Intent(this, PlayerActivity::class.java)
             .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
             .putStringArrayListExtra("avoid", next).putExtra("recovered", recovered + 1).putExtra("mend", mendNext).putExtra("chosen", chosen))
+        overridePendingTransition(0, 0)
+        finish()
+    }
+
+    // ---------- a film that stands still while it should play ----------
+
+    private var slowLogged = false
+    private var stillAt = -1L
+    private var stillSince = 0L
+
+    /**
+     * Ready, asked to play, nothing holding it back, and the film's time does not move for 10 s:
+     * a decoder (or the sound's output) that stopped without a word, the picture frozen with no
+     * loading ring. Logged with what the decoders did, and started again where it was: with the
+     * same decoders first (three times), then as a decoder that got stuck ([watch]).
+     */
+    private fun frozen(now: Long) {
+        val should = player.playbackState == Player.STATE_READY && player.playWhenReady && seekTarget < 0 && !handedOver &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val pos = player.currentPosition
+        if (!should || pos != stillAt) { stillAt = pos; stillSince = now; return }
+        if (now - stillSince < 10_000) return
+        stillSince = now
+        val ahead = (player.bufferedPosition - pos) / 1000
+        PlayerLog.w(this, "frozen at $pos ms for 10 s: playing ${player.isPlaying}, $ahead s ready; video $videoDecoder, audio $audioDecoder")
+        player.videoDecoderCounters?.let { c ->
+            PlayerLog.w(this, "video decoder: ${c.queuedInputBufferCount} in, ${c.renderedOutputBufferCount} shown, ${c.droppedBufferCount} dropped")
+        }
+        player.audioDecoderCounters?.let { c -> PlayerLog.w(this, "audio decoder: ${c.queuedInputBufferCount} in, ${c.renderedOutputBufferCount} out") }
+        save()
+        handedOver = true
+        val next = ArrayList(avoid)
+        val again = resumed < 3
+        if (!again) videoDecoder?.let { if (it !in next) next.add(it) }
+        PlayerLog.w(this, if (again) "started again with the same decoders (frozen)" else "started again without $videoDecoder (frozen)")
+        startActivity(Intent(this, PlayerActivity::class.java)
+            .putExtra("queue", queue).putExtra("index", index).putExtra("start", pos)
+            .putStringArrayListExtra("avoid", next).putExtra("recovered", if (again) recovered else recovered + 1)
+            .putExtra("resumed", if (again) resumed + 1 else resumed)
+            .putExtra("mend", mend).putExtra("chosen", chosen))
         overridePendingTransition(0, 0)
         finish()
     }
@@ -656,6 +707,7 @@ class PlayerActivity : Activity() {
     private var seekTarget = -1L
     private val seekNow = Runnable {
         if (seekTarget >= 0) {
+            PlayerLog.w(this, "seek ${player.currentPosition} → $seekTarget ms")
             player.seekTo(seekTarget)
             seekTarget = -1L
             tick()

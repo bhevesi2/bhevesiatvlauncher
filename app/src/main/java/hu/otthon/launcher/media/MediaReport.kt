@@ -10,7 +10,7 @@ import hu.otthon.launcher.tv.TvState
 object MediaReport {
     fun install() {
         TvState.extra("reco_images") { RecoDisk.sizeReport() }
-        TvState.extra("player_log") { PlayerLog.tail(it, 8) }
+        TvState.extra("player_log") { PlayerLog.tail(it, 20) }
         TvState.extra("frames") { Frames.status(it) }
         TvState.extra("levelling") { Levelling.status(it) }
     }
