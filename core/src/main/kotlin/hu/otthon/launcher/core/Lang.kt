@@ -1232,7 +1232,7 @@ object Lang {
         Regex("Can't reach (.+)") to { g -> "Nem érem el: ${g[1]}" },
         Regex("Episode (\\d+)") to { g -> "${g[1]}. rész" },
         Regex("Ready ahead: (\\d+) s") to { g -> "Előre betöltve: ${g[1]} mp" },
-        Regex("On the TV: (\\d+) MB") to { g -> "A tévén: ${g[1]} MB" },
+        Regex("Read ahead: (\\d+) MB") to { g -> "Előreolvasva: ${g[1]} MB" },
         Regex("the film needs (.+)") to { g -> "a filmnek ${g[1]} kell" },
         Regex("ends at (.+)") to { g -> "vége ${g[1]}-kor" },
         Regex("since (\\d{4})") to { g -> "${g[1]} óta" },

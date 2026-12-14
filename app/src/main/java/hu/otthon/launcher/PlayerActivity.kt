@@ -431,16 +431,16 @@ class PlayerActivity : Activity() {
                 "→ ${clock(p)} / ${clock(d)}   ·   " + (if (by >= 0) "+" else "−") + clock(Math.abs(by))
             } else "${clock(p)} / ${clock(d)}   ·   " + Lang.tr("${clock(d - p)} left") + "   ·   " + Lang.tr("ends at $ends")
         }
-        // what the film needs (its size over its length) and how much of it is on the TV already
+        // what the film needs (its size over its length) and how much of it is read ahead
         val cache = FilmCache.current
         val need = if (cache != null && d > 0) cache.size / 1048576.0 / (d / 1000.0) else 0.0
         val onTv = cache?.ahead() ?: 0L
-        val stored = if (cache != null) "   ·   " + Lang.tr("On the TV: ${onTv shr 20} MB") else ""
+        val stored = if (cache != null) "   ·   " + Lang.tr("Read ahead: ${onTv shr 20} MB") else ""
         bufferText.text = Lang.tr("Ready ahead: $ahead s") + "   ·   $net" + stored
         if (bufferingSince > 0 && !slowLogged && now - bufferingSince > 5_000) {
             slowLogged = true
             PlayerLog.w(this, "loading over 5 s at ${player.currentPosition} ms: ${ahead} s ready, $net (film needs ${String.format("%.1f", need)}), " +
-                "${onTv shr 20} MB on the TV, loading ${player.isLoading}, ${(LibraryDataSource.consumed.get() - readAtBuffering) shr 10} kB taken since")
+                "${onTv shr 20} MB read ahead, loading ${player.isLoading}, ${(LibraryDataSource.consumed.get() - readAtBuffering) shr 10} kB taken since")
         }
         watch(now)
         frozen(now)
@@ -465,8 +465,8 @@ class PlayerActivity : Activity() {
      * sound decoder too); twice at most, then the message.
      *
      * Not the decoders' fault when this player has already shown the film's picture: then it
-     * starts again where it was with the same decoders (three times; what was read stays on the
-     * TV). A slow or broken network is not a reason to start again: the film's cache asks for the
+     * starts again where it was with the same decoders (three times; what was read ahead stays in
+     * memory). A slow or broken network is not a reason to start again: the film's cache asks for the
      * blocks again by itself, and the loading ring tells the speed.
      */
     private fun watch(now: Long) {
