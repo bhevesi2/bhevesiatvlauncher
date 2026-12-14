@@ -61,7 +61,9 @@ object TvState {
         val on = (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         if (!on) return "off"
         if (dreaming) return "screensaver"
-        val p = front ?: Prefs.of(ctx).getString("front_app", null) ?: return "home"
+        // the library's player open: watching, also where the button service does not run (it tells the app in front)
+        if (player != null && !playerAlive(ctx)) player = null
+        val p = front ?: Prefs.of(ctx).getString("front_app", null) ?: return if (player != null) "watching" else "home"
         return when {
             isDream(p) -> "screensaver"
             p == ctx.packageName && player != null -> "watching"
@@ -70,6 +72,12 @@ object TvState {
             else -> "watching"
         }
     }
+
+    /** The player's process is still there (a player that broke cannot say it has left). */
+    private fun playerAlive(ctx: Context): Boolean = try {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        am.runningAppProcesses?.any { it.processName == ctx.packageName + ":player" } ?: true
+    } catch (e: Exception) { true }
 
     /** The sensor's entity id: set in the settings ("state_entity"), or from the TV's name. */
     fun entity(ctx: Context, cfg: Config): String {
