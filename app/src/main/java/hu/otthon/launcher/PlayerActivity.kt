@@ -31,6 +31,7 @@ import hu.otthon.launcher.core.Loudness
 import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.LevelProcessor
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import hu.otthon.launcher.base.Bg
@@ -313,6 +314,8 @@ class PlayerActivity : Activity() {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguages("hu", "en").setPreferredTextLanguages("hu").build()
             val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
+            // where it got to: from the key frame before it, the picture comes at once
+            player.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
             player.setMediaItem(media, at)
             player.prepare()
             player.playWhenReady = true
@@ -404,11 +407,14 @@ class PlayerActivity : Activity() {
 
     private var lastRead = 0L
     private var lastReadAt = 0L
+    /** When the last byte came from the files (a read that hangs leaves it behind). */
+    private var lastByteAt = 0L
     private var speed = 0.0   // MB/s, smoothed
 
     private fun tick() {
         val now = android.os.SystemClock.elapsedRealtime()
         val r = LibraryDataSource.read.get()
+        if (r != lastRead || lastByteAt == 0L) lastByteAt = now
         if (lastReadAt > 0 && now > lastReadAt) {
             val mbs = (r - lastRead) / 1048576.0 / ((now - lastReadAt) / 1000.0)
             speed = if (speed == 0.0) mbs else speed * 0.6 + mbs * 0.4
@@ -460,13 +466,24 @@ class PlayerActivity : Activity() {
         if (bufferingSince == 0L || seekTarget >= 0 || !player.playWhenReady || handedOver) return
         val waited = now - bufferingSince
         val read = LibraryDataSource.read.get() - readAtBuffering
-        val silent = waited > 20_000 && read == 0L && player.isLoading
-        val stuck = silent || (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20))
+        val silent = waited > 20_000 && now - lastByteAt > 20_000 && player.isLoading
+        // loading that goes on and on, read slowly: started again from where it is (it never played on by itself)
+        val long = waited > 45_000
+        val stuck = silent || long || (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20))
         if (!stuck) return
         PlayerLog.w(this, "stuck loading ${waited / 1000} s, ${read shr 20} MB read, loading ${player.isLoading}; video $videoDecoder, audio $audioDecoder")
         val shown = (player.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
-        if ((shown || silent) && resumed < 3) {
-            PlayerLog.w(this, "started again with the same decoders (" + (if (silent) "nothing read" else "the picture was shown") + ")")
+        if (long && !silent && resumed >= 3 && read < (40L shl 20)) {
+            // started again three times and still a trickle: the network is too slow for this film, the decoders are not to blame
+            bufferingSince = 0L
+            PlayerLog.w(this, "too slow: ${String.format("%.2f", speed)} MB/s")
+            loading.visibility = View.INVISIBLE
+            titleText.text = Lang.tr("The Network Storage is too slow for this film") + String.format(" (%.1f MB/s)", speed)
+            show()
+            return
+        }
+        if ((shown || silent || long) && resumed < 3) {
+            PlayerLog.w(this, "started again with the same decoders (" + (if (silent) "nothing read" else if (long) "loading 45 s" else "the picture was shown") + ")")
             bufferingSince = 0L
             save()
             handedOver = true
@@ -708,6 +725,9 @@ class PlayerActivity : Activity() {
     private val seekNow = Runnable {
         if (seekTarget >= 0) {
             PlayerLog.w(this, "seek ${player.currentPosition} → $seekTarget ms")
+            // to a key frame in the way it went: else the decoder works through every frame from
+            // the one before (minutes of a 4K film where the MKV's key frames are far apart)
+            player.setSeekParameters(if (seekTarget < player.currentPosition) SeekParameters.PREVIOUS_SYNC else SeekParameters.NEXT_SYNC)
             player.seekTo(seekTarget)
             seekTarget = -1L
             tick()
