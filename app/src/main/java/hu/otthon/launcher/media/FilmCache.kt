@@ -86,9 +86,9 @@ class FilmCache private constructor(
                 try {
                     while (held[slot(c)] != c) {
                         if (closed) throw IOException("closed")
-                        // deleted from its folder: said at once, not after a minute
-                        if (MediaLib.gone(lastError)) throw IOException("The film is gone", lastError)
                         val now = System.currentTimeMillis()
+                        // deleted from its folder: said after 10 s, not a minute (not at once: a NAS remounting its share says "not found" too)
+                        if (now - since > 10_000 && MediaLib.gone(lastError)) throw IOException("The film is gone", lastError)
                         if (now - since > 60_000 && now - lastProgress > 60_000) throw IOException("Can't read from the Network Storage", lastError)
                         try { lock.wait(250) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException("seek") }
                     }
