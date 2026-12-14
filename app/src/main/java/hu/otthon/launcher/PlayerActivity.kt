@@ -232,7 +232,7 @@ class PlayerActivity : Activity() {
                         PlayerLog.w(this@PlayerActivity, "the mended AVI plays: kept for this TV")
                     }
                 }
-                if (state == Player.STATE_BUFFERING) { bufferingSince = android.os.SystemClock.elapsedRealtime(); readAtBuffering = LibraryDataSource.consumed.get(); slowLogged = false }
+                if (state == Player.STATE_BUFFERING) { bufferingSince = android.os.SystemClock.elapsedRealtime(); readAtBuffering = LibraryDataSource.consumed.get(); netAtBuffering = LibraryDataSource.read.get(); slowLogged = false }
                 else {
                     if (bufferingSince > 0 && slowLogged) PlayerLog.w(this@PlayerActivity, "loaded after ${(android.os.SystemClock.elapsedRealtime() - bufferingSince) / 1000} s")
                     bufferingSince = 0L
@@ -409,6 +409,10 @@ class PlayerActivity : Activity() {
     private var lastRead = 0L
     private var lastReadAt = 0L
     private var speed = 0.0   // MB/s, smoothed
+    /** What the film needs (MB/s): its size over its length; 0 when not known. */
+    private var need = 0.0
+    /** From the NAS, since loading began (the average speed while loading). */
+    private var netAtBuffering = 0L
 
     private fun tick() {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -433,13 +437,14 @@ class PlayerActivity : Activity() {
         }
         // what the film needs (its size over its length) and how much of it is read ahead
         val cache = FilmCache.current
-        val need = if (cache != null && d > 0) cache.size / 1048576.0 / (d / 1000.0) else 0.0
+        need = if (cache != null && d > 0) cache.size / 1048576.0 / (d / 1000.0) else 0.0
         val onTv = cache?.ahead() ?: 0L
         val stored = if (cache != null) "   ·   " + Lang.tr("Read ahead: ${onTv shr 20} MB") else ""
         bufferText.text = Lang.tr("Ready ahead: $ahead s") + "   ·   $net" + stored
         if (bufferingSince > 0 && !slowLogged && now - bufferingSince > 5_000) {
             slowLogged = true
-            PlayerLog.w(this, "loading over 5 s at ${player.currentPosition} ms: ${ahead} s ready, $net (film needs ${String.format("%.1f", need)}), " +
+            val avg = (LibraryDataSource.read.get() - netAtBuffering) / 1048576.0 / ((now - bufferingSince) / 1000.0)
+            PlayerLog.w(this, "loading over 5 s at ${player.currentPosition} ms: ${ahead} s ready, ${String.format("%.2f", avg)} MB/s on average (film needs ${String.format("%.1f", need)}), " +
                 "${onTv shr 20} MB read ahead, loading ${player.isLoading}, ${(LibraryDataSource.consumed.get() - readAtBuffering) shr 10} kB taken since")
         }
         watch(now)
@@ -474,7 +479,9 @@ class PlayerActivity : Activity() {
         val waited = now - bufferingSince
         // what the player itself took (the cache reads ahead on its own)
         val read = LibraryDataSource.consumed.get() - readAtBuffering
-        val stuck = (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20))
+        // much taken and no picture: the decoder's fault, unless the network is slower than the film (then the 4 s it needs take long)
+        val slowNet = need > 0 && speed < need
+        val stuck = (waited > 12_000 && !player.isLoading) || (waited > 30_000 && read > (40L shl 20) && !slowNet)
         if (!stuck) return
         PlayerLog.w(this, "stuck loading ${waited / 1000} s, ${read shr 20} MB taken, loading ${player.isLoading}; video $videoDecoder, audio $audioDecoder")
         val shown = (player.videoDecoderCounters?.renderedOutputBufferCount ?: 0) > 0
@@ -483,8 +490,9 @@ class PlayerActivity : Activity() {
             bufferingSince = 0L
             save()
             handedOver = true
+            val at = stopForRestart()
             startActivity(Intent(this, PlayerActivity::class.java)
-                .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
+                .putExtra("queue", queue).putExtra("index", index).putExtra("start", at)
                 .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("resumed", resumed + 1)
                 .putExtra("mend", mend).putExtra("chosen", chosen))
             overridePendingTransition(0, 0)
@@ -517,8 +525,9 @@ class PlayerActivity : Activity() {
         }
         save()
         handedOver = true
+        val at = stopForRestart()
         startActivity(Intent(this, PlayerActivity::class.java)
-            .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
+            .putExtra("queue", queue).putExtra("index", index).putExtra("start", at)
             .putStringArrayListExtra("avoid", next).putExtra("recovered", recovered + 1).putExtra("mend", mendNext).putExtra("chosen", chosen))
         overridePendingTransition(0, 0)
         finish()
@@ -551,6 +560,7 @@ class PlayerActivity : Activity() {
         player.audioDecoderCounters?.let { c -> PlayerLog.w(this, "audio decoder: ${c.queuedInputBufferCount} in, ${c.renderedOutputBufferCount} out") }
         save()
         handedOver = true
+        stopForRestart()
         val next = ArrayList(avoid)
         val again = resumed < 3
         if (!again) videoDecoder?.let { if (it !in next) next.add(it) }
@@ -562,6 +572,16 @@ class PlayerActivity : Activity() {
             .putExtra("mend", mend).putExtra("chosen", chosen))
         overridePendingTransition(0, 0)
         finish()
+    }
+
+    /**
+     * Before the player starts again in this process: this one stops reading at once, so the two
+     * never read the film side by side. Returns where it was.
+     */
+    private fun stopForRestart(): Long {
+        val at = player.currentPosition
+        try { player.stop() } catch (e: Exception) { }
+        return at
     }
 
     /** "picture" or "sound" when the film has some but none of it can be decoded here, else null. */

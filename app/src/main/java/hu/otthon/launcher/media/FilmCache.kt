@@ -16,10 +16,11 @@ import java.util.EnumSet
  *
  * - several blocks are asked for at once ([WORKERS]): a slow or far-away NAS answers each one
  *   late, together they still come at the speed of the line;
- * - a read that fails or hangs (8 s) is asked for again on a new connection, from the same
- *   place, while the player plays on from what is already here: it does not hear of it;
- * - a short step back is already here ([BACK] MB behind the reading point are kept), and when
- *   the player starts again (a stuck decoder), nothing that was read is lost.
+ * - a request that fails or hangs (15 s) is asked for again on a new connection, from where it
+ *   got to, while the player plays on from what it already has: it does not hear of it;
+ * - a block a reader waits for is read first and always kept (two readers, as when the player
+ *   starts again, never take the window from each other);
+ * - [BACK] MB behind the reading point are kept for a short step back.
  *
  * The memory is a ring: block n lives in slot n % slots, overwritten only once the player is
  * past it. One film at a time: another film's cache goes when a new one starts, and all of it
@@ -63,6 +64,11 @@ class FilmCache private constructor(
 
     // ---------- the player's side ----------
 
+    /** Blocks a reader waits for, with how many readers wait: read first, and always kept. */
+    private val wanted = HashMap<Long, Int>()
+    /** The last error from the NAS, passed on when the player is finally told (a deleted film is recognised by it). */
+    @Volatile private var lastError: Exception? = null
+
     /**
      * Up to [len] bytes from [pos] into [buf]; waits for them to come (interruptible: the player
      * gives up a read at a seek). -1 past the end. An error only after a minute with nothing read.
@@ -75,11 +81,20 @@ class FilmCache private constructor(
         while (true) {
             val n = synchronized(lock) {
                 if (c != cursor) { cursor = c; lock.notifyAll() }
-                while (held[slot(c)] != c) {
-                    if (closed) throw IOException("closed")
-                    val now = System.currentTimeMillis()
-                    if (now - since > 60_000 && now - lastProgress > 60_000) throw IOException("Can't read from the Network Storage")
-                    try { lock.wait(250) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException("seek") }
+                if (held[slot(c)] != c) {
+                    wanted[c] = (wanted[c] ?: 0) + 1
+                    lock.notifyAll()
+                    try {
+                        while (held[slot(c)] != c) {
+                            if (closed) throw IOException("closed")
+                            val now = System.currentTimeMillis()
+                            if (now - since > 60_000 && now - lastProgress > 60_000) throw IOException("Can't read from the Network Storage", lastError)
+                            try { lock.wait(250) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException("seek") }
+                        }
+                    } finally {
+                        val w = (wanted[c] ?: 1) - 1
+                        if (w <= 0) wanted.remove(c) else wanted[c] = w
+                    }
                 }
                 minOf(len, heldLen[slot(c)] - inChunk)
             }
@@ -100,87 +115,100 @@ class FilmCache private constructor(
 
     // ---------- reading ahead ----------
 
-    /** The next block to read, or null: from the reading point on, within the ring. */
+    private fun inWindow(c: Long) = c >= cursor - BACK && c < cursor + slots - BACK
+
+    /** The next block to read, or null: a block a reader waits for first, then on from the reading point, within the ring. */
     private fun next(): Long? {
+        for (w in wanted.keys) if (held[slot(w)] != w && w !in inFlight) return take(w)
         val end = minOf(chunks, cursor + slots - BACK)
         var c = cursor
         while (c < end) {
-            if (held[slot(c)] != c && c !in inFlight) {
-                inFlight.add(c)
-                held[slot(c)] = -1L   // its slot is about to be written: the old block (well behind) goes
-                return c
-            }
+            if (held[slot(c)] != c && c !in inFlight) return take(c)
             c++
         }
         return null
     }
 
+    private fun take(c: Long): Long {
+        inFlight.add(c)
+        held[slot(c)] = -1L   // its slot is about to be written: the old block (behind) goes
+        return c
+    }
+
     private fun work() {
         val buf = ByteArray(CHUNK)
-        var tries = 0
         while (!closed) {
             val c = synchronized(lock) {
                 next() ?: run { try { lock.wait(500) } catch (e: InterruptedException) { }; null }
             } ?: continue
-            var done = false
-            try {
-                val got = fetch(c, buf)
-                synchronized(lock) {
-                    inFlight.remove(c)
-                    // still wanted (a seek may have taken the window elsewhere meanwhile)
-                    if (!closed && c >= cursor - BACK && c < cursor + slots - BACK) {
-                        System.arraycopy(buf, 0, mem[slot(c)], 0, got)
-                        held[slot(c)] = c
-                        heldLen[slot(c)] = got
-                    }
-                    lock.notifyAll()
+            val got = try { fetch(c, buf) } catch (e: Exception) { -1 }
+            synchronized(lock) {
+                inFlight.remove(c)
+                // still wanted: waited for, or in the window (a seek may have taken it elsewhere meanwhile)
+                if (got > 0 && !closed && (c in wanted || inWindow(c))) {
+                    System.arraycopy(buf, 0, mem[slot(c)], 0, got)
+                    held[slot(c)] = c
+                    heldLen[slot(c)] = got
                 }
-                lastProgress = System.currentTimeMillis()
-                LibraryDataSource.read.addAndGet(got.toLong())
-                tries = 0
-                done = true
-            } catch (e: Exception) {
-                synchronized(lock) { inFlight.remove(c); lock.notifyAll() }
-                if (closed) return
-                tries++
-                if (tries <= 3 || tries % 10 == 0) PlayerLog.w(ctx, "cache: read at ${c * CHUNK} failed (try $tries): $e" + (e.cause?.let { " / $it" } ?: ""))
-                try { Thread.sleep(minOf(5_000L, 300L * tries)) } catch (ie: InterruptedException) { }
+                lock.notifyAll()
             }
-            if (!done) continue
         }
     }
 
-    /** Block [c] from the NAS into [buf]; a failure gives up the connection it was read on. */
+    /**
+     * Block [c] from the NAS into [buf], in requests of [REQUEST] (a slow line still answers each
+     * within the timeout). A request that fails gives up its connection and is asked again on a
+     * new one, from where the block got to: nothing already read is asked for twice. -1 when the
+     * block is no longer wanted or the cache closed.
+     */
     private fun fetch(c: Long, buf: ByteArray): Int {
-        val (f, g) = connection()
-        try {
-            val want = lenOf(c)
-            var got = 0
-            while (got < want) {
-                val n = f.read(buf, c * CHUNK + got, got, want - got)
-                if (n <= 0) break
-                got += n
+        val want = lenOf(c)
+        var got = 0
+        var tries = 0
+        while (got < want) {
+            if (closed) return -1
+            if (tries > 0 && !synchronized(lock) { c in wanted || inWindow(c) }) return -1
+            val (f, g) = try { connection() } catch (e: Exception) {
+                if (closed) return -1
+                lastError = e
+                tries++
+                if (tries == 1 || tries % 10 == 0) PlayerLog.w(ctx, "cache: can't connect (try $tries): $e")
+                pause(tries)
+                continue
             }
-            if (got <= 0) throw IOException("nothing read")
-            return got
-        } catch (e: Exception) {
-            dropConnection(g)
-            throw e
+            try {
+                val n = f.read(buf, c * CHUNK + got, got, minOf(REQUEST, want - got))
+                // the file ends before its size said: an error, never a short block (it would end the film early)
+                if (n <= 0) throw IOException("the file ended at ${c * CHUNK + got} of $size")
+                got += n
+                lastProgress = System.currentTimeMillis()
+                LibraryDataSource.read.addAndGet(n.toLong())
+                tries = 0
+            } catch (e: Exception) {
+                if (closed) return -1
+                lastError = e
+                tries++
+                dropConnection(g, e)
+                pause(tries)
+            }
         }
+        return got
     }
+
+    private fun pause(tries: Int) { try { Thread.sleep(minOf(5_000L, 300L * tries)) } catch (e: InterruptedException) { } }
 
     private fun connection(): Pair<com.hierynomus.smbj.share.File, Int> = synchronized(connLock) {
         if (closed) throw IOException("closed")
         file?.let { return it to gen }
-        val s = if (gen == 0) SharePool.take(ctx, src) else MediaLib.openPlayerShare(ctx, src)
+        var s = if (gen == 0) SharePool.take(ctx, src) else MediaLib.openPlayerShare(ctx, src)
         val f = try { open(s) } catch (e: Exception) {
             // a kept connection gone stale: once more, on a new one
             s.closeLater()
-            val n = MediaLib.openPlayerShare(ctx, src)
-            share = n
-            open(n)
+            s = MediaLib.openPlayerShare(ctx, src)
+            try { open(s) } catch (e2: Exception) { s.closeLater(); throw e2 }
         }
-        if (share == null) share = s
+        // together, only once both are open
+        share = s
         file = f
         if (gen > 0) PlayerLog.w(ctx, "cache: connected again")
         f to gen
@@ -189,10 +217,11 @@ class FilmCache private constructor(
     private fun open(s: MediaLib.SmbShare) =
         s.share.openFile(path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
 
-    /** The connection of generation [g] failed: the next read opens a new one (the old one closes in the background). */
-    private fun dropConnection(g: Int) {
+    /** The connection of generation [g] failed ([why]): the next read opens a new one (the old one closes in the background). Logged once per connection. */
+    private fun dropConnection(g: Int, why: Exception) {
         synchronized(connLock) {
             if (g != gen) return
+            PlayerLog.w(ctx, "cache: connection dropped: $why" + (why.cause?.let { " / $it" } ?: ""))
             val old = share
             share = null
             file = null
@@ -220,6 +249,8 @@ class FilmCache private constructor(
         const val CHUNK = 1 shl 20
         /** Blocks asked for at once. */
         private const val WORKERS = 4
+        /** One request to the NAS: small enough that a slow line answers it within the 15 s timeout. */
+        private const val REQUEST = 256 shl 10
         /** Blocks kept behind the reading point (MB). */
         private const val BACK = 4
         /** Files smaller than this are read straight (subtitles, small videos). */

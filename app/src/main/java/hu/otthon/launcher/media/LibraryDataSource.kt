@@ -15,7 +15,7 @@ import hu.otthon.launcher.ui.C
 /**
  * Reads a file of the library for the player: from a NAS share (otthon://<source>/<path>, through
  * the same SMB library as the wallpapers) or from a USB drive (file://). A film is read through
- * [FilmCache]: ahead of the player, onto the TV's storage, several blocks at once, a failed read
+ * [FilmCache]: ahead of the player, into memory, several requests at once, a failed read
  * asked for again below the player. Small files (subtitles) are read straight, a block at a time.
  */
 class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {

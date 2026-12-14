@@ -497,12 +497,12 @@ object MediaLib {
      * [idle]: how long the connection may hear nothing before it is dropped (the socket's timeout).
      * Not for the player: with its buffer full it reads nothing for a minute, and a dropped
      * connection cost 20 s of loading each time ("DiskShare has already been closed" in its log).
-     * Its reads still give up after 20 s each.
+     * Its reads give up after 15 s each (see FilmCache).
      */
     private fun smbClient(idle: Boolean = true) = SMBClient(SmbConfig.builder().withTimeout(20, TimeUnit.SECONDS)
         .withSoTimeout(if (idle) 30L else 0L, TimeUnit.SECONDS)
-        // the player's reads give up after 8 s and are asked for again on a new connection (the film plays on meanwhile)
-        .withReadTimeout(if (idle) 20L else 8L, TimeUnit.SECONDS)
+        // the player's reads give up after 15 s and are asked for again on a new connection (the film plays on meanwhile)
+        .withReadTimeout(if (idle) 20L else 15L, TimeUnit.SECONDS)
         .withSecurityProvider(com.hierynomus.security.bc.BCSecurityProvider()).build())
 
     /** A connection to a source's share, for reading its files (the player keeps one open while it plays). */
