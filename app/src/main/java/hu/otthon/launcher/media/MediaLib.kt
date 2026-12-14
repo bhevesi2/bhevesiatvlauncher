@@ -529,11 +529,17 @@ object MediaLib {
     /** A connection to [src]'s share with the given password (a place whose password is kept elsewhere). */
     fun openShareWith(src: Source, password: String, idle: Boolean = true): SmbShare {
         val client = smbClient(idle)
-        val conn = client.connect(src.host)
-        val auth = AuthenticationContext(src.user, password.toCharArray(), "")
-        val session = conn.authenticate(auth)
-        val share = session.connectShare(src.share) as DiskShare
-        return SmbShare(client, conn, session, share)
+        try {
+            val conn = client.connect(src.host)
+            val auth = AuthenticationContext(src.user, password.toCharArray(), "")
+            val session = conn.authenticate(auth)
+            val share = session.connectShare(src.share) as DiskShare
+            return SmbShare(client, conn, session, share)
+        } catch (e: Exception) {
+            // a login or share that fails: its connection goes too (the player's cache tries again and again)
+            try { client.close() } catch (c: Exception) { }
+            throw e
+        }
     }
 
     /** For the log: folders looked through and files that were not films in the last scan. */

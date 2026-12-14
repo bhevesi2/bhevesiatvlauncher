@@ -360,8 +360,9 @@ class PlayerActivity : Activity() {
             rememberLevel()
             save()
             handedOver = true
+            val at = stopForRestart()
             startActivity(Intent(this, PlayerActivity::class.java)
-                .putExtra("queue", queue).putExtra("index", index).putExtra("start", player.currentPosition)
+                .putExtra("queue", queue).putExtra("index", index).putExtra("start", at)
                 .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("mend", mend).putExtra("chosen", chosen))
             overridePendingTransition(0, 0)
             finish()
@@ -608,6 +609,7 @@ class PlayerActivity : Activity() {
         markForVlc(this, it.source, it.path)
         save()
         handedOver = true
+        stopForRestart()
         VlcPlayerActivity.open(this, queue, index, at)
         overridePendingTransition(0, 0)
         finish()
@@ -803,6 +805,8 @@ class PlayerActivity : Activity() {
 
     /** The player's state to the TV's media session and to Home Assistant. */
     private fun tell() {
+        // starting again or handing over: the next player tells (no "paused" in between)
+        if (handedOver) return
         val loading = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         session.state(player.isPlaying, loading, player.currentPosition)
     }

@@ -78,30 +78,28 @@ class FilmCache private constructor(
         val c = pos / CHUNK
         val inChunk = (pos - c * CHUNK).toInt()
         val since = System.currentTimeMillis()
-        while (true) {
-            val n = synchronized(lock) {
-                if (c != cursor) { cursor = c; lock.notifyAll() }
-                if (held[slot(c)] != c) {
-                    wanted[c] = (wanted[c] ?: 0) + 1
-                    lock.notifyAll()
-                    try {
-                        while (held[slot(c)] != c) {
-                            if (closed) throw IOException("closed")
-                            val now = System.currentTimeMillis()
-                            if (now - since > 60_000 && now - lastProgress > 60_000) throw IOException("Can't read from the Network Storage", lastError)
-                            try { lock.wait(250) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException("seek") }
-                        }
-                    } finally {
-                        val w = (wanted[c] ?: 1) - 1
-                        if (w <= 0) wanted.remove(c) else wanted[c] = w
+        return synchronized(lock) {
+            if (c != cursor) { cursor = c; lock.notifyAll() }
+            if (held[slot(c)] != c) {
+                wanted[c] = (wanted[c] ?: 0) + 1
+                lock.notifyAll()
+                try {
+                    while (held[slot(c)] != c) {
+                        if (closed) throw IOException("closed")
+                        // deleted from its folder: said at once, not after a minute
+                        if (MediaLib.gone(lastError)) throw IOException("The film is gone", lastError)
+                        val now = System.currentTimeMillis()
+                        if (now - since > 60_000 && now - lastProgress > 60_000) throw IOException("Can't read from the Network Storage", lastError)
+                        try { lock.wait(250) } catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedIOException("seek") }
                     }
+                } finally {
+                    val w = (wanted[c] ?: 1) - 1
+                    if (w <= 0) wanted.remove(c) else wanted[c] = w
                 }
-                minOf(len, heldLen[slot(c)] - inChunk)
             }
-            if (n <= 0) return -1
-            System.arraycopy(mem[slot(c)], inChunk, buf, off, n)
-            // still the same block (the window may have moved on while it was read)
-            synchronized(lock) { if (held[slot(c)] == c) return n }
+            // copied while the lock is held: the block cannot be overwritten meanwhile
+            val n = minOf(len, heldLen[slot(c)] - inChunk)
+            if (n <= 0) -1 else { System.arraycopy(mem[slot(c)], inChunk, buf, off, n); n }
         }
     }
 
@@ -115,15 +113,18 @@ class FilmCache private constructor(
 
     // ---------- reading ahead ----------
 
+    /** Block [c]'s slot does not hold a block a reader waits for (that one is never overwritten). */
+    private fun free(c: Long) = held[slot(c)] !in wanted
+
     private fun inWindow(c: Long) = c >= cursor - BACK && c < cursor + slots - BACK
 
     /** The next block to read, or null: a block a reader waits for first, then on from the reading point, within the ring. */
     private fun next(): Long? {
-        for (w in wanted.keys) if (held[slot(w)] != w && w !in inFlight) return take(w)
+        for (w in wanted.keys) if (held[slot(w)] != w && w !in inFlight && free(w)) return take(w)
         val end = minOf(chunks, cursor + slots - BACK)
         var c = cursor
         while (c < end) {
-            if (held[slot(c)] != c && c !in inFlight) return take(c)
+            if (held[slot(c)] != c && c !in inFlight && free(c)) return take(c)
             c++
         }
         return null
@@ -145,7 +146,7 @@ class FilmCache private constructor(
             synchronized(lock) {
                 inFlight.remove(c)
                 // still wanted: waited for, or in the window (a seek may have taken it elsewhere meanwhile)
-                if (got > 0 && !closed && (c in wanted || inWindow(c))) {
+                if (got > 0 && !closed && (c in wanted || inWindow(c)) && free(c)) {
                     System.arraycopy(buf, 0, mem[slot(c)], 0, got)
                     held[slot(c)] = c
                     heldLen[slot(c)] = got
@@ -167,7 +168,8 @@ class FilmCache private constructor(
         var tries = 0
         while (got < want) {
             if (closed) return -1
-            if (tries > 0 && !synchronized(lock) { c in wanted || inWindow(c) }) return -1
+            // still wanted, at every request: after a seek the old blocks are left at once
+            if (!synchronized(lock) { c in wanted || inWindow(c) }) return -1
             val (f, g) = try { connection() } catch (e: Exception) {
                 if (closed) return -1
                 lastError = e
@@ -182,6 +184,7 @@ class FilmCache private constructor(
                 if (n <= 0) throw IOException("the file ended at ${c * CHUNK + got} of $size")
                 got += n
                 lastProgress = System.currentTimeMillis()
+                lastError = null
                 LibraryDataSource.read.addAndGet(n.toLong())
                 tries = 0
             } catch (e: Exception) {
