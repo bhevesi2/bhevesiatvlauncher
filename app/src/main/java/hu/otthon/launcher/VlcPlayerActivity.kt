@@ -26,6 +26,7 @@ import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.PlayerLog
 import hu.otthon.launcher.media.PlayerSession
 import hu.otthon.launcher.media.ProgressLine
+import hu.otthon.launcher.media.FilmCache
 import hu.otthon.launcher.media.SharePool
 import hu.otthon.launcher.media.Sidecars
 import hu.otthon.launcher.media.Spinner
@@ -385,7 +386,7 @@ class VlcPlayerActivity : Activity() {
         save()
         try { engine?.close() } catch (e: Throwable) { }
         engine = null
-        Thread { SharePool.closeAll() }.start()
+        Thread { if (!handedOver) FilmCache.closeAll(); SharePool.closeAll() }.start()
         writer.shutdown()
         try { writer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
         if (!handedOver) Frames.playerEnds(this)

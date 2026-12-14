@@ -501,6 +501,8 @@ object MediaLib {
      */
     private fun smbClient(idle: Boolean = true) = SMBClient(SmbConfig.builder().withTimeout(20, TimeUnit.SECONDS)
         .withSoTimeout(if (idle) 30L else 0L, TimeUnit.SECONDS)
+        // the player's reads give up after 8 s and are asked for again on a new connection (the film plays on meanwhile)
+        .withReadTimeout(if (idle) 20L else 8L, TimeUnit.SECONDS)
         .withSecurityProvider(com.hierynomus.security.bc.BCSecurityProvider()).build())
 
     /** A connection to a source's share, for reading its files (the player keeps one open while it plays). */
