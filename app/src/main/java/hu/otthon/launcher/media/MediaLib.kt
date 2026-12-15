@@ -497,10 +497,12 @@ object MediaLib {
      * [idle]: how long the connection may hear nothing before it is dropped (the socket's timeout).
      * Not for the player: with its buffer full it reads nothing for a minute, and a dropped
      * connection cost 20 s of loading each time ("DiskShare has already been closed" in its log).
-     * Its reads still give up after 20 s each.
+     * Its reads give up after 15 s each (see FilmCache).
      */
     private fun smbClient(idle: Boolean = true) = SMBClient(SmbConfig.builder().withTimeout(20, TimeUnit.SECONDS)
         .withSoTimeout(if (idle) 30L else 0L, TimeUnit.SECONDS)
+        // the player's reads give up after 15 s and are asked for again on a new connection (the film plays on meanwhile)
+        .withReadTimeout(if (idle) 20L else 15L, TimeUnit.SECONDS)
         .withSecurityProvider(com.hierynomus.security.bc.BCSecurityProvider()).build())
 
     /** A connection to a source's share, for reading its files (the player keeps one open while it plays). */
@@ -527,11 +529,17 @@ object MediaLib {
     /** A connection to [src]'s share with the given password (a place whose password is kept elsewhere). */
     fun openShareWith(src: Source, password: String, idle: Boolean = true): SmbShare {
         val client = smbClient(idle)
-        val conn = client.connect(src.host)
-        val auth = AuthenticationContext(src.user, password.toCharArray(), "")
-        val session = conn.authenticate(auth)
-        val share = session.connectShare(src.share) as DiskShare
-        return SmbShare(client, conn, session, share)
+        try {
+            val conn = client.connect(src.host)
+            val auth = AuthenticationContext(src.user, password.toCharArray(), "")
+            val session = conn.authenticate(auth)
+            val share = session.connectShare(src.share) as DiskShare
+            return SmbShare(client, conn, session, share)
+        } catch (e: Exception) {
+            // a login or share that fails: its connection goes too (the player's cache tries again and again)
+            try { client.close() } catch (c: Exception) { }
+            throw e
+        }
     }
 
     /** For the log: folders looked through and files that were not films in the last scan. */
