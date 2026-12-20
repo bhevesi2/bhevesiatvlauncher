@@ -47,7 +47,7 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
     }
 
     init {
-        if (!file.exists()) migrate()
+        if (!file.exists()) restoreOrMigrate()
     }
 
     // ---------- reading ----------
@@ -55,7 +55,9 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
     /** Which file is there now: a new one after every write (it takes the old one's place). */
     private fun stamp(): List<Long> = try {
         val st = android.system.Os.stat(file.path)
-        listOf(st.st_ino, st.st_mtime, st.st_ctime, st.st_size)
+        // the time to the nanosecond where there is one: an inode is soon given to a new file again
+        val ns = if (android.os.Build.VERSION.SDK_INT >= 27) st.st_mtim.tv_sec * 1_000_000_000L + st.st_mtim.tv_nsec else st.st_mtime
+        listOf(st.st_ino, ns, st.st_ctime, st.st_size)
     } catch (e: Throwable) {
         // no file yet, or no stat (a test): the time and size
         listOf(-1L, file.lastModified(), -1L, file.length())
@@ -66,9 +68,14 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         if (stamp != cacheStamp) synchronized(this) {
             if (stamp != cacheStamp) {
                 // a file that can't be read now is read again next time (the copy in memory stays meanwhile)
-                read(file)?.let {
-                    cache = overlay(it, pending)
+                val got = read(file)
+                if (got != null) {
+                    cache = overlay(got, pending)
                     cacheStamp = stamp
+                } else if (cacheStamp == null) {
+                    // never read yet, and the file can't be read: its spare copy meanwhile (not
+                    // remembered as read: the file is tried again next time)
+                    read(spare)?.let { cache = overlay(it, pending) }
                 }
             }
         }
@@ -87,10 +94,25 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
     private fun readForWrite(): Map<String, Any?>? {
         read(file)?.let { if (file.exists() || !spare.exists()) return it }
         val back = if (spare.exists()) read(spare) else null
-        if (back == null) android.util.Log.w("OtthonPrefs", "the stored values can't be read: not written over")
-        else android.util.Log.w("OtthonPrefs", "the stored values can't be read: their spare copy is used")
-        return back
+        if (back != null) {
+            android.util.Log.w("OtthonPrefs", "the stored values can't be read: their spare copy is used")
+            return back
+        }
+        // both damaged for good (not only unreadable for a moment): put aside, and begin again
+        if (damaged(file) && (!spare.exists() || damaged(spare))) {
+            CrashLog.note(IllegalStateException("the stored values and their spare copy were damaged"), "settings")
+            file.renameTo(File(file.path + ".broken"))
+            spare.renameTo(File(spare.path + ".broken"))
+            return emptyMap()
+        }
+        android.util.Log.w("OtthonPrefs", "the stored values can't be read: not written over")
+        return null
     }
+
+    /** Whether [f] is there but is no longer whole (not: could not be read just now). */
+    private fun damaged(f: File): Boolean = try {
+        f.exists() && run { JSONObject(f.readText()); false }
+    } catch (e: org.json.JSONException) { true } catch (e: Exception) { false }
 
     override fun getAll(): MutableMap<String, *> = HashMap(values())
     override fun getString(key: String, defValue: String?): String? = values()[key] as? String ?: defValue
@@ -126,8 +148,8 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         /** On file before it returns (with every change made before it). */
         override fun commit(): Boolean {
             val c = Change(clear, LinkedHashMap(puts))
-            if (!changes(c)) return true
-            remember(c)
+            // with nothing new still what came before it (an apply()) is on file when it returns
+            if (changes(c)) remember(c)
             return flush()
         }
 
@@ -202,7 +224,10 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         false
     }
 
-    /** [block] while no other of the launcher's processes (nor thread) writes these values. */
+    /**
+     * [block] while no other of the launcher's processes (nor thread) writes these values.
+     * Never commit() or flush() inside it: they take their own lock first, then this one.
+     */
     fun <T> locked(block: () -> T): T = synchronized(LOCK) {
         val raf = try { RandomAccessFile(lockFile, "rw") } catch (e: Exception) { null }
         // a lock that cannot be had (a file system without locks): the change is still made
@@ -210,6 +235,15 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         try { block() } finally {
             try { held?.release() } catch (e: Exception) { }
             try { raf?.close() } catch (e: Exception) { }
+        }
+    }
+
+    /** No file (it can't have been lost in a write, but a cleaner may take it): its spare copy, else the old preferences. */
+    private fun restoreOrMigrate() {
+        val back = if (spare.exists()) read(spare) else null
+        if (back == null) { migrate(); return }
+        locked {
+            if (!file.exists() && store(back)) android.util.Log.w("OtthonPrefs", "the stored values came back from their spare copy")
         }
     }
 
