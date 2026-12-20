@@ -16,6 +16,7 @@ import hu.otthon.launcher.MediaActivity
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.Frames
 import hu.otthon.launcher.media.Levelling
+import hu.otthon.launcher.media.SoundOut
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.ui.Popup
@@ -96,7 +97,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             row("Volume levelling", Lang.tr(Levelling.name(level))) {
                 val names = Levelling.NAMES
                 choose("Volume levelling", listOf(
-                    "Off" to "The films as they are; Dolby and DTS sound passed on as it is",
+                    "Off" to "The films as they are",
                     "Between films" to "Every film as loud as the others",
                     "Between films + night mode" to "And the loud parts of a film brought down: quiet listening, clear talk"),
                     names.indexOfFirst { it.first == level }) { i ->
@@ -104,6 +105,16 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     if (names[i].first != hu.otthon.launcher.core.Loudness.OFF) FrameJob.soon(this)
                 }
             }.forward()
+            // where Dolby and DTS sound is decoded
+            val out = SoundOut.mode(this)
+            row("Dolby and DTS sound", Lang.tr(SoundOut.name(out))) {
+                choose("Dolby and DTS sound", listOf(
+                    "Automatic" to "Passed on to an amplifier on HDMI that knows it, else decoded on the TV",
+                    "Always decoded on the TV" to "Plain sound to the speakers, the optical output and any amplifier",
+                    "Always passed on" to "As it is, for the TV or the amplifier to unpack"),
+                    SoundOut.NAMES.indexOfFirst { it.first == out }) { i -> SoundOut.setMode(this, SoundOut.NAMES[i].first) }
+            }.forward()
+            note("Decoded on the TV, TrueHD, DTS and Dolby sound plays on every output without loss, and the player keeps it in step with the picture. Passed on, an amplifier on HDMI unpacks it (Dolby Atmos too). Volume levelling always decodes it on the TV.")
             note("How loud each film is, measured as broadcasting measures it: a few short parts of each film in the background (the same way as the pictures from frames), and what the player hears. With it on, the TV decodes Dolby and DTS sound itself instead of passing it on to an amplifier; ▲ in the player switches it during a film.")
             if (Frames.on(this)) row("Make the pictures now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
                 if (Frames.running) return@row

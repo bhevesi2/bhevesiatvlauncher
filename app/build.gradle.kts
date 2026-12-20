@@ -100,8 +100,11 @@ dependencies {
     // the launcher ahead of time instead of while it runs
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // the film library's player: Dolby Vision, HDR, the TV's own decoders, MKV/MP4, subtitles
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    // Dolby TrueHD, DTS (and DTS-HD), Dolby Digital decoded by the player itself (FFmpeg, LGPL), for
+    // TVs without those decoders; built for Media3 1.5 by Jellyfin
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     // the second engine, for what Media3 and the TV's decoders cannot play (old AVIs, DivX 3, WMV,
     // RealMedia, DTS and WMA sound…): VLC's, with its own decoders
     implementation("org.videolan.android:libvlc-all:3.6.0")

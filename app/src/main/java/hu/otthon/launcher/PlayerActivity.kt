@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import hu.otthon.launcher.core.Loudness
 import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.LevelProcessor
+import hu.otthon.launcher.media.SoundOut
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -177,15 +178,20 @@ class PlayerActivity : Activity() {
         levelMode = Levelling.mode(this)
         val lv = if (levelMode != Loudness.OFF) LevelProcessor().also { it.night = levelMode == Loudness.NIGHT } else null
         level = lv
-        val renderers = (if (lv == null) DefaultRenderersFactory(this) else object : DefaultRenderersFactory(this) {
+        // Dolby and DTS: passed on to an amplifier that knows them, else decoded here (SoundOut);
+        // what the TV has no decoder for (TrueHD, DTS on most TVs), by the player's own (FFmpeg)
+        val out = if (lv != null) SoundOut.Choice(false, "decoded here (volume levelling)") else SoundOut.choose(this)
+        PlayerLog.w(this, "sound ${out.why}")
+        val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 DefaultAudioSink.Builder(context)
-                    .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-                    .setAudioProcessors(arrayOf(lv))
+                    .apply { if (!out.passOn) setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES) }
+                    .setAudioProcessors(if (lv != null) arrayOf(lv) else emptyArray())
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
-        }).setEnableDecoderFallback(true).setMediaCodecSelector(selector)
+        }.setEnableDecoderFallback(true).setMediaCodecSelector(selector)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // a bigger buffer than the default for films from the NAS, as much as the player's memory allows,
         // and less on the TVs with less memory (the home screen must stay alive behind the film)
         val heap = Runtime.getRuntime().maxMemory()
