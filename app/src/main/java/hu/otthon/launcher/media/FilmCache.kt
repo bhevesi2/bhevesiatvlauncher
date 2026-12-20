@@ -164,18 +164,17 @@ class FilmCache private constructor(
             } ?: continue
             var got = -1
             try { got = fetch(c, buf) } catch (e: Exception) { } finally {
-                // even when the worker breaks (an Error): the block is asked for again by another
-                if (got <= 0) synchronized(lock) { inFlight.remove(c); lock.notifyAll() }
-            }
-            synchronized(lock) {
-                inFlight.remove(c)
-                // still wanted: waited for, or in the window (a seek may have taken it elsewhere meanwhile)
-                if (got > 0 && !closed && (c in wanted || inWindow(c)) && free(c)) {
-                    System.arraycopy(buf, 0, mem[slot(c)], 0, got)
-                    held[slot(c)] = c
-                    heldLen[slot(c)] = got
+                // once, also when the worker breaks (an Error): then the block is asked for again by another
+                synchronized(lock) {
+                    inFlight.remove(c)
+                    // still wanted: waited for, or in the window (a seek may have taken it elsewhere meanwhile)
+                    if (got > 0 && !closed && (c in wanted || inWindow(c)) && free(c)) {
+                        System.arraycopy(buf, 0, mem[slot(c)], 0, got)
+                        held[slot(c)] = c
+                        heldLen[slot(c)] = got
+                    }
+                    lock.notifyAll()
                 }
-                lock.notifyAll()
             }
         }
     }

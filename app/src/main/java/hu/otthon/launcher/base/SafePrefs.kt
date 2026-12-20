@@ -19,17 +19,26 @@ import java.io.RandomAccessFile
  *
  * Here a change is made under a lock all the processes share (a file lock): the file is read
  * fresh, only the keys this change touches are changed, and it is written whole into a new file
- * that then takes the old one's place, so a reader never sees half a file. Reads come from a copy
- * in memory, read again whenever the file changed (its time and size, and a counter inside it).
- * The old preferences are taken over once.
- */
-class SafePrefs private constructor(private val app: Context) : SharedPreferences {
+ * that then takes the old one's place, so a reader never sees half a file. A file that cannot be
+ * read is never written over with what this process happens to know: its spare copy (the last
+ * good one) is used, and with none the change is nclass SafePrefs private constructor(private val app: Context) : SharedPreferences {
     private val file = File(app.filesDir, "launcher-prefs.json")
+    private val spare = File(app.filesDir, "launcher-prefs.json.bak")
     private val lockFile = File(app.filesDir, "launcher-prefs.lock")
     private val listeners = java.util.concurrent.CopyOnWriteArraySet<SharedPreferences.OnSharedPreferenceChangeListener>()
 
+    /** A change not yet on file: everything is cleared first when [clear]. */
+    private class Change(val clear: Boolean, val puts: Map<String, Any?>)
+
     @Volatile private var cache: Map<String, Any?> = emptyMap()
-    @Volatile private var cacheStamp = -1L to -1L
+    @Volatile private var cacheStamp: List<Long>? = null
+    /** The changes made with apply() and not yet written, oldest first (guarded by this). */
+    private val pending = ArrayList<Change>()
+    /** One write at a time in this process, in the order of the changes. */
+    private val writeLock = Any()
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "prefs-writer").apply { isDaemon = true }
+    }
 
     init {
         if (!file.exists()) migrate()
@@ -37,21 +46,45 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
 
     // ---------- reading ----------
 
+    /** Which file is there now: a new one after every write (it takes the old one's place). */
+    private fun stamp(): List<Long> = try {
+        val st = android.system.Os.stat(file.path)
+        listOf(st.st_ino, st.st_mtime, st.st_ctime, st.st_size)
+    } catch (e: Throwable) {
+        // no file yet, or no stat (a test): the time and size
+        listOf(-1L, file.lastModified(), -1L, file.length())
+    }
+
     private fun values(): Map<String, Any?> {
-        val stamp = file.lastModified() to file.length()
+        val stamp = stamp()
         if (stamp != cacheStamp) synchronized(this) {
             if (stamp != cacheStamp) {
-                read()?.let { cache = it }
-                cacheStamp = stamp
+                // a file that can't be read now is read again next time (the copy in memory stays meanwhile)
+                read(file)?.let {
+                    cache = overlay(it, pending)
+                    cacheStamp = stamp
+                }
             }
         }
         return cache
     }
 
-    /** The file's values, or null when it cannot be read (then the copy in memory stays). */
-    private fun read(): Map<String, Any?>? = try {
-        if (!file.exists()) emptyMap() else decode(JSONObject(file.readText()))
+    /** The values in [f], empty when there is no such file, or null when it cannot be read. */
+    private fun read(f: File): Map<String, Any?>? = try {
+        if (!f.exists()) emptyMap() else decode(JSONObject(f.readText()))
     } catch (e: Exception) { null }
+
+    /**
+     * What is on file, for a change to build on: the file, or when it can't be read its spare
+     * copy; null when neither can be read (then nothing may be written over it).
+     */
+    private fun readForWrite(): Map<String, Any?>? {
+        read(file)?.let { if (file.exists() || !spare.exists()) return it }
+        val back = if (spare.exists()) read(spare) else null
+        if (back == null) android.util.Log.w("OtthonPrefs", "the stored values can't be read: not written over")
+        else android.util.Log.w("OtthonPrefs", "the stored values can't be read: their spare copy is used")
+        return back
+    }
 
     override fun getAll(): MutableMap<String, *> = HashMap(values())
     override fun getString(key: String, defValue: String?): String? = values()[key] as? String ?: defValue
@@ -84,35 +117,75 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         override fun remove(key: String): SharedPreferences.Editor { puts[key] = REMOVED; return this }
         override fun clear(): SharedPreferences.Editor { clear = true; return this }
 
-        override fun commit(): Boolean = write(clear, LinkedHashMap(puts))
+        /** On file before it returns (with every change made before it). */
+        override fun commit(): Boolean {
+            val c = Change(clear, LinkedHashMap(puts))
+            if (!changes(c)) return true
+            remember(c)
+            return flush()
+        }
 
-        /** Written at once too (a change must be on file before the process may end, as the player's does). */
-        override fun apply() { write(clear, LinkedHashMap(puts)) }
+        /** At once in memory, on file a moment later (the player's process calls [flush] before it ends). */
+        override fun apply() {
+            val c = Change(clear, LinkedHashMap(puts))
+            if (!changes(c)) return
+            remember(c)
+            writer.execute { flush() }
+        }
     }
 
-    private fun write(clear: Boolean, puts: Map<String, Any?>): Boolean {
-        if (!clear && puts.isEmpty()) return true
-        val ok = locked {
-            val now = HashMap<String, Any?>(if (clear) emptyMap<String, Any?>() else (read() ?: cache))
-            for ((k, v) in puts) if (v === REMOVED || v == null) now.remove(k) else now[k] = v
-            val done = store(now)
-            if (done) {
-                synchronized(this) {
-                    cache = now
-                    cacheStamp = file.lastModified() to file.length()
-                }
+    /** Whether [c] changes anything (the button service stores the app in front at every switch). */
+    private fun changes(c: Change): Boolean {
+        val now = values()
+        if (c.clear) return now.isNotEmpty() || c.puts.values.any { it !== REMOVED && it != null }
+        for ((k, v) in c.puts) {
+            if (v === REMOVED || v == null) { if (now.containsKey(k)) return true }
+            else if (now[k] != v) return true
+        }
+        return false
+    }
+
+    private fun remember(c: Change) {
+        synchronized(this) {
+            pending.add(c)
+            cache = overlay(cache, listOf(c))
+        }
+        if (listeners.isNotEmpty()) {
+            Bg.main.post { for (k in c.puts.keys) for (l in listeners) try { l.onSharedPreferenceChanged(this, k) } catch (e: Exception) { } }
+        }
+    }
+
+    /**
+     * Every change made in this process so far, on file: true when they are (or there were none).
+     * A change that could not be written stays, and goes with the next one.
+     */
+    fun flush(): Boolean = synchronized(writeLock) {
+        val todo = synchronized(this) { ArrayList(pending) }
+        if (todo.isEmpty()) return@synchronized true
+        locked {
+            val base = readForWrite() ?: return@locked false
+            val now = overlay(base, todo)
+            if (!store(now)) return@locked false
+            synchronized(this) {
+                repeat(todo.size) { pending.removeAt(0) }
+                cache = overlay(now, pending)
+                cacheStamp = stamp()
             }
-            done
+            true
         }
-        if (ok && listeners.isNotEmpty()) {
-            Bg.main.post { for (k in puts.keys) for (l in listeners) try { l.onSharedPreferenceChanged(this, k) } catch (e: Exception) { } }
-        }
-        return ok
     }
 
-    /** Whole into a new file, which then takes the old one's place. */
+    /**
+     * Whole into a new file, which then takes the old one's place; the last good file is kept as
+     * the spare copy first (a file that can't be read is not).
+     */
     private fun store(values: Map<String, Any?>): Boolean = try {
         val text = encode(values).put(SEQ, System.nanoTime()).toString()
+        if (file.exists() && read(file) != null) {
+            val tmpSpare = File(spare.path + ".tmp")
+            file.copyTo(tmpSpare, overwrite = true)
+            if (!tmpSpare.renameTo(spare)) tmpSpare.delete()
+        }
         val tmp = File(file.path + ".tmp")
         // on the disk before it takes the old one's place (a power cut leaves the old or the new, whole)
         java.io.FileOutputStream(tmp).use { out -> out.write(text.toByteArray()); out.fd.sync() }
@@ -123,7 +196,8 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         false
     }
 
-    private fun <T> locked(block: () -> T): T = synchronized(LOCK) {
+    /** [block] while no other of the launcher's processes (nor thread) writes these values. */
+    fun <T> locked(block: () -> T): T = synchronized(LOCK) {
         val raf = try { RandomAccessFile(lockFile, "rw") } catch (e: Exception) { null }
         // a lock that cannot be had (a file system without locks): the change is still made
         val held = try { raf?.channel?.lock() } catch (e: Exception) { null }
@@ -135,6 +209,16 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
 
     /** The old preferences, once: taken over whole (read under the lock, so only one process does it). */
     private fun migrate() {
+        locked {
+            if (!file.exists()) {
+                @Suppress("DEPRECATION")
+                val old = app.getSharedPreferences(OLD, Context.MODE_MULTI_PROCESS).all
+                if (store(HashMap<String, Any?>(old))) android.util.Log.i("OtthonPrefs", "took over ${old.size} stored values")
+            }
+        }
+    }
+
+igrate() {
         locked {
             if (!file.exists()) {
                 @Suppress("DEPRECATION")
@@ -160,6 +244,16 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         }
 
         // the type of each value is kept, so an Int comes back an Int and a Long a Long
+        private fun overlay(base: Map<String, Any?>, changes: List<Change>): Map<String, Any?> {
+            if (changes.isEmpty()) return base
+            val out = HashMap<String, Any?>(base)
+            for (c in changes) {
+                if (c.clear) out.clear()
+                for ((k, v) in c.puts) if (v === REMOVED || v == null) out.remove(k) else out[k] = v
+            }
+            return out
+        }
+
         private fun encode(values: Map<String, Any?>): JSONObject {
             val o = JSONObject()
             for ((k, v) in values) {

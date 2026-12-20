@@ -44,8 +44,9 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
             section("Add")
             row("+  A folder for the library", "Films and series") { addSmbSource() }
             if (MediaLib.sources(this).none { it.kind == "usb" }) row("+  USB drives for the library", "Every drive plugged into the TV") {
-                MediaLib.saveSources(this, MediaLib.sources(this) + MediaLib.Source("usb", "USB", "usb", "", "", "", ""))
-                toast("Added. The TV must allow the launcher to read all files (done over ADB).")
+                if (MediaLib.saveSources(this, MediaLib.sources(this) + MediaLib.Source("usb", "USB", "usb", "", "", "", "")))
+                    toast("Added. The TV must allow the launcher to read all files (done over ADB).")
+                else toast("Could not save it: the TV's storage may be full")
                 render(focusedRow() ?: 0)
             }
             if (cfg.nas == null) row("+  A folder for wallpapers") { askPlacePath(Storage.Place(Storage.NAS, Storage.Use.WALLPAPERS,
@@ -72,11 +73,11 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 Storage.Use.LIBRARY -> {
                     if (pl.smb) acts.add("Rename" to {
                         Popup.text(this, "Name", pl.src.name) { v ->
-                            MediaLib.saveSources(this, MediaLib.sources(this).map { if (it.id == pl.src.id) it.copy(name = v) else it })
+                            if (!MediaLib.saveSources(this, MediaLib.sources(this).map { if (it.id == pl.src.id) it.copy(name = v) else it })) toast("Could not save it: the TV's storage may be full")
                             render(focusedRow() ?: 0)
                         }
                     })
-                    acts.add("Remove from the library" to { Storage.remove(this, pl); render(0) })
+                    acts.add("Remove from the library" to { if (!Storage.remove(this, pl)) toast("Could not save it: the TV's storage may be full"); render(0) })
                 }
                 Storage.Use.WALLPAPERS -> {
                     acts.add("Read the folder again" to {
@@ -120,8 +121,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             askPlacePath(pl, input, fresh)
                             return@slow
                         }
-                        Storage.save(this, pl, host, share, folder, user, pw)
-                        toast("Saved")
+                        toast(if (Storage.save(this, pl, host, share, folder, user, pw)) "Saved" else "Could not save it: the TV's storage may be full")
                         render(focusedRow() ?: 0)
                         if (pl.use == Storage.Use.WALLPAPERS) Bg.slow({ NasWallpapers.refresh(app, Config.load(app)) }) { }
                     }
@@ -152,7 +152,10 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             toast(problem)
                             return@slow
                         }
-                        Storage.save(this, pl, pl.src.host, pl.src.share, pl.src.path, user, pw)
+                        if (!Storage.save(this, pl, pl.src.host, pl.src.share, pl.src.path, user, pw)) {
+                            toast("Could not save it: the TV's storage may be full")
+                            return@slow
+                        }
                         render(focusedRow() ?: 0)
                         if (others.isEmpty()) {
                             toast("Saved")
@@ -199,7 +202,10 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                                 addSmbSource(input, user)
                                 return@slow
                             }
-                            MediaLib.saveSources(this, MediaLib.sources(this) + src)
+                            if (!MediaLib.saveSources(this, MediaLib.sources(this) + src)) {
+                                toast("Could not save it: the TV's storage may be full")
+                                return@slow
+                            }
                             if (pw.isNotEmpty()) MediaLib.setPassword(this, id, pw)
                             toast("Added. Looking through it…")
                             render(focusedRow() ?: 0)

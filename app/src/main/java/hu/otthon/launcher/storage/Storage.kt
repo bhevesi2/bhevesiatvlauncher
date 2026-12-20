@@ -55,14 +55,16 @@ object Storage {
         if (!p.smb) (if (MediaLib.usbRoots(ctx).isEmpty()) "No USB drive found" else null) else MediaLib.test(ctx, p.src, password)
 
     /** [p] at a new address (host, share, folder) and sign-in; [password] null keeps the kept one. */
-    fun save(ctx: Context, p: Place, host: String, share: String, path: String, user: String, password: String?) {
+    /** False when a library folder could not be written (a full disk). */
+    fun save(ctx: Context, p: Place, host: String, share: String, path: String, user: String, password: String?): Boolean {
         val path0 = path.trim('/', '\\')
         when (p.use) {
             Use.LIBRARY -> {
-                MediaLib.saveSources(ctx, MediaLib.sources(ctx).map {
+                val ok = MediaLib.saveSources(ctx, MediaLib.sources(ctx).map {
                     if (it.id == p.src.id) it.copy(host = host, share = share, path = path0, user = user) else it
                 })
                 if (password != null) MediaLib.setPassword(ctx, p.src.id, password)
+                return ok
             }
             Use.GAMES -> Games.setPlace(ctx, p.src.copy(host = host, share = share, path = path0, user = user), password)
             Use.WALLPAPERS -> {
@@ -74,6 +76,7 @@ object Storage {
                 Prefs.of(ctx).edit().putLong("nas_list_at", 0L).apply()
             }
         }
+        return true
     }
 
     /** The other places on the same NAS with the same user: a new password is likely theirs too. */
@@ -81,15 +84,16 @@ object Storage {
         all(ctx).filter { it.key != p.key && it.smb && it.server == p.server && it.src.user.equals(p.src.user, true) }
 
     /** Takes [p] off the list: a library folder leaves the library, the wallpapers' and the games' folder are forgotten. */
-    fun remove(ctx: Context, p: Place) {
+    fun remove(ctx: Context, p: Place): Boolean {
         when (p.use) {
             Use.LIBRARY -> {
-                MediaLib.saveSources(ctx, MediaLib.sources(ctx).filter { it.id != p.src.id })
+                if (!MediaLib.saveSources(ctx, MediaLib.sources(ctx).filter { it.id != p.src.id })) return false
                 MediaLib.setPassword(ctx, p.src.id, "")
             }
             Use.GAMES -> Games.setPlace(ctx, null, null)
             Use.WALLPAPERS -> ConfigStore.edit(ctx) { r -> r.remove(Schema.NAS) }
         }
+        return true
     }
 
     /** One thing in a folder. [path] is from the share's root (or the drive's root, for USB). */

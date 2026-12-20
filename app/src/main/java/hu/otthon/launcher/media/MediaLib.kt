@@ -123,7 +123,7 @@ object MediaLib {
         try { if (spare.exists()) parseSources(spare.readText())?.let { return it } } catch (e: Exception) { }
         // before the file: the shared settings (moved into the file at the next change)
         val old = parseSources(Prefs.of(ctx).getString(SOURCES, null)) ?: return emptyList()
-        if (old.isNotEmpty()) try { synchronized(this) { if (!f.exists()) writeSources(ctx, old) } } catch (e: Exception) { CrashLog.note(e, "sources") }
+        if (old.isNotEmpty()) try { Prefs.of(ctx).locked { if (!f.exists()) writeSources(ctx, old) } } catch (e: Exception) { CrashLog.note(e, "sources") }
         return old
     }
 
@@ -131,7 +131,11 @@ object MediaLib {
         val f = sourcesFile(ctx)
         val text = JSONArray(list.map { it.toJson() }).toString()
         try {
-            if (f.exists() && parseSources(f.readText()) != null) f.copyTo(File(f.path + ".bak"), overwrite = true)
+            if (f.exists() && parseSources(f.readText()) != null) {
+                val spare = File(f.path + ".bak.tmp")
+                f.copyTo(spare, overwrite = true)
+                if (!spare.renameTo(File(f.path + ".bak"))) spare.delete()
+            }
         } catch (e: Exception) { }
         val tmp = File(f.path + ".tmp")
         java.io.FileOutputStream(tmp).use { out -> out.write(text.toByteArray()); out.fd.sync() }
@@ -140,7 +144,7 @@ object MediaLib {
 
     /** False when the list could not be written (a full disk): said by the caller, never a crash. */
     fun saveSources(ctx: Context, list: List<Source>): Boolean {
-        val ok = try { synchronized(this) { writeSources(ctx, list) }; true } catch (e: Exception) { CrashLog.note(e, "sources"); false }
+        val ok = try { Prefs.of(ctx).locked { writeSources(ctx, list) }; true } catch (e: Exception) { CrashLog.note(e, "sources"); false }
         if (ok) hideOrphans(ctx, list)
         return ok
     }
