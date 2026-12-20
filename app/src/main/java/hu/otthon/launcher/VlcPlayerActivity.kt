@@ -392,7 +392,11 @@ class VlcPlayerActivity : Activity() {
         if (!handedOver) Frames.playerEnds(this)
         super.onDestroy()
         // as the first player: the process ends with the film, its memory back to the TV at once
-        if (!handedOver) android.os.Process.killProcess(android.os.Process.myPid())
+        if (!handedOver) {
+            // what this process changed is on file before it ends
+            hu.otthon.launcher.base.Prefs.of(this).flush()
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     companion object {

@@ -229,6 +229,7 @@ class Pre2Activity : Activity() {
         try { sound?.join(500) } catch (e: Exception) { }
         super.onDestroy()
         // the engine runs once per process: the game's process ends with the game
+        hu.otthon.launcher.base.Prefs.of(this).flush()
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 

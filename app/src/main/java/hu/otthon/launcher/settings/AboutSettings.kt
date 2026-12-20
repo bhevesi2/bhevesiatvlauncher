@@ -72,14 +72,21 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     fun install(r: Release) {
         with(ui) {
-            if (!cfg.haEnabled && !LocalAdb.ready()) {
+            if (!cfg.haEnabled && !LocalAdb.ready() && !LocalAdb.hasKey(this)) {
                 toast("Set up or switch on Home Assistant first, or run update.bat on the PC")
                 return
             }
             updating = true
             change { }
             toast("Downloading ${r.name}…")
-            Bg.slow({ Updates.download(this, r) }) { apk ->
+            Bg.slow({
+                Updates.download(this, r).also {
+                    // the TV's own ADB not marked as allowed (a stored mark, which can go; the TV may
+                    // still know the key): asked now, while someone is there to answer the TV's question
+                    LocalAdb.init(this)
+                    if (it != null && !LocalAdb.ready()) LocalAdb.shell("echo ok", askMs = 60_000)
+                }
+            }) { apk ->
                 if (apk == null) {
                     updating = false
                     toast("The download did not work")

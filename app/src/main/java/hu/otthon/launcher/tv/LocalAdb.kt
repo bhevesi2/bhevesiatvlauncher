@@ -70,6 +70,9 @@ object LocalAdb {
         }, 20_000L)
     }
 
+    /** The launcher has made its key (the TV may have allowed it, even if the mark of that is gone). */
+    fun hasKey(ctx: Context): Boolean = java.io.File(ctx.filesDir, "adbkey.x509").exists()
+
     /** The TV has allowed the launcher's key: commands go here first. */
     fun ready(): Boolean {
         val c = app ?: return false

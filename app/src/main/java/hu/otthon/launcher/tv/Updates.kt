@@ -128,6 +128,9 @@ object Updates {
         if (!force && !isNewer(ctx, r)) return "up to date"
         val apk = download(ctx, r) ?: return "download failed"
         LocalAdb.init(ctx)
+        // the TV's own ADB not marked as allowed (the mark is a stored value; the TV may well still
+        // know the key): asked once now, while someone is there to answer the TV's question
+        if (!LocalAdb.ready()) LocalAdb.shell("echo ok", askMs = 60_000)
         // the install ends this process on purpose: not a crash to recover from
         Prefs.of(ctx).edit().putBoolean("front", false).commit()
         // The install replaces this app, so a call that works ends with the process. Home

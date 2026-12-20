@@ -89,16 +89,64 @@ object MediaLib {
         }
     }
 
-    private const val SOURCES = "media_sources"
+    const val SOURCES = "media_sources"
 
-    fun sources(ctx: Context): List<Source> = try {
-        val a = JSONArray(Prefs.of(ctx).getString(SOURCES, "[]"))
-        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Source::from) }
-    } catch (e: Exception) { emptyList() }
+    /** The folders as text, for carrying a TV's settings across a reinstall ([hu.otthon.launcher.base.Carry]). */
+    fun sourcesJson(ctx: Context): String = JSONArray(sources(ctx).map { it.toJson() }).toString()
 
-    fun saveSources(ctx: Context, list: List<Source>) {
-        Prefs.of(ctx).edit().putString(SOURCES, JSONArray(list.map { it.toJson() }).toString()).commit()
-        hideOrphans(ctx, list)
+    /** Carried folders taken in (an empty or unreadable list changes nothing). */
+    fun takeSourcesJson(ctx: Context, text: String) {
+        val list = parseSources(text) ?: return
+        if (list.isNotEmpty()) saveSources(ctx, list)
+    }
+
+    /**
+     * The Network Storage folders live in a file of their own (with a spare copy), not in the
+     * shared settings: those are written by several of the launcher's processes (the button
+     * service, the player, the music player), and one with an old copy of them in memory could
+     * write it back over the folders (the living room TV lost them so, 2026-12). Written whole or
+     * not at all, read from the file every time.
+     */
+    private fun sourcesFile(ctx: Context) = File(ctx.filesDir, "media_sources.json")
+
+    private fun parseSources(text: String?): List<Source>? = try {
+        if (text == null) null else {
+            val a = JSONArray(text)
+            (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Source::from) }
+        }
+    } catch (e: Exception) { null }
+
+    fun sources(ctx: Context): List<Source> {
+        val f = sourcesFile(ctx)
+        val spare = File(f.path + ".bak")
+        try { if (f.exists()) parseSources(f.readText())?.let { return it } } catch (e: Exception) { }
+        try { if (spare.exists()) parseSources(spare.readText())?.let { return it } } catch (e: Exception) { }
+        // before the file: the shared settings (moved into the file at the next change)
+        val old = parseSources(Prefs.of(ctx).getString(SOURCES, null)) ?: return emptyList()
+        if (old.isNotEmpty()) try { Prefs.of(ctx).locked { if (!f.exists()) writeSources(ctx, old) } } catch (e: Exception) { CrashLog.note(e, "sources") }
+        return old
+    }
+
+    private fun writeSources(ctx: Context, list: List<Source>) {
+        val f = sourcesFile(ctx)
+        val text = JSONArray(list.map { it.toJson() }).toString()
+        try {
+            if (f.exists() && parseSources(f.readText()) != null) {
+                val spare = File(f.path + ".bak.tmp")
+                f.copyTo(spare, overwrite = true)
+                if (!spare.renameTo(File(f.path + ".bak"))) spare.delete()
+            }
+        } catch (e: Exception) { }
+        val tmp = File(f.path + ".tmp")
+        java.io.FileOutputStream(tmp).use { out -> out.write(text.toByteArray()); out.fd.sync() }
+        if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+    }
+
+    /** False when the list could not be written (a full disk): said by the caller, never a crash. */
+    fun saveSources(ctx: Context, list: List<Source>): Boolean {
+        val ok = try { Prefs.of(ctx).locked { writeSources(ctx, list) }; true } catch (e: Exception) { CrashLog.note(e, "sources"); false }
+        if (ok) hideOrphans(ctx, list)
+        return ok
     }
 
     /**

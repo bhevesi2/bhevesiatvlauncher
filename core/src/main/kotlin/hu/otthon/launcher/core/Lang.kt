@@ -800,6 +800,7 @@ object Lang {
         "Connecting again…" to "Újracsatlakozás…",
         "Without a key, or where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA), no key needed." to "Kulcs nélkül, vagy ahol a TMDB nem talál semmit: sorozatok a TVmaze-ről, filmek a Wikipediáról (CC BY-SA), kulcs nélkül.",
         "This TV can't play this file" to "Ez a tévé nem tudja lejátszani ezt a fájlt",
+        "Could not save it: the TV's storage may be full" to "Nem sikerült elmenteni: lehet, hogy megtelt a TV tárhelye",
         "The Network Storage is slower than this film" to "A hálózati tároló lassabb, mint amit ez a film igényel",
         "This kind of file can't be played" to "Ilyen fájlt nem tud lejátszani",
         "OK pause · ◀ ▶ skip · ▲ sound and subtitles · Back leave" to "OK szünet · ◀ ▶ tekerés · ▲ hang és felirat · Vissza kilépés",
