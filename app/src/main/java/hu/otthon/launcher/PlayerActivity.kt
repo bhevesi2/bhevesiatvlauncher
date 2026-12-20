@@ -485,6 +485,8 @@ class PlayerActivity : Activity() {
     private var lastOffsetFrames = 0
     private var healthAt = 0L
     private var healthLogged = 0L
+    /** When a line with bad minutes was last written (at most one every 5 minutes). */
+    private var badLogged = 0L
     /** A stretch of unbroken playing: where it began, on the film and on the clock (5 s in, when the sound has settled). */
     private var runPos = -1L
     private var runWall = 0L
@@ -492,7 +494,7 @@ class PlayerActivity : Activity() {
     private var driftLogged = 0L
 
     /** The stretch ends (a pause, however short: from the player's listener). */
-    private fun runEnds() { runPos = -1L; playingSince = 0L }
+    private fun runEnds() { runPos = -1L; playingSince = 0L; driftLogged = 0L }
 
     /**
      * Each minute the decoder's counters are taken: a minute with 10+ dropped frames, frames
@@ -529,8 +531,9 @@ class PlayerActivity : Activity() {
         val bad = dropped >= 10 || (offFrames > 0 && early < -10) || gaps > 0 || Math.abs(drift - driftLogged) >= 150
         if (bad) badMinutes++
         val since = now - healthLogged
-        val write = (bad && badMinutes == 1) || (badMinutes > 0 && since >= 300_000) || since >= 600_000
+        val write = (badMinutes > 0 && (badLogged == 0L || now - badLogged >= 300_000)) || since >= 600_000
         if (!write) return
+        if (badMinutes > 0) badLogged = now
         val minutes = Math.max(1L, since / 60_000)
         val avgEarly = if (sumOffsetFrames > 0) sumOffsetUs / sumOffsetFrames / 1000 else 0L
         val run = if (runPos >= 0) (now - runWall) / 60_000 else 0L
