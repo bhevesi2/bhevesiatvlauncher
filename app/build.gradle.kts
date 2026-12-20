@@ -14,7 +14,8 @@ val buildName = System.getenv("GITHUB_RUN_NUMBER")?.let { "0.1.$it" }
 
 android {
     namespace = "hu.otthon.launcher"
-    compileSdk = 34
+    // 35 for Media3 1.5 and its FFmpeg decoder; the TVs are still targeted as 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "hu.otthon.launcher"

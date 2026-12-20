@@ -184,8 +184,10 @@ class PlayerActivity : Activity() {
         PlayerLog.w(this, "sound ${out.why}")
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .apply { if (!out.passOn) setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES) }
+                // with a context the sink asks the TV what it takes, and the capabilities given are
+                // not used: decoded here, it is built without one (plain sound only)
+                (if (out.passOn) DefaultAudioSink.Builder(context)
+                 else @Suppress("DEPRECATION") DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES))
                     .setAudioProcessors(if (lv != null) arrayOf(lv) else emptyArray())
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)

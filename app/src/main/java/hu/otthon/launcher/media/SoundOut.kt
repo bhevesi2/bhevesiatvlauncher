@@ -14,7 +14,7 @@ import hu.otthon.launcher.base.Prefs
  * or soundbar on HDMI (e)ARC that says it knows the kind. Anything else (the TV's own speakers,
  * the optical output to a DAC, which carries no TrueHD and wants plain sound anyway) gets it
  * decoded here, by the TV's decoders or the player's own (FFmpeg: TrueHD, DTS, DTS-HD, Dolby):
- * lossless, and the player keeps the picture and the sound together itself. The TV's sound chip
+ * in good quality (without Atmos' height), and the player keeps the picture and the sound together itself. The TV's sound chip
  * handed TrueHD lost the picture's pace and the sound's sync after an hour (the living room TCL,
  * 2026-12).
  */
