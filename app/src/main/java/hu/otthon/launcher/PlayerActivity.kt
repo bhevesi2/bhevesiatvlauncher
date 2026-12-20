@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import hu.otthon.launcher.core.Loudness
 import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.LevelProcessor
+import hu.otthon.launcher.media.SoundOut
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -177,15 +178,22 @@ class PlayerActivity : Activity() {
         levelMode = Levelling.mode(this)
         val lv = if (levelMode != Loudness.OFF) LevelProcessor().also { it.night = levelMode == Loudness.NIGHT } else null
         level = lv
-        val renderers = (if (lv == null) DefaultRenderersFactory(this) else object : DefaultRenderersFactory(this) {
+        // Dolby and DTS: passed on to an amplifier that knows them, else decoded here (SoundOut);
+        // what the TV has no decoder for (TrueHD, DTS on most TVs), by the player's own (FFmpeg)
+        val out = if (lv != null) SoundOut.Choice(false, "decoded here (volume levelling)") else SoundOut.choose(this)
+        PlayerLog.w(this, "sound ${out.why}")
+        val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
-                    .setAudioProcessors(arrayOf(lv))
+                // with a context the sink asks the TV what it takes, and the capabilities given are
+                // not used: decoded here, it is built without one (plain sound only)
+                (if (out.passOn) DefaultAudioSink.Builder(context)
+                 else @Suppress("DEPRECATION") DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES))
+                    .setAudioProcessors(if (lv != null) arrayOf(lv) else emptyArray())
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
-        }).setEnableDecoderFallback(true).setMediaCodecSelector(selector)
+        }.setEnableDecoderFallback(true).setMediaCodecSelector(selector)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // a bigger buffer than the default for films from the NAS, as much as the player's memory allows,
         // and less on the TVs with less memory (the home screen must stay alive behind the film)
         val heap = Runtime.getRuntime().maxMemory()
@@ -220,6 +228,15 @@ class PlayerActivity : Activity() {
                 audioDecoder = decoderName
                 PlayerLog.w(this@PlayerActivity, "audio decoder $decoderName")
             }
+            override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: androidx.media3.common.Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                PlayerLog.w(this@PlayerActivity, "sound ${format.sampleMimeType} ${format.channelCount} ch ${format.sampleRate} Hz at ${player.currentPosition} ms")
+            }
+            override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
+                underruns++
+            }
+            override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) {
+                PlayerLog.w(this@PlayerActivity, "sound output error at ${player.currentPosition} ms: $audioSinkError")
+            }
         })
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -242,7 +259,7 @@ class PlayerActivity : Activity() {
                 tick()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) { save(); show() } else hideSoon()
+                if (!isPlaying) { runEnds(); save(); show() } else hideSoon()
                 if (!isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY)
                     PlayerLog.w(this@PlayerActivity, "held at ${player.currentPosition} ms (${player.playbackSuppressionReason})")
                 tell()
@@ -450,6 +467,7 @@ class PlayerActivity : Activity() {
         }
         watch(now)
         frozen(now)
+        health(now)
         if (loading.visibility == View.VISIBLE && retries < 2) {
             // slower than the film: said, with what it needs (the player waits, it does not give up)
             val slow = need > 0 && speed > 0 && speed < need * 0.9 && now - bufferingSince > 5_000
@@ -457,6 +475,82 @@ class PlayerActivity : Activity() {
                 (if (need > 0) "  ·  " + Lang.tr("the film needs ${String.format("%.1f", need)}") else "") +
                 (if (slow) "\n" + Lang.tr("The Network Storage is slower than this film") else "")
         }
+    }
+
+    // ---------- how smoothly it plays, written down ----------
+
+    private var underruns = 0
+    /** Since the last line: frames shown and dropped, how early they were ready, sound gaps. */
+    private var sumShown = 0L
+    private var sumDropped = 0L
+    private var sumOffsetUs = 0L
+    private var sumOffsetFrames = 0L
+    private var sumUnderruns = 0
+    private var badMinutes = 0
+    private var lastDropped = 0
+    private var lastShown = 0
+    private var lastOffsetUs = 0L
+    private var lastOffsetFrames = 0
+    private var healthAt = 0L
+    private var healthLogged = 0L
+    /** When a line with bad minutes was last written (at most one every 5 minutes). */
+    private var badLogged = 0L
+    /** A stretch of unbroken playing: where it began, on the film and on the clock (5 s in, when the sound has settled). */
+    private var runPos = -1L
+    private var runWall = 0L
+    private var playingSince = 0L
+    private var driftLogged = 0L
+
+    /** The stretch ends (a pause, however short: from the player's listener). */
+    private fun runEnds() { runPos = -1L; playingSince = 0L; driftLogged = 0L }
+
+    /**
+     * Each minute the decoder's counters are taken: a minute with 10+ dropped frames, frames
+     * late, sound gaps or the film's clock drifting 150 ms against the wall is a bad one. A line
+     * is written at the first bad minute, then at most every 5 minutes while it stays bad, and
+     * every 10 minutes anyway, with what happened since the last line (pauses included).
+     */
+    private fun health(now: Long) {
+        val playing = player.isPlaying && seekTarget < 0 && player.playbackState == Player.STATE_READY
+        val pos = player.currentPosition
+        if (!playing) runEnds()
+        else {
+            if (playingSince == 0L) playingSince = now
+            if (runPos < 0 && now - playingSince >= 5_000) { runPos = pos; runWall = now; driftLogged = 0L }
+        }
+        val drift = if (runPos >= 0) (pos - runPos) - (now - runWall) else 0L
+        if (healthAt == 0L) { healthAt = now; healthLogged = now; return }
+        if (now - healthAt < 60_000) return
+        healthAt = now
+        val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
+        // counted anew when the decoder starts again (a new track, a seek across periods)
+        fun step(v: Long, last: Long) = if (v >= last) v - last else v
+        val dropped = step((c?.droppedBufferCount ?: 0).toLong(), lastDropped.toLong())
+        val shown = step((c?.renderedOutputBufferCount ?: 0).toLong(), lastShown.toLong())
+        val offFrames = step((c?.videoFrameProcessingOffsetCount ?: 0).toLong(), lastOffsetFrames.toLong())
+        val offUs = if ((c?.videoFrameProcessingOffsetCount ?: 0) >= lastOffsetFrames) (c?.totalVideoFrameProcessingOffsetUs ?: 0L) - lastOffsetUs else (c?.totalVideoFrameProcessingOffsetUs ?: 0L)
+        lastDropped = c?.droppedBufferCount ?: 0
+        lastShown = c?.renderedOutputBufferCount ?: 0
+        lastOffsetFrames = c?.videoFrameProcessingOffsetCount ?: 0
+        lastOffsetUs = c?.totalVideoFrameProcessingOffsetUs ?: 0L
+        val gaps = underruns; underruns = 0
+        sumShown += shown; sumDropped += dropped; sumOffsetUs += offUs; sumOffsetFrames += offFrames; sumUnderruns += gaps
+        val early = if (offFrames > 0) offUs / offFrames / 1000 else 0L
+        val bad = dropped >= 10 || (offFrames > 0 && early < -10) || gaps > 0 || Math.abs(drift - driftLogged) >= 150
+        if (bad) badMinutes++
+        val since = now - healthLogged
+        val write = (badMinutes > 0 && (badLogged == 0L || now - badLogged >= 300_000)) || since >= 600_000
+        if (!write) return
+        if (badMinutes > 0) badLogged = now
+        val minutes = Math.max(1L, since / 60_000)
+        val avgEarly = if (sumOffsetFrames > 0) sumOffsetUs / sumOffsetFrames / 1000 else 0L
+        val run = if (runPos >= 0) (now - runWall) / 60_000 else 0L
+        PlayerLog.w(this, "$minutes min to $pos ms: $sumShown shown, $sumDropped dropped, frames ready $avgEarly ms early, " +
+            "$sumUnderruns sound gaps, $badMinutes bad min; film clock ${if (drift >= 0) "+" else ""}$drift ms against the wall over $run min; " +
+            "sound ${player.audioFormat?.sampleMimeType}, ${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) shr 20} MB used")
+        healthLogged = now
+        driftLogged = drift
+        sumShown = 0; sumDropped = 0; sumOffsetUs = 0; sumOffsetFrames = 0; sumUnderruns = 0; badMinutes = 0
     }
 
     // ---------- a film that stops for good while loading ----------
@@ -589,7 +683,9 @@ class PlayerActivity : Activity() {
     private fun unplayable(tracks: Tracks): String? {
         fun none(type: Int): Boolean {
             val groups = tracks.groups.filter { it.type == type }
-            return groups.isNotEmpty() && groups.none { g -> (0 until g.length).any { g.isTrackSupported(it) } }
+            // a Dolby Vision picture over the decoder's stated limits still counts (the TCL's decoder
+            // states less than it plays); other tracks over the limits go to the VLC engine as before
+            return groups.isNotEmpty() && groups.none { g -> (0 until g.length).any { g.isTrackSupported(it, type == M3.TRACK_TYPE_VIDEO && g.getTrackFormat(it).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) } }
         }
         return when {
             none(M3.TRACK_TYPE_VIDEO) -> "picture"
