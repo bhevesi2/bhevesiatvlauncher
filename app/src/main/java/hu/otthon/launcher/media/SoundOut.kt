@@ -55,13 +55,23 @@ object SoundOut {
         }
     } catch (e: Exception) { null }
 
+    /** The kind of output the film's sound is routed to now (Android 13+), or null when it can't be told. */
+    private fun routedType(ctx: Context): Int? = try {
+        if (Build.VERSION.SDK_INT < 33) null else {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
+            am.getAudioDevicesForAttributes(attrs).firstOrNull()?.type
+        }
+    } catch (e: Exception) { null }
+
     /** Passed on as it is ([why] says where), or decoded here. */
     data class Choice(val passOn: Boolean, val why: String)
 
     fun choose(ctx: Context): Choice = when (mode(ctx)) {
         PASS -> Choice(true, "passed on (chosen)")
         DECODE -> Choice(false, "decoded here (chosen)")
-        else -> receiver(ctx).let { r ->
+        // the optical output (to a DAC such as the living room's Holo): plain sound, always
+        else -> if (routedType(ctx) == AudioDeviceInfo.TYPE_LINE_DIGITAL) Choice(false, "decoded here (optical)") else receiver(ctx).let { r ->
             if (r != null) Choice(true, "passed on to HDMI ${r.type} ${r.productName}")
             else Choice(false, "decoded here (no amplifier on HDMI)")
         }
