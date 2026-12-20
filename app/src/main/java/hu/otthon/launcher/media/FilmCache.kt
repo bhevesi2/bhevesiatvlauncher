@@ -1,6 +1,7 @@
 package hu.otthon.launcher.media
 
 import android.content.Context
+import hu.otthon.launcher.base.CrashLog
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
@@ -51,7 +52,11 @@ class FilmCache private constructor(
     private var file: com.hierynomus.smbj.share.File? = null
     private var gen = 0
 
-    init {
+    /**
+     * The workers start only once the cache is whole ([of] calls this after it is made): started
+     * from the constructor, a fast one met fields not made yet and broke the player (build 209).
+     */
+    private fun start() {
         PlayerLog.w(ctx, "cache: ${slots} MB ahead in memory for a ${size shr 20} MB film")
         for (i in 0 until WORKERS) Thread({ work() }, "otthon-film-cache-$i").apply { isDaemon = true; priority = Thread.NORM_PRIORITY + 1 }.start()
     }
@@ -136,7 +141,22 @@ class FilmCache private constructor(
         return c
     }
 
+    private val broken = java.util.concurrent.atomic.AtomicInteger()
+
+    /** A worker; whatever goes wrong in it is written down and it goes on: it must never take the player with it. */
     private fun work() {
+        try { workLoop() } catch (e: Throwable) {
+            if (!closed) {
+                PlayerLog.w(ctx, "cache: a worker broke: $e")
+                CrashLog.note(e, "film cache")
+                // the others go on; a new one takes its place after a moment
+                if (!closed && broken.incrementAndGet() <= 20) Thread({ try { Thread.sleep(1000) } catch (x: InterruptedException) { }; work() }, Thread.currentThread().name)
+                    .apply { isDaemon = true }.start()
+            }
+        }
+    }
+
+    private fun workLoop() {
         val buf = ByteArray(CHUNK)
         while (!closed) {
             val c = synchronized(lock) {
@@ -271,7 +291,7 @@ class FilmCache private constructor(
             // the old one's memory goes before the new one takes its own
             current = null
             val mb = when { hu.otthon.launcher.base.LowRam.lite -> 12; hu.otthon.launcher.base.LowRam.on -> 24; else -> 48 }
-            return FilmCache(ctx.applicationContext, src, path, size, mb).also { current = it }
+            return FilmCache(ctx.applicationContext, src, path, size, mb).also { current = it; it.start() }
         }
 
         /** The player leaves: the cache goes. */
