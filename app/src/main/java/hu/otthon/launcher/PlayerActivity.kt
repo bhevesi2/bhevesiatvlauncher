@@ -220,6 +220,13 @@ class PlayerActivity : Activity() {
                 audioDecoder = decoderName
                 PlayerLog.w(this@PlayerActivity, "audio decoder $decoderName")
             }
+            override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: androidx.media3.common.Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                PlayerLog.w(this@PlayerActivity, "sound ${format.sampleMimeType} ${format.channelCount} ch ${format.sampleRate} Hz at ${player.currentPosition} ms")
+            }
+            override fun onVideoFrameProcessingOffset(eventTime: AnalyticsListener.EventTime, totalProcessingOffsetUs: Long, frameCount: Int) {
+                // how early (+) or late (−) the frames were ready, summed
+                offsetUs += totalProcessingOffsetUs; offsetFrames += frameCount
+            }
         })
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -450,6 +457,7 @@ class PlayerActivity : Activity() {
         }
         watch(now)
         frozen(now)
+        health(now)
         if (loading.visibility == View.VISIBLE && retries < 2) {
             // slower than the film: said, with what it needs (the player waits, it does not give up)
             val slow = need > 0 && speed > 0 && speed < need * 0.9 && now - bufferingSince > 5_000
@@ -457,6 +465,51 @@ class PlayerActivity : Activity() {
                 (if (need > 0) "  ·  " + Lang.tr("the film needs ${String.format("%.1f", need)}") else "") +
                 (if (slow) "\n" + Lang.tr("The Network Storage is slower than this film") else "")
         }
+    }
+
+    // ---------- how smoothly it plays, written down once a minute ----------
+
+    private var offsetUs = 0L
+    private var offsetFrames = 0L
+    private var healthAt = 0L
+    private var healthLogged = 0L
+    private var lastDropped = 0
+    private var lastShown = 0
+    /** A stretch of unbroken playing: where it began, on the film and on the clock. */
+    private var runPos = -1L
+    private var runWall = 0L
+    private var driftLogged = 0L
+
+    /**
+     * Once a minute: frames dropped and shown, how early the frames were ready, and the film's
+     * clock against the wall clock over the unbroken stretch (a sound that slips with the film's
+     * clock shows there). Written when something is off, and every 10 minutes anyway.
+     */
+    private fun health(now: Long) {
+        val playing = player.isPlaying && seekTarget < 0 && player.playbackState == Player.STATE_READY
+        val pos = player.currentPosition
+        if (!playing) runPos = -1L
+        else if (runPos < 0) { runPos = pos; runWall = now; driftLogged = 0L }
+        val drift = if (runPos >= 0) (pos - runPos) - (now - runWall) else 0L
+        if (healthAt == 0L) { healthAt = now; healthLogged = now; return }
+        if (now - healthAt < 60_000) return
+        val c = player.videoDecoderCounters?.also { it.ensureUpdated() }
+        // counted anew when the decoder starts again (a new track, a seek across periods)
+        val dropped = (c?.droppedBufferCount ?: 0).let { if (it >= lastDropped) it - lastDropped else it }
+        val shown = (c?.renderedOutputBufferCount ?: 0).let { if (it >= lastShown) it - lastShown else it }
+        lastDropped = c?.droppedBufferCount ?: 0
+        lastShown = c?.renderedOutputBufferCount ?: 0
+        val early = if (offsetFrames > 0) offsetUs / offsetFrames / 1000 else 0L
+        offsetUs = 0L; offsetFrames = 0L
+        healthAt = now
+        val off = dropped >= 10 || early < -10 || Math.abs(drift - driftLogged) >= 150
+        if (!playing || (!off && now - healthLogged < 600_000)) return
+        healthLogged = now
+        driftLogged = drift
+        val run = if (runPos >= 0) (now - runWall) / 60_000 else 0L
+        PlayerLog.w(this, "a minute at $pos ms: $shown shown, $dropped dropped, frames ready ${early} ms early; " +
+            "film clock ${if (drift >= 0) "+" else ""}$drift ms against the wall over $run min; " +
+            "sound ${player.audioFormat?.sampleMimeType}, ${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) shr 20} MB used")
     }
 
     // ---------- a film that stops for good while loading ----------
@@ -589,7 +642,9 @@ class PlayerActivity : Activity() {
     private fun unplayable(tracks: Tracks): String? {
         fun none(type: Int): Boolean {
             val groups = tracks.groups.filter { it.type == type }
-            return groups.isNotEmpty() && groups.none { g -> (0 until g.length).any { g.isTrackSupported(it) } }
+            // a track over the decoder's stated limits still counts (the TCL's Dolby Vision decoder
+            // states less than it plays): only one no decoder takes at all goes to the VLC engine
+            return groups.isNotEmpty() && groups.none { g -> (0 until g.length).any { g.isTrackSupported(it, true) } }
         }
         return when {
             none(M3.TRACK_TYPE_VIDEO) -> "picture"
