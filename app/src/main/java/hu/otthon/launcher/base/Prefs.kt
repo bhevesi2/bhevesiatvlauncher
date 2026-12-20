@@ -5,11 +5,11 @@ import hu.otthon.launcher.core.Phase
 
 object Prefs {
     /**
-     * The button service runs in a process of its own; MULTI_PROCESS makes each process read the
-     * file again when the other one changed it (the profile, the PIN, the sleep timer).
+     * The stored values, shared by the launcher's processes (the button service, the player, the
+     * music player…): [SafePrefs], not Android's MODE_MULTI_PROCESS preferences, which lost the
+     * living room TV's settings when two processes wrote at once.
      */
-    @Suppress("DEPRECATION")
-    fun of(ctx: Context) = ctx.getSharedPreferences("launcher", Context.MODE_MULTI_PROCESS)
+    fun of(ctx: Context): SafePrefs = SafePrefs.of(ctx)
 
     /** Temporary time-of-day preview, valid for 10 minutes. */
     fun setPhaseOverride(ctx: Context, p: Phase?) {
