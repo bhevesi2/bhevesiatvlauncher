@@ -21,7 +21,13 @@ import java.io.RandomAccessFile
  * fresh, only the keys this change touches are changed, and it is written whole into a new file
  * that then takes the old one's place, so a reader never sees half a file. A file that cannot be
  * read is never written over with what this process happens to know: its spare copy (the last
- * good one) is used, and with none the change is nclass SafePrefs private constructor(private val app: Context) : SharedPreferences {
+ * good one) is used, and with none the change is not made. Reads come from a copy in memory,
+ * read again whenever the file is another one (each write makes a new file: its inode, time and
+ * size). [Editor.apply] changes the copy in memory at once and writes on a thread of its own, in
+ * order; [Editor.commit] and [flush] write before they return. The old preferences are taken
+ * over once.
+ */
+class SafePrefs private constructor(private val app: Context) : SharedPreferences {
     private val file = File(app.filesDir, "launcher-prefs.json")
     private val spare = File(app.filesDir, "launcher-prefs.json.bak")
     private val lockFile = File(app.filesDir, "launcher-prefs.lock")
@@ -209,16 +215,6 @@ import java.io.RandomAccessFile
 
     /** The old preferences, once: taken over whole (read under the lock, so only one process does it). */
     private fun migrate() {
-        locked {
-            if (!file.exists()) {
-                @Suppress("DEPRECATION")
-                val old = app.getSharedPreferences(OLD, Context.MODE_MULTI_PROCESS).all
-                if (store(HashMap<String, Any?>(old))) android.util.Log.i("OtthonPrefs", "took over ${old.size} stored values")
-            }
-        }
-    }
-
-igrate() {
         locked {
             if (!file.exists()) {
                 @Suppress("DEPRECATION")
