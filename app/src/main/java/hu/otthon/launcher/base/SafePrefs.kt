@@ -114,7 +114,8 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
     private fun store(values: Map<String, Any?>): Boolean = try {
         val text = encode(values).put(SEQ, System.nanoTime()).toString()
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(text)
+        // on the disk before it takes the old one's place (a power cut leaves the old or the new, whole)
+        java.io.FileOutputStream(tmp).use { out -> out.write(text.toByteArray()); out.fd.sync() }
         if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }
         true
     } catch (e: Exception) {

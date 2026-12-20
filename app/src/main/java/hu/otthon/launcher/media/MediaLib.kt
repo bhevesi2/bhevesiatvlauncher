@@ -89,7 +89,16 @@ object MediaLib {
         }
     }
 
-    private const val SOURCES = "media_sources"
+    const val SOURCES = "media_sources"
+
+    /** The folders as text, for carrying a TV's settings across a reinstall ([hu.otthon.launcher.base.Carry]). */
+    fun sourcesJson(ctx: Context): String = JSONArray(sources(ctx).map { it.toJson() }).toString()
+
+    /** Carried folders taken in (an empty or unreadable list changes nothing). */
+    fun takeSourcesJson(ctx: Context, text: String) {
+        val list = parseSources(text) ?: return
+        if (list.isNotEmpty()) saveSources(ctx, list)
+    }
 
     /**
      * The Network Storage folders live in a file of their own (with a spare copy), not in the
@@ -114,7 +123,7 @@ object MediaLib {
         try { if (spare.exists()) parseSources(spare.readText())?.let { return it } } catch (e: Exception) { }
         // before the file: the shared settings (moved into the file at the next change)
         val old = parseSources(Prefs.of(ctx).getString(SOURCES, null)) ?: return emptyList()
-        if (old.isNotEmpty()) synchronized(this) { if (!f.exists()) writeSources(ctx, old) }
+        if (old.isNotEmpty()) try { synchronized(this) { if (!f.exists()) writeSources(ctx, old) } } catch (e: Exception) { CrashLog.note(e, "sources") }
         return old
     }
 
@@ -125,13 +134,15 @@ object MediaLib {
             if (f.exists() && parseSources(f.readText()) != null) f.copyTo(File(f.path + ".bak"), overwrite = true)
         } catch (e: Exception) { }
         val tmp = File(f.path + ".tmp")
-        tmp.writeText(text)
+        java.io.FileOutputStream(tmp).use { out -> out.write(text.toByteArray()); out.fd.sync() }
         if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
     }
 
-    fun saveSources(ctx: Context, list: List<Source>) {
-        synchronized(this) { writeSources(ctx, list) }
-        hideOrphans(ctx, list)
+    /** False when the list could not be written (a full disk): said by the caller, never a crash. */
+    fun saveSources(ctx: Context, list: List<Source>): Boolean {
+        val ok = try { synchronized(this) { writeSources(ctx, list) }; true } catch (e: Exception) { CrashLog.note(e, "sources"); false }
+        if (ok) hideOrphans(ctx, list)
+        return ok
     }
 
     /**

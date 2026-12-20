@@ -162,7 +162,11 @@ class FilmCache private constructor(
             val c = synchronized(lock) {
                 next() ?: run { try { lock.wait(500) } catch (e: InterruptedException) { }; null }
             } ?: continue
-            val got = try { fetch(c, buf) } catch (e: Exception) { -1 }
+            var got = -1
+            try { got = fetch(c, buf) } catch (e: Exception) { } finally {
+                // even when the worker breaks (an Error): the block is asked for again by another
+                if (got <= 0) synchronized(lock) { inFlight.remove(c); lock.notifyAll() }
+            }
             synchronized(lock) {
                 inFlight.remove(c)
                 // still wanted: waited for, or in the window (a seek may have taken it elsewhere meanwhile)

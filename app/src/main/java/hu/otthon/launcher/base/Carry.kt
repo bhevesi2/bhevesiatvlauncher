@@ -24,7 +24,10 @@ object Carry {
     /** Writes the carried file (with the secrets). */
     fun export(ctx: Context): File? {
         val f = file(ctx) ?: return null
-        val j = CarryPack.pack(ConfigStore.read(ctx), Prefs.of(ctx).all)
+        // the Network Storage folders live in a file of their own: carried with the stored values
+        val values = HashMap<String, Any?>(Prefs.of(ctx).all)
+        values[hu.otthon.launcher.media.MediaLib.SOURCES] = hu.otthon.launcher.media.MediaLib.sourcesJson(ctx)
+        val j = CarryPack.pack(ConfigStore.read(ctx), values)
         f.writeText(j.toString(1))
         return f
     }
@@ -53,6 +56,8 @@ object Carry {
                 }
             }
             e.commit()
+            CarryPack.values(j).firstOrNull { it.key == hu.otthon.launcher.media.MediaLib.SOURCES && it.kind == "s" }
+                ?.let { hu.otthon.launcher.media.MediaLib.takeSourcesJson(ctx, it.value as String) }
             true
         } catch (x: Exception) {
             CrashLog.note(x)
