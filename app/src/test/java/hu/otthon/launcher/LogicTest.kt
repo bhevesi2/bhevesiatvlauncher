@@ -271,6 +271,15 @@ class LogicTest {
         assertFalse("x.y" in e)
     }
 
+    /** One malformed id and Home Assistant refuses the whole subscription: no card would have a value. */
+    @Test
+    fun lovelaceEntityIdsOnlyValid() {
+        val c = JSONObject("""{"type":"markdown","entity":"sensor.b_","content":"{% for s in states.sensor if s.entity_id.startswith('sensor.heating_') %}{{ states('sensor.room_1') }}{{ states('sensor._x') }}{% endfor %}"}""")
+        assertEquals(setOf("sensor.room_1"), Lovelace.entitiesIn(c))
+        assertFalse(Lovelace.isEntity("sensor.a__b"))
+        assertTrue(Lovelace.isEntity("binary_sensor.living_room_tv"))
+    }
+
     @Test
     fun lovelaceConditions() {
         val states = mapOf("binary_sensor.g" to St("on", JSONObject(), 0, 0), "sensor.n" to St("3", JSONObject(), 0, 0))

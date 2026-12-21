@@ -90,6 +90,12 @@ object Lovelace {
         }
     }
 
+    /**
+     * Whether [id] is an entity id as Home Assistant takes it: no "_" at either end of the name,
+     * no "__" anywhere. The start of a name in a template ('sensor.heating_') is not one.
+     */
+    fun isEntity(id: String): Boolean = ENTITY.matches(id) && !id.endsWith("_") && !id.contains("._") && !id.contains("__")
+
     /** Every entity id named anywhere in [node]: the ones to keep live. */
     fun entitiesIn(node: Any?, out: MutableSet<String> = LinkedHashSet()): MutableSet<String> {
         when (node) {
@@ -99,10 +105,10 @@ object Lovelace {
             }
             is JSONArray -> for (i in 0 until node.length()) entitiesIn(node.opt(i), out)
             is String -> {
-                if (ENTITY.matches(node)) out.add(node)
+                if (isEntity(node)) out.add(node)
                 else if (node.contains("{{") || node.contains("{%")) {
                     // states('x.y'), is_state("x.y", ...) and the like inside templates
-                    for (m in QUOTED.findAll(node)) out.add(m.groupValues[1])
+                    for (m in QUOTED.findAll(node)) m.groupValues[1].let { if (isEntity(it)) out.add(it) }
                 }
             }
         }

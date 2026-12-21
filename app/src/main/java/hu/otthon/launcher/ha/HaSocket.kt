@@ -55,9 +55,13 @@ class HaSocket(base: String, private val token: String, readMs: Int) {
         }
     }
 
-    /** Sends [command] with a new id; returns the id. */
-    fun command(command: JSONObject): Int {
+    /**
+     * Sends [command] with a new id; returns the id. [before] hears the id before anything is
+     * sent: whoever reads the answers on another thread then knows it when the first one comes.
+     */
+    fun command(command: JSONObject, before: (Int) -> Unit = {}): Int {
         val id = synchronized(this) { nextId++ }
+        before(id)
         send(command.put("id", id))
         return id
     }
