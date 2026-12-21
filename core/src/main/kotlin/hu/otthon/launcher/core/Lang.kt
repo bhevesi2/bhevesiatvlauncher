@@ -1209,6 +1209,8 @@ object Lang {
         "Saving" to "Takarékos",
         "Built-in wallpapers" to "Beépített háttérképek",
         "Added. Looking through it…" to "Hozzáadva. Átnézem…",
+        "Expanding" to "Kinyíló",
+        "Icon and name: the name under each button. Expanding: on their row, the buttons open into ovals with the name beside the icon." to "Ikon és név: a név minden gomb alatt. Kinyíló: a sorukra lépve a gombok oválissá nyílnak, a név az ikon mellett.",
     )
 
     private val labels = mapOf(

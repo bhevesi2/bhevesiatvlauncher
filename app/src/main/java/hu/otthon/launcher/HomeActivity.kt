@@ -129,7 +129,7 @@ class HomeActivity : Activity() {
     internal var critters: CritterLayer? = null
     internal var lastBottomFocus: View? = null
     internal lateinit var topButtons: LinearLayout
-    internal var gearButton: ImageView? = null
+    internal var gearButton: View? = null
     internal var weatherChipView: TextView? = null
     internal lateinit var hint: TextView
     internal lateinit var npCard: LinearLayout
@@ -561,28 +561,32 @@ class HomeActivity : Activity() {
             weatherChipView = null
             false
         }
+        // a corner button in the chosen style: round, or opening with its short name on its row
+        fun ib(icon: Int, name: String, top: Boolean, id: String, onClick: () -> Unit): View =
+            if (cfg.buttonExpand) corners.expandButton(icon, HomeSlots.short(id), onClick)
+            else corners.iconButton(icon, name, !top, onClick)
         fun button(id: String, top: Boolean): View? = when (id) {
-            HomeSlots.APPS -> corners.iconButton(R.drawable.ic_grid, "All apps", !top) { open(AllAppsActivity::class.java) }
+            HomeSlots.APPS -> ib(R.drawable.ic_grid, "All apps", top, id) { open(AllAppsActivity::class.java) }
             // the film and series library, once it has somewhere to look
             HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) null
-                else corners.iconButton(R.drawable.ic_clapper, "Library", !top) { open(MediaActivity::class.java) }
+                else ib(R.drawable.ic_clapper, "Library", top, id) { open(MediaActivity::class.java) }
             // the photo server's photos, once it is connected
             HomeSlots.PHOTOS -> if (!Photos.ready(this)) null
-                else corners.iconButton(R.drawable.ic_picture, "Photos", !top) { open(PhotosActivity::class.java) }
+                else ib(R.drawable.ic_picture, "Photos", top, id) { open(PhotosActivity::class.java) }
             // DOS games, once the games folder has something in it
             HomeSlots.GAMES -> if (!Games.found(this)) null
-                else corners.iconButton(R.drawable.ic_gamepad, "Games", !top) { open(GamesActivity::class.java) }
+                else ib(R.drawable.ic_gamepad, "Games", top, id) { open(GamesActivity::class.java) }
             HomeSlots.CAMERAS -> if (!cfg.haEnabled || cfg.cameras.isEmpty()) null
-                else corners.iconButton(R.drawable.ic_camera, "Cameras", !top) { open(CamerasActivity::class.java) }
+                else ib(R.drawable.ic_camera, "Cameras", top, id) { open(CamerasActivity::class.java) }
             // Music Assistant: hidden once the screen found that Home Assistant has none
             HomeSlots.MUSIC -> if (!cfg.haEnabled || !Prefs.of(this).getBoolean("ma_present", true)) null
-                else corners.iconButton(R.drawable.ic_music, "Music", !top) { open(MaActivity::class.java) }
+                else ib(R.drawable.ic_music, "Music", top, id) { open(MaActivity::class.java) }
             HomeSlots.DASHBOARD -> if (!cfg.haEnabled) null
-                else corners.iconButton(R.drawable.ic_dashboard, "Home Assistant dashboard", !top) { topBar.openDashboard() }
+                else ib(R.drawable.ic_dashboard, "Home Assistant dashboard", top, id) { topBar.openDashboard() }
             HomeSlots.TODAY -> if (!cfg.haEnabled) null
-                else corners.iconButton(R.drawable.ic_today, "Today", !top) { open(TodayActivity::class.java) }
+                else ib(R.drawable.ic_today, "Today", top, id) { open(TodayActivity::class.java) }
             // the quick settings (the launcher's settings are one row inside them)
-            HomeSlots.QUICK -> corners.iconButton(R.drawable.ic_gear, "Quick settings", !top) { QuickPanel.show(this) }.also { g ->
+            HomeSlots.QUICK -> ib(R.drawable.ic_gear, "Quick settings", top, id) { QuickPanel.show(this) }.also { g ->
                 gearButton = g
             }
             // the status capsule; with nothing in it, the dashboard's way in takes its place
@@ -599,9 +603,9 @@ class HomeActivity : Activity() {
             val real = if (v === chipsRow || id != HomeSlots.STATUS) id else HomeSlots.DASHBOARD
             v.tag = "slot:$id"
             v.setOnLongClickListener { corners.slotMenu(id, v, real); true }
-            if (cfg.buttonLabels && v !== chipsRow) topBar.named(v, HomeSlots.short(real)) else v
+            if (cfg.buttonLabels && !cfg.buttonExpand && v !== chipsRow) topBar.named(v, HomeSlots.short(real)) else v
         }
-        topButtons.gravity = if (cfg.buttonLabels) Gravity.TOP else Gravity.CENTER_VERTICAL
+        topButtons.gravity = if (cfg.buttonLabels && !cfg.buttonExpand) Gravity.TOP else Gravity.CENTER_VERTICAL
         for (id in slots.top) {
             val v = placed(id, true) ?: continue
             val lp = if (v is ImageView) LinearLayout.LayoutParams(dp(40f), dp(40f)) else LinearLayout.LayoutParams(-2, -2)

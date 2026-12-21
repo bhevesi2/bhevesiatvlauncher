@@ -118,6 +118,8 @@ data class Config(
     val recoMarker: Boolean = true,
     /** Names under the corner buttons. */
     val buttonLabels: Boolean = false,
+    /** Corner buttons that open into ovals with their names once the cursor is on their row. */
+    val buttonExpand: Boolean = false,
     /** Names under the favourite tiles. */
     val appNames: Boolean = false,
     /** The "New in the library" row among the recommendations. */
@@ -168,6 +170,7 @@ data class Config(
             val animations = S.animations.get(json)
             Motion.level = when (animations) { "off" -> Motion.OFF; "reduced" -> Motion.REDUCED; else -> Motion.FULL }
             festive = S.christmas.get(json)
+            hu.otthon.launcher.ui.Look.round = S.buttonExpand.get(json)
             Lang.set(S.language.get(json))
             return Config(
                 haUrl = S.haUrl.get(json),
@@ -226,6 +229,7 @@ data class Config(
                 statusCompact = S.statusCompact.get(json),
                 recoMarker = S.recoMarker.get(json),
                 buttonLabels = S.buttonLabels.get(json),
+                buttonExpand = S.buttonExpand.get(json),
                 appNames = S.appNames.get(json),
                 recoLibrary = S.recoLibrary.get(json)
             )

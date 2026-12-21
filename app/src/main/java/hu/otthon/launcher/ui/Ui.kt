@@ -58,7 +58,7 @@ fun Context.pill(text: String, iconRes: Int?, glow: Boolean = false, onClick: ()
             setCompoundDrawables(icon, null, null, null)
             compoundDrawablePadding = dp(6f)
         }
-        val r = dp(Look.R_TILE).toFloat()
+        val r = Look.pillRadius(ctx)
         if (glow) Glow.on(this, r) else FocusGlide.shape(this, r)
         fun paint(focused: Boolean) {
             val dark = focused && !(glow && Glow.glows(this))

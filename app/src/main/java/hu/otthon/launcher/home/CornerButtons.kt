@@ -1,9 +1,15 @@
 package hu.otthon.launcher.home
 
+import android.animation.LayoutTransition
+import android.content.Context
 import android.content.Intent
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
+import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.ha.Actions
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
@@ -49,6 +55,80 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             v.setOnClickListener { onClick() }
             return v
     }
+    }
+
+    /** A corner button that opens like Google TV's: its icon, and its name beside it while open. */
+    class ExpandPill(ctx: Context) : LinearLayout(ctx) {
+        lateinit var icon: ImageView
+        lateinit var name: TextView
+    }
+
+    fun expandButton(icon: Int, name: String, onClick: () -> Unit): View =
+        guarded({ View(h).apply { visibility = View.GONE } }) { expandButtonUnguarded(icon, name, onClick) }
+
+    /**
+     * Round while the cursor is elsewhere; once the cursor is on its row, every such button of
+     * the row opens into an oval with its name beside the icon, and closes again when it leaves.
+     */
+    private fun expandButtonUnguarded(icon: Int, name: String, onClick: () -> Unit): View {
+        with(h) {
+            val r = dp(20f).toFloat()
+            val pill = ExpandPill(this)
+            pill.orientation = LinearLayout.HORIZONTAL
+            pill.gravity = Gravity.CENTER_VERTICAL
+            pill.minimumHeight = dp(40f)
+            pill.minimumWidth = dp(40f)
+            pill.setPadding(dp(10f), 0, dp(10f), 0)
+            pill.isFocusable = true
+            pill.isClickable = true
+            pill.clipChildren = false
+            pill.contentDescription = Lang.tr(name)
+            pill.icon = ImageView(this).apply { setImageResource(icon); setColorFilter(C.TEXT) }
+            pill.addView(pill.icon, LinearLayout.LayoutParams(dp(20f), dp(20f)))
+            pill.name = label(name, 13f, C.TEXT).apply { maxLines = 1; visibility = View.GONE }
+            pill.addView(pill.name, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8f) })
+            val normal = Look.surface(this, r)
+            pill.background = normal
+            Glow.on(pill, r)
+            pill.setOnFocusChangeListener { _, f ->
+                pill.background = if (f) Glow.lit(pill, r) else normal
+                val dark = f && !Glow.glows(pill)
+                pill.icon.setColorFilter(if (dark) C.DARK else C.TEXT)
+                pill.name.setTextColor(if (dark) C.DARK else C.TEXT)
+                Glow.move(pill, f)
+                // the focus may only be passing to the next button of the row: look once it has landed
+                (pill.parent as? ViewGroup)?.let { row -> row.post { openRow(row) } }
+            }
+            pill.setOnClickListener { onClick() }
+            return pill
+    }
+    }
+
+    /** Opens the row's expanding buttons while the cursor is on the row, closes them when it is not. */
+    private fun openRow(row: ViewGroup) = guard {
+        val open = row.hasFocus()
+        var changed = false
+        for (i in 0 until row.childCount) {
+            val p = row.getChildAt(i) as? ExpandPill ?: continue
+            val want = if (open) View.VISIBLE else View.GONE
+            if (p.name.visibility == want) continue
+            if (!changed && Motion.level == Motion.FULL && row.layoutTransition == null) {
+                // the ovals grow and shrink smoothly; with fewer animations they just change
+                row.layoutTransition = LayoutTransition().apply {
+                    enableTransitionType(LayoutTransition.CHANGING)
+                    setDuration(160)
+                }
+            }
+            changed = true
+            if (Motion.level == Motion.FULL && p.layoutTransition == null) {
+                p.layoutTransition = LayoutTransition().apply {
+                    enableTransitionType(LayoutTransition.CHANGING)
+                    setDuration(160)
+                }
+            }
+            p.name.visibility = want
+            p.setPadding(h.dp(10f), 0, h.dp(if (open) 16f else 10f), 0)
+        }
     }
 
     fun addIcon(row: LinearLayout, v: View) = guard { addIconUnguarded(row, v) }

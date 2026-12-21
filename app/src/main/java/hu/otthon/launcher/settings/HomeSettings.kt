@@ -66,11 +66,15 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun slotsPart() {
         with(ui) {
             val l = cfg.slots
-            add(SegmentRow(this, "Button names", listOf("Icon only", "Icon and name"), if (cfg.buttonLabels) 1 else 0) { i ->
-                ConfigStore.edit(this) { Schema.buttonLabels.put(it, i == 1) }
+            add(SegmentRow(this, "Button names", listOf("Icon only", "Icon and name", "Expanding"),
+                if (cfg.buttonExpand) 2 else if (cfg.buttonLabels) 1 else 0) { i ->
+                ConfigStore.edit(this) {
+                    Schema.buttonLabels.put(it, i == 1)
+                    Schema.buttonExpand.put(it, i == 2)
+                }
                 cfg = Config.load(this)
             })
-            note("Each corner button shows its name under it.")
+            note("Icon and name: the name under each button. Expanding: on their row, the buttons open into ovals with the name beside the icon.")
             fun corner(ids: List<String>, top: Boolean) {
                 orderList(if (top) "slots-top" else "slots-bottom", ids.size, { HomeSlots.name(ids[it]) }, { slotNote(ids[it]) }, numbered = true,
                     commit = { from, to ->

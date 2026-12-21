@@ -480,7 +480,9 @@ takes its place. In `config.json`: `home_bottom` and `home_top` (lists of `apps`
 are as before.
 
 Settings › Home screen › Buttons in the corners › Button names puts each corner button's short
-name under it (`button_labels`). Settings › Home screen › Favorites row shows or hides the row of
+name under it (`button_labels`); Expanding makes them round icons that open into ovals with
+the name beside the icon while the cursor is on their row, with round pills and capsules to match
+(`button_expand`). Settings › Home screen › Favorites row shows or hides the row of
 apps (`favorites_row`, the favorites are kept) and can put the apps' names under the tiles
 (`app_names`).
 
