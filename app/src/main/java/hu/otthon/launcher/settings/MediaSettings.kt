@@ -47,7 +47,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     val app = applicationContext
                     Bg.run({ MediaLib.checkKey(app) }) { r ->
                         toast(if (r == "OK") "The key works" else (r ?: "TMDB not reachable"))
-                        render(focusedRow() ?: 0)
+                        refresh(0)
                     }
                 }
             }
@@ -59,7 +59,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (MediaLib.scanning) return@row
                 toast("Looking through the folders…")
                 val app = applicationContext
-                Bg.slow({ MediaLib.scan(app) }) { r -> toast(r ?: "Could not look through the folders"); render(focusedRow() ?: 0) }
+                Bg.slow({ MediaLib.scan(app) }) { r -> toast(r ?: "Could not look through the folders"); refresh(0) }
             }
             // the turning posters and drifting backdrop: only where there is memory for them
             if (LowRam.on) row("3D effects", "Not on this TV: it needs more memory") { }
@@ -81,7 +81,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     Frames.clear(this)
                     FrameJob.soon(this)
                     toast("Deleted: made again in the background, if they are on")
-                    render(focusedRow() ?: 0)
+                    refresh(0)
                 }
             }
             // volume levelling between films
@@ -111,8 +111,8 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             if (Frames.on(this)) row("Make own covers now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
                 if (Frames.running) return@row
                 toast("Making the pictures from frames…")
-                Frames.makeNow(this) { n -> toast(Lang.tr("Pictures made: ") + n); render(focusedRow() ?: 0) }
-                render(focusedRow() ?: 0)
+                Frames.makeNow(this) { n -> toast(Lang.tr("Pictures made: ") + n); refresh(0) }
+                refresh(0)
             }
             note("For titles TMDB, TVmaze and Wikipedia don't know: a cover from a frame of the film.")
     }
@@ -136,7 +136,7 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 else Prefs.of(this).getString("music_info_result", "")?.ifBlank { null } ?: Lang.tr("Fetched in the background once a day")) {
                 MusicInfo.prefetch(this, cfg.client(), force = true)
                 toast("Fetching the stories in the background…")
-                render(focusedRow() ?: 0)
+                refresh(0)
             }
             go("music", "Built-in music player", if (BuiltIn.on(this)) BuiltIn.name(this) else Lang.tr("Off"))
             note("This TV as a Music Assistant player.")
@@ -147,24 +147,24 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun builtInPage() {
         with(ui) {
             note("Music Assistant plays through this TV's sound output or a USB DAC.")
-            toggle("Built-in player", BuiltIn.on(this)) { on -> BuiltIn.set(this, on = on); render(focusedRow() ?: 0) }
+            toggle("Built-in player", BuiltIn.on(this)) { on -> BuiltIn.set(this, on = on); refresh(0) }
             if (!BuiltIn.on(this)) return
             val st = BuiltIn.status(this)
-            row("State", builtInState(st)) { render(focusedRow() ?: 0) }
+            row("State", builtInState(st)) { refresh(0) }
             row("Name in Music Assistant", BuiltIn.name(this)) {
                 Popup.text(this, "Name in Music Assistant", BuiltIn.name(this)) { v ->
-                    if (v.isNotBlank()) { BuiltIn.set(this, name = v); render(focusedRow() ?: 0) }
+                    if (v.isNotBlank()) { BuiltIn.set(this, name = v); refresh(0) }
                 }
             }
             row("Music Assistant address", BuiltIn.serverSet(this).ifBlank { (BuiltIn.server(this) ?: "?") + " · " + Lang.tr("Home Assistant's") }) {
                 Popup.text(this, "Music Assistant address", BuiltIn.serverSet(this), "Empty: the same as Home Assistant's (the add-on)") { v ->
-                    BuiltIn.set(this, server = v); render(focusedRow() ?: 0)
+                    BuiltIn.set(this, server = v); refresh(0)
                 }
             }
-            toggle("Music plays on this TV first", BuiltIn.defaultHere(this)) { on -> BuiltIn.set(this, defaultHere = on); render(focusedRow() ?: 0) }
+            toggle("Music plays on this TV first", BuiltIn.defaultHere(this)) { on -> BuiltIn.set(this, defaultHere = on); refresh(0) }
             note("Off: the music screen starts with the player chosen last.")
             section("Sound output")
-            toggle("Bit-perfect sound to a USB DAC", BuiltIn.bitPerfect(this)) { on -> BuiltIn.set(this, bitPerfect = on); render(focusedRow() ?: 0) }
+            toggle("Bit-perfect sound to a USB DAC", BuiltIn.bitPerfect(this)) { on -> BuiltIn.set(this, bitPerfect = on); refresh(0) }
             val am = getSystemService(android.media.AudioManager::class.java)
             val dac = UsbOut.device(am)
             row("USB DAC", dac?.productName?.toString()?.ifBlank { null } ?: Lang.tr(if (dac == null) "None plugged in" else "Plugged in"))

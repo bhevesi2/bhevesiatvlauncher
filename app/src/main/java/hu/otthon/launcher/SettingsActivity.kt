@@ -314,7 +314,13 @@ class SettingsActivity : PanelActivity() {
         return if (i >= 0) i else null
     }
 
-    internal fun refresh() = render(focusedRow() ?: pendingFocus)
+    /**
+     * Rebuilds the page with the cursor where it is. Often called when something finished in the
+     * background: a cursor that has gone to the menu on the left meanwhile stays there. [or] is
+     * the row to focus when the cursor is nowhere.
+     */
+    internal fun refresh(or: Int = pendingFocus) =
+        render(focusedRow() ?: if (navViews.any { it.isFocused }) -1 else or)
 
     /** Rebuilds the current page. [focus] is the row to focus, or -1 to leave focus alone. */
     internal fun render(focus: Int) {
