@@ -102,8 +102,8 @@ object Adb {
     /** What to tell the user when it did not work. */
     fun explain(r: Result): String = when (r) {
         Result.OK -> "Done"
-        Result.NO_HA -> "Allow the launcher on the TV's own ADB (Settings › Home screen) or set up Home Assistant: the TV only allows this over ADB"
-        Result.NO_TV -> "Couldn't find this TV in Home Assistant. Choose it under Settings › Home screen › This TV in Home Assistant."
+        Result.NO_HA -> "Allow network ADB (Settings › System) or set up Home Assistant: the TV only allows this over ADB"
+        Result.NO_TV -> "Couldn't find this TV in Home Assistant. Choose it under Settings › System › This TV in Home Assistant (ADB)."
         Result.FAILED -> "Home Assistant could not run the command on the TV"
     }
 }

@@ -21,13 +21,13 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             section("Background")
             val options = Backgrounds.options(this)
-            row("Picture set", options.firstOrNull { it.key == cfg.background }?.title ?: cfg.background) {
-                choose("Picture set", options.map { it.title to it.subtitle }, options.indexOfFirst { it.key == cfg.background }) { i ->
+            row("Wallpapers", options.firstOrNull { it.key == cfg.background }?.title ?: cfg.background) {
+                choose("Wallpapers", options.map { it.title to it.subtitle }, options.indexOfFirst { it.key == cfg.background }) { i ->
                     ConfigStore.edit(this) { Schema.background.put(it, options[i].key) }
                     cfg = Config.load(this)
                 }
             }.forward()
-            note("Each picture set has four pictures. The launcher switches between them at dawn, during the day, at dusk and at night, following the real sunrise and sunset. The picture behind this panel is a live preview.")
+            note("Four pictures for dawn, day, dusk and night, following the sun.")
             if (Backgrounds.isPhoto(cfg.background)) {
                 row("Next wallpaper") {
                     Backgrounds.next(this)
@@ -52,17 +52,17 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 ConfigStore.edit(this) { Schema.animations.put(it, levels[i]) }
                 cfg = Config.load(this)
             })
-            note("Reduced keeps only short fades. Off also stops the gliding cursor and the smooth scrolling.")
+            note("Reduced: short fades only. Off: no motion at all.")
             toggle("OLED pixel shift", cfg.pixelShift) { on -> edit { Schema.pixelShift.put(it, on) } }
-            note("For OLED screens: the home screen moves by a pixel or two every minute, so nothing stays in one place long enough to burn in. LCD screens (the TCL) don't need it.")
-            section("Little visitors")
-            add(SegmentRow(this, "Bears and bunnies", listOf("Off", "A few", "Lots"), cfg.critters) { i ->
+            note("For OLED screens, against burn-in. LCD screens don't need it.")
+            section("Animals")
+            add(SegmentRow(this, "Animals on the home screen", listOf("Off", "A few", "Lots"), cfg.critters) { i ->
                 ConfigStore.edit(this) { Schema.critters.put(it, i) }
                 cfg = Config.load(this)
             })
-            note("They walk along the tops of the tiles and buttons on the home screen, sit down now and then, and hop from one to the next.")
+            note("Bears and bunnies walking on the tiles.")
             toggle("Christmas", cfg.christmas) { on -> edit { Schema.christmas.put(it, on) } }
-            note("Reindeer take the place of the bears and bunnies, Santa's sleigh flies across the screen now and then, and the app tiles light up with a string of fairy lights instead of the glow.")
+            note("Reindeer, Santa's sleigh and fairy lights on the tiles.")
             section("Language")
             add(SegmentRow(this, "Language", listOf("English", "Magyar"), if (Lang.hu) 1 else 0) { i ->
                 val code = if (i == 1) "hu" else "en"
@@ -83,7 +83,7 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
             if (nas != null && cfg.background != NasWallpapers.KEY) row("Use these wallpapers") {
                 edit { Schema.background.put(it, NasWallpapers.KEY) }
             }
-            note("Pictures for a part of the day have a word for it in their name or folder: hajnal / dawn, nappal / day, alkony / dusk, éjszaka / night (others suit any time). Pictures with karácsony / christmas in their name or folder are for Christmas mode. Whatever is in the folder is used; the launcher looks again every half hour.")
+            note("Pictures with dawn, day, dusk or night (hajnal, nappal, alkony, éjszaka) in their name or folder show at that time; christmas (karácsony) ones at Christmas.")
     }
     }
 }

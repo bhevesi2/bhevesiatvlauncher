@@ -21,7 +21,7 @@ class SystemSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun tierReasonHu(): String = with(ui) {
         LowRam.reason
             .replace("set in the settings", "kézzel beállítva")
-            .replace("Android calls it a low-RAM TV", "az Android kevés RAM-os tévének jelöli")
+            .replace("Android calls it a low-RAM TV", "az Android kevés RAM-os TV-nek jelöli")
             .replace(" GB RAM", " GB RAM").replace(Regex("(\\d)\\.(\\d) GB"), "$1,$2 GB")
             .replace(Regex(" · (\\d) steps? lower after "), " · $1 szinttel lejjebb ezért: ")
             .replace("running out of memory", "elfogyott a memória")
@@ -74,38 +74,38 @@ class SystemSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 null, "android" -> "The TV asks"
                 else -> Apps.one(this, current)?.label ?: current
             }
-            row("Home button opens", opens) {
-                choose("Home button opens", listOf("This launcher" to null, "Google TV home" to null),
+            row("Home button", opens) {
+                choose("Home button", listOf("This launcher" to null, "Google TV home" to null),
                     if (current == packageName) 0 else if (current == Apps.stock(this)) 1 else -1) { i -> setDefaultHome(i == 0) }
             }.forward()
-            note("The TV only allows this change over ADB. Choosing this launcher switches the Google TV home app off, because the TV otherwise always prefers it; choosing Google TV home switches it back on. Nothing is uninstalled.")
+            note("Changed over ADB; nothing is uninstalled.")
             section("ADB")
-            row("This TV's own ADB", if (LocalAdb.ready()) "Allowed" else "Not allowed yet · OK to ask") {
+            row("Network ADB on this TV", if (LocalAdb.ready()) "Allowed" else "Not allowed yet · OK to ask") {
                 toast("Answer on the TV: tick Always allow, then Allow")
                 Bg.slow({ LocalAdb.shell("echo ok", askMs = 90_000) != null }) { ok ->
                     toast(if (ok == true) "Allowed: the launcher no longer needs Home Assistant for this" else "Not allowed")
                     refresh()
                 }
             }
-            note("What only ADB may do (closing apps, turning the TV off, permissions, updates) the launcher does on the TV's own network ADB once it is allowed; Home Assistant's ADB is used while it is not.")
-            row("This TV in Home Assistant", cfg.adbEntity ?: "Automatic") {
+            note("Once allowed, ADB tasks need no Home Assistant.")
+            row("This TV in Home Assistant (ADB)", cfg.adbEntity ?: "Automatic") {
                 pick("Choose this TV's Android TV (ADB) player", "media_player") { entity, _ -> edit { Schema.adbEntity.put(it, entity) } }
             }
             note("The Android TV (ADB) player Home Assistant reaches this TV with.")
             section("Performance")
             val perf = listOf("auto", "high", "medium", "low")
             val chosen = perf.indexOf(Schema.performance.get(ConfigStore.read(this))).coerceAtLeast(0)
-            add(SegmentRow(this, "Memory tier", listOf("Auto", "High", "Medium", "Low"), chosen) { i ->
+            add(SegmentRow(this, "Effects level", listOf("Auto", "Full", "Medium", "Saving"), chosen) { i ->
                 if (i == chosen) return@SegmentRow
                 ConfigStore.edit(this) { Schema.performance.put(it, perf[i]) }
                 // the tier is read when the launcher starts: it starts again
                 Bg.main.postDelayed({ CrashLog.restartNow(this) }, 300)
             })
-            note(if (Lang.hu) "Most: ${mapOf("high" to "erős", "medium" to "közepes", "low" to "gyenge")[LowRam.name()]} (${tierReasonHu()}). Automatikusan a tévé memóriájából; egy memóriahiba miatti összeomlás után a launcher magától lejjebb lép. Váltáskor újraindul."
-                else "Now: ${LowRam.name()} (${LowRam.reason}). Automatic from the TV's memory; after a crash for want of memory the launcher steps down by itself. It restarts when this is changed.")
+            note(if (Lang.hu) "Most: ${mapOf("high" to "teljes", "medium" to "közepes", "low" to "takarékos")[LowRam.name()]} (${tierReasonHu()}). Az Automatikus a TV memóriájához igazodik. Váltáskor a launcher újraindul."
+                else "Now: ${mapOf("high" to "full", "medium" to "medium", "low" to "saving")[LowRam.name()]} (${LowRam.reason}). Automatic follows the TV's memory. The launcher restarts when this is changed.")
             section("Troubleshooting")
             row("Error log") { CrashLog.showLog(this) }
-            note("What went wrong lately, if anything: the launcher keeps the last crashes here.")
+            note("The last crashes, if any.")
             row("Settings file", "Android/data/$packageName/files/config.json")
             section("Shortcuts")
             if (Apps.stockHomeIntent(this) != null) row("Open Google TV home", "stock launcher") { Apps.openStockHome(this) }

@@ -54,7 +54,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun slotNote(id: String): String? = with(ui) {
         when (id) {
             HomeSlots.LIBRARY -> if (MediaLib.sources(this).isEmpty()) "Shows once the Library has a source" else null
-            HomeSlots.PHOTOS -> if (!hu.otthon.launcher.photos.Photos.ready(this)) "Shows once the photo server is connected (Media › Photos)" else null
+            HomeSlots.PHOTOS -> if (!hu.otthon.launcher.photos.Photos.ready(this)) "Shows once the photo server is connected (Settings › Photos)" else null
             HomeSlots.GAMES -> if (!Games.found(this)) "Shows once the Games folder has games" else null
             HomeSlots.CAMERAS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.cameras.isEmpty()) "Shows once cameras are chosen" else null
             HomeSlots.MUSIC, HomeSlots.DASHBOARD, HomeSlots.TODAY -> if (!cfg.haEnabled) "Needs Home Assistant" else null
@@ -70,7 +70,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 ConfigStore.edit(this) { Schema.buttonLabels.put(it, i == 1) }
                 cfg = Config.load(this)
             })
-            note("With names, each button in the corners has its short name under it, so it is clear what it opens.")
+            note("Each corner button shows its name under it.")
             fun corner(ids: List<String>, top: Boolean) {
                 orderList(if (top) "slots-top" else "slots-bottom", ids.size, { HomeSlots.name(ids[it]) }, { slotNote(ids[it]) }, numbered = true,
                     commit = { from, to ->
@@ -108,15 +108,15 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             }
             section("More")
             action("Reset the buttons", l.custom) { edit(close = true) { r -> r.remove(Schema.HOME_BOTTOM); r.remove(Schema.HOME_TOP) } }
-            note("Back to the corners as they came: all apps, library, games, cameras and music at the bottom; the status bar, Today and the quick settings at the top.")
-            inlineNote("OK on a button: move it, put it in the other corner, or take it off. The status bar only fits at the top; the quick settings stay, as the settings open from them.")
+            note("Puts the corner buttons back as they came.")
+            inlineNote("OK on a button: move it or take it off.")
     }
     }
 
     fun favoritesPage() {
         with(ui) {
             toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { Schema.favoritesRow.put(it, on) } }
-            note("Hidden: the home screen shows no row of apps; the apps are under All apps. The favorites are kept for when the row is switched on again.")
+            note("Hidden, the apps are still under All apps.")
             if (cfg.favoritesRow) {
                 toggle("App names under the tiles", cfg.appNames) { on -> edit { Schema.appNames.put(it, on) } }
                 note("For apps whose banner has no name, or only a small one.")
@@ -140,7 +140,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     }
                 })
             }
-            if (favs.isNotEmpty()) note("OK on an app: move or remove it. On the home screen, hold OK on a tile for the same.")
+            if (favs.isNotEmpty()) note("OK on an app: move or remove it.")
             section("More")
             row("+  Add apps", "All apps") { open(Intent(this, AllAppsActivity::class.java)) }
             row("Reset to the default favorites") {
@@ -153,7 +153,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun inputsPage() {
         with(ui) {
             val all = Inputs.all(this)
-            note("The TV's HDMI inputs, at the bottom right of the home screen. OK shows or hides one, Hold OK renames it.")
+            note("OK: show or hide, hold OK: rename.")
             section("Show on the home screen")
             if (all.isEmpty()) row("This TV reports no HDMI inputs")
             for (inp in all) {
@@ -178,27 +178,27 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             val l = cfg.slots
             go("buttons", "Buttons in the corners", "Bottom ${l.bottom.size} · top ${l.top.size}")
-            note("The launcher's own buttons: up to five in the bottom left corner, up to four in the top right one. On the home screen, hold OK on a button to move or remove it there.")
+            note("The launcher's buttons in the bottom left and top right corners.")
             val favs = FavStore.get(this, cfg).size
             go("favorites", "Favorites row", if (!cfg.favoritesRow) "Hidden" else if (favs == 1) "1 app" else "$favs apps")
-            note("The row of apps in the middle of the home screen: shown or hidden, and in what order.")
+            note("The row of apps in the middle of the home screen.")
             go("status", "Status bar", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.size == 1) "1 item" else "${cfg.status.size} items")
-            note("The Home Assistant statuses in one capsule at the top right, and the weather before them. OK on it opens the dashboard.")
+            note("Home Assistant values at the top right, such as a temperature.")
             go("scenes", "Quick actions", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.scenes.size == 1) "1 item" else "${cfg.scenes.size} items")
-            note("The scenes, scripts and switches in the middle of the bottom row.")
+            note("Home Assistant scenes and switches in the bottom row.")
             go("nowplaying", "Now playing card", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.nowPlaying != null) cfg.nowPlayingLabel else "None")
             note("A card below the clock while music plays, with play and pause.")
             val inputs = Inputs.all(this)
             go("inputs", "Inputs", if (inputs.isEmpty()) "None" else "${inputs.count { it.id !in cfg.inputsHidden }} / ${inputs.size}")
-            note("The TV's HDMI inputs at the bottom right: which are shown, and their names.")
+            note("The TV's HDMI inputs at the bottom right.")
             go("reco", "Recommendations", if (cfg.recommendations) "On" else "Off")
-            note("The streaming apps' rows below the home screen, reached with Down on the bottom row.")
+            note("The streaming apps' rows below the home screen.")
             section("Look")
             add(SegmentRow(this, "Tiles", listOf("Standard", "Live"), if (cfg.design == "live") 1 else 0) { i ->
                 ConfigStore.edit(this) { Schema.design.put(it, if (i == 1) "live" else "standard") }
                 cfg = Config.load(this)
             })
-            note("Live: taller favourite tiles that show what each app recommends right now, with the app's badge in the corner. The tile under the cursor moves on to the next recommendation every few seconds. Standard: the apps' own banners.")
+            note("Live: the tiles show what the apps recommend. Standard: the apps' own banners.")
             val clockSum = listOf(
                 if (cfg.clockStyle == "analog") "Analog" else if (cfg.clock24) "24 h" else "12 h",
                 if (cfg.clockCenter) "Centre" else "Left",
@@ -209,7 +209,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             ).joinToString("  ·  ") { Lang.tr(it) }
             go("clock", "Clock and weather", clockSum)
-            note("The clock's look and place, the date, and where the weather shows: beside the clock or in the status bar.")
+            note("The clock's look and place, and where the weather shows.")
     }
     }
 
@@ -220,7 +220,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 ConfigStore.edit(this) { Schema.clock.put(it, if (i == 1) "analog" else "digital") }
                 cfg = Config.load(this)
             })
-            note("Analog: a thin ring with two hands, drawn once a minute.")
+            note("Analog: a thin ring with two hands.")
             add(SegmentRow(this, "Time format", listOf("24 h", "12 h"), if (cfg.clock24) 0 else 1) { i ->
                 ConfigStore.edit(this) { Schema.clock24.put(it, i != 1) }
                 cfg = Config.load(this)
@@ -232,7 +232,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 ConfigStore.edit(this) { Schema.clockCenter.put(it, i == 1) }
                 cfg = Config.load(this)
             })
-            note("Centre: the clock in the middle of the top, the background framed around it. The buttons stay in the top right corner.")
+            note("Centre: the clock in the middle at the top.")
             section("Weather")
             val place = if (!cfg.weatherChip) 0 else if (cfg.weatherByClock) 2 else 1
             add(SegmentRow(this, "Weather", listOf("Off", "Status bar", "Beside the clock"), place) { i ->
@@ -242,37 +242,37 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
                 cfg = Config.load(this)
             })
-            note("Status bar: small, first in the capsule at the top right. Beside the clock: the temperature large, with the sky's icon, which leaves the top right corner room.")
+            note("Status bar: small, at the top right. Beside the clock: large.")
             if (cfg.weather == null) inlineNote("Choose a weather source first: Smart home › Dashboard › Weather source.")
     }
     }
 
     fun statusPage() {
         with(ui) {
-            if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Connection).")
+            if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Home Assistant connection).")
             add(SegmentRow(this, "Style", listOf("Full", "Compact"), if (cfg.statusCompact) 1 else 0) { i ->
                 ConfigStore.edit(this) { Schema.statusCompact.put(it, i == 1) }
                 cfg = Config.load(this)
             })
-            note("Full: the name and the value (“Living room 21.5°”). Compact: the icon and the value only. When the full ones do not fit beside the clock, the bar turns compact by itself, and if that is still too wide the last ones step aside.")
+            note("Full: name and value. Compact: icon and value.")
             val weatherWhere = if (!cfg.weatherChip) "Off" else if (cfg.weatherByClock) "Beside the clock" else "In the status bar"
             go("clock", "Weather", weatherWhere)
             note("Where the weather shows is set with the clock: Home screen › Clock and weather.")
             section("Statuses  ·  up to 4")
             entityList("status", { r -> ConfigStore.array(r, Schema.STATUS) }, cfg.status, "Add status", "", false, max = 4)
-            note("Any Home Assistant entity: a temperature, the gate, the power use. OK on one moves, renames or removes it.")
+            note("Any Home Assistant entity. OK on one: move, rename or remove.")
     }
     }
 
     fun scenesPage() {
         with(ui) {
-            if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Connection).")
+            if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Home Assistant connection).")
             section("Quick actions  ·  up to 6")
             entityList(
                 "scenes", { r -> ConfigStore.array(r, Schema.SCENES) }, cfg.scenes, "Add quick action",
                 "scene,script,light,switch,input_boolean,button,input_button,automation,fan", false, max = 6
             )
-            note("A scene, a script, a light or switch to turn on or off, a button to press. OK on one moves, renames or removes it.")
+            note("A scene, script, light, switch or button. OK on one: move, rename or remove.")
     }
     }
 
@@ -283,29 +283,29 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     edit { r -> Schema.nowPlaying.put(r, entity); if (r.optString(Schema.nowPlayingLabel.key).isBlank()) Schema.nowPlayingLabel.put(r, name) }
                 }
             }
-            note("The card only shows while this player is playing. On the card, OK plays or pauses and Hold OK opens Music zones.")
+            note("The card shows while this player plays.")
             if (cfg.nowPlaying != null) {
                 row("Card label", cfg.nowPlayingLabel) {
                     Popup.text(this, "Card label", cfg.nowPlayingLabel) { v -> edit { Schema.nowPlayingLabel.put(it, v) } }
                 }
                 row("Remove the card") { edit { Schema.nowPlaying.clear(it) } }
             }
-            row("Music zones", "Roon") { open(Intent(this, MusicActivity::class.java)) }
-            note("Every Roon zone with playback buttons; OK on a zone puts it on the home screen.")
+            row("Music zones") { open(Intent(this, MusicActivity::class.java)) }
+            note("Every music zone with playback buttons.")
     }
     }
 
     fun recoPage() {
         with(ui) {
             toggle("Show recommendations", cfg.recommendations) { on -> edit { Schema.recommendations.put(it, on) } }
-            note("The streaming apps' rows below the home screen; Down on the bottom row slides up to them.")
+            note("The streaming apps' rows below the home screen.")
             if (!cfg.recommendations) return
             toggle("Continue watching", cfg.recoWatchNext) { on -> edit { Schema.recoWatchNext.put(it, on) } }
             note("What you started watching in the apps, as the first row.")
             toggle("New in the library", cfg.recoLibrary) { on -> edit { Schema.recoLibrary.put(it, on) } }
-            note("The films and series added to the library in the last two months, as a row after Continue watching; OK opens the title in the library.")
+            note("Films and series added to the library in the last two months.")
             toggle("“Recommendations” mark at the bottom", cfg.recoMarker) { on -> edit { Schema.recoMarker.put(it, on) } }
-            note("The small mark at the bottom edge of the home screen that shows there are rows below. Down on the bottom row reaches them either way.")
+            note("A small mark at the bottom that shows there are rows below.")
             section("Apps")
             val list = publishers
             when {

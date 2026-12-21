@@ -223,7 +223,7 @@ class FilesActivity : PanelActivity() {
             "video" -> {
                 val id = if (p.use == Storage.Use.LIBRARY) MediaLib.idOf(this, if (p.smb) p.src.id else "usb", e.path) else null
                 if (id != null) PlayerActivity.play(this, longArrayOf(id), 0)
-                else toast(if (p.use == Storage.Use.LIBRARY) "Not in the library yet: Settings › Media › Look through the folders now" else "Films play from the library's folders")
+                else toast(if (p.use == Storage.Use.LIBRARY) "Not in the library yet: Settings › Films › Update the library now" else "Films play from the library's folders")
             }
             "picture" -> showPicture(i)
             else -> toast("This kind of file can't be opened here")

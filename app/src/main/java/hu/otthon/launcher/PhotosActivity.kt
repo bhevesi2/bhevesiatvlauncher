@@ -223,8 +223,8 @@ class PhotosActivity : Activity() {
         notSetUp = !Photos.ready(this)
         if (notSetUp) {
             if (kids) { finish(); return }
-            empty("Photos are not set up yet", "Connect the photo server (Immich) in Settings › Media › Photos.", "Open the settings") {
-                startActivity(Intent(this, SettingsActivity::class.java).putExtra("sub", "photos"))
+            empty("Photos are not set up yet", "Connect the photo server (Immich) in Settings › Photos.", "Open the settings") {
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "photos"))
             }
             return
         }
@@ -288,7 +288,7 @@ class PhotosActivity : Activity() {
         addMonths(if (rows.childCount == 0) 4 else 3)
         if (rows.childCount == 0) {
             empty(if (kids) "No albums for the kids yet" else "No photos here yet",
-                if (kids) "A grown-up can choose them in Settings › Media › Photos." else "The phones' backups and the imported photos show here as they arrive.",
+                if (kids) "A grown-up can choose them in Settings › Photos." else "The phones' backups and the imported photos show here as they arrive.",
                 "Try again") { load() }
             return
         }

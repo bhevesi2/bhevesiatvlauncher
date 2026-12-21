@@ -28,7 +28,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 Lang.tr(if (all.size == 1) "1 folder" else "${all.size} folders") + "  ·  " +
                     servers.keys.count { it != "usb" }.let { "$it " + Lang.tr(if (it == 1) "Network Storage" else "Network Storages") })
             row("Open the file manager") { FilesActivity.open(this) }.forward()
-            note("Look inside the folders: the library's films play, pictures show. Nothing is changed or deleted.")
+            note("Browse the folders; nothing is changed or deleted.")
             for ((server, places) in servers) {
                 section(if (server == "usb") "USB drives" else "\\\\" + places.first().src.host)
                 for (pl in places) {
@@ -36,7 +36,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     row(name, Lang.tr(pl.use.word) + (if (pl.smb && pl.src.user.isNotBlank()) "  ·  " + pl.src.user else "")) { placeMenu(pl) }
                     note(when (pl.use) {
                         Storage.Use.LIBRARY -> "A folder of the film library."
-                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Picture set › Wallpapers (Network Storage))."
+                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Wallpapers)."
                         Storage.Use.GAMES -> "The games' folder."
                     })
                 }

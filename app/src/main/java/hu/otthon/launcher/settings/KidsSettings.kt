@@ -44,13 +44,13 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 kidsEdit { Schema.Kids.on.put(it, on) }
                 if (on && KidsTime.pin(this, cfg).isBlank()) askPin()
             }
-            note("A profile for the kids: only the apps you choose, on big friendly tiles, and leaving it needs your PIN. An app they may not use (opened by voice search, from another app, or cast from a phone) sends the TV straight back to their screen.")
+            note("Only the apps you choose; leaving it needs your PIN.")
             if (!k.on) return
             row("Switch to the kids profile") {
                 Profile.set(this, true)
                 finish()
             }
-            note("The TV is theirs straight away; back to the grown-ups' profile with the PIN.")
+            note("Back to the grown-ups' profile with the PIN.")
 
             section("Profiles")
             row("Name", k.name) {
@@ -64,16 +64,16 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
             val pin = KidsTime.pin(this, cfg)
             row("PIN", if (pin.isBlank()) "Not set" else if (KidsTime.haPinHelper) "•••• · Home Assistant" else "••••") { askPin() }
             note(when {
-                KidsTime.haPinHelper -> "The PIN is kept in Home Assistant (Kids TV PIN), shared by every TV, and can be changed there as well. A PIN set here is saved there too."
+                KidsTime.haPinHelper -> "The PIN is kept in Home Assistant, the same on every TV."
                 pin.isBlank() -> "Without a PIN anyone can open the grown-ups' profile."
-                else -> "The PIN opens the grown-ups' profile, from the kids screen and on the profile picker."
+                else -> "The PIN opens the grown-ups' profile."
             })
             val wakes = listOf("ask", "kids", "last")
             add(SegmentRow(this, "When the TV wakes up", listOf("Who's watching?", "Kids profile", "Last profile"), wakes.indexOf(k.onWake).coerceAtLeast(0)) { i ->
                 KidsStore.edit(this) { Schema.Kids.onWake.put(it, wakes[i]); Schema.Kids.startKids.clear(it) }
                 cfg = Config.load(this)
             })
-            note("Who's watching? shows the profiles as big round pictures whenever the TV wakes up or starts; the grown-ups' profile then asks for the PIN, so it is never left open for the kids.")
+            note("Who's watching?: the profiles to choose from whenever the TV wakes up.")
 
             section("Apps")
             val count = k.apps.count { Apps.one(this, it) != null }
@@ -81,11 +81,11 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("The apps the kids profile shows and may open, in this order.")
             val folders = k.library.count { id -> MediaLib.sources(this).any { it.id == id } }
             go("kidslib", "Films and cartoons", if (folders == 0) Lang.tr("Off") else if (folders == 1) Lang.tr("1 folder") else "$folders " + Lang.tr("folders"))
-            note("The launcher's own library for the kids, with only the folders chosen here: put the cartoons in a folder of their own on the Network Storage, add it to the library, and tick it here.")
+            note("Library folders the kids may watch.")
             val guard = KeyService.isOn(this)
-            row("App lock", if (guard) "On" else "Off – switch on") { enableGuard() }
-            note(if (guard) "The launcher sees which app comes to the front and closes the ones the kids may not use, also the TV settings and the Play Store."
-                 else "Without it the kids profile only hides the other apps. It is switched on over ADB by Home Assistant's Android TV integration (the same service as the colour buttons).")
+            row("Close apps that aren't allowed", if (guard) "On" else "Off") { enableGuard() }
+            note(if (guard) "Closes every app the kids may not use, the TV settings too."
+                 else "Off, the other apps are only hidden. Switching on needs Home Assistant.")
 
             section("Time")
             if (!kidsChecked && cfg.haEnabled) {
@@ -98,26 +98,26 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 row("Time left today", st.left?.let { "$it min" } ?: "No limit")
                 row("Bedtime", st.bedtime ?: "None")
                 row("Wake-up", st.wake ?: "None")
-                inlineNote("Set in Home Assistant (Kids TV), for every TV together, so they can be changed from the phone too, where more time can also be added. The minutes watched are counted there.")
+                inlineNote("Set in Home Assistant, for every TV together.")
             } else {
                 val limits = listOf(0, 30, 45, 60, 90, 120)
                 add(SegmentRow(this, "Daily time", listOf("No limit", "30 min", "45 min", "1 h", "1½ h", "2 h"), limits.indexOf(k.limit).coerceAtLeast(0)) { i ->
                     KidsStore.edit(this) { Schema.Kids.limit.put(it, limits[i]) }
                     cfg = Config.load(this)
                 })
-                note("When the day's time is used up, the kids screen shows a sleepy moon instead of the apps, and ten minutes later the TV goes to sleep.")
+                note("When it's used up, the apps sleep and the TV turns off ten minutes later.")
                 val beds = listOf("", "19:00", "19:30", "20:00", "20:30", "21:00")
                 add(SegmentRow(this, "Bedtime", listOf("None") + beds.drop(1), beds.indexOf(k.bedtime ?: "").coerceAtLeast(0)) { i ->
                     KidsStore.edit(this) { Schema.Kids.bedtime.put(it, beds[i]) }
                     cfg = Config.load(this)
                 })
-                note("After bedtime the kids screen shows a sleepy moon instead of the apps, and ten minutes later the TV goes to sleep.")
+                note("After bedtime the apps sleep and the TV turns off ten minutes later.")
                 val wakeTimes = listOf("", "06:30", "07:00", "07:30", "08:00")
                 add(SegmentRow(this, "Wake-up", listOf("None", "6:30", "7:00", "7:30", "8:00"), wakeTimes.indexOf(k.wake ?: "").coerceAtLeast(0)) { i ->
                     KidsStore.edit(this) { Schema.Kids.wake.put(it, wakeTimes[i]) }
                     cfg = Config.load(this)
                 })
-                note("Before wake-up the apps stay asleep. With Home Assistant's Kids TV helpers these are set there instead.")
+                note("Before wake-up the apps stay asleep.")
             }
     }
     }
@@ -169,7 +169,7 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     fun kidsAppsPage() {
         with(ui) {
-            inlineNote("Tick the ones made for kids, like YouTube Kids; in apps with their own profiles (Netflix, Disney+) choose the kids profile inside the app as well.")
+            inlineNote("In apps with profiles (Netflix, Disney+) choose the kids profile inside the app too.")
             val chosen = cfg.kids.apps.toMutableList()
             // the films tile is put in order like the apps (it is added with the films' folders)
             val all = Apps.all(this) + listOfNotNull(KidsLibrary.entry(this, cfg), KidsLibrary.photos(this))
@@ -206,7 +206,7 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
             inlineNote("The films tile shows only these folders' films and series. Everything else in the library stays with the grown-ups.")
             val sources = MediaLib.sources(this)
             if (sources.isEmpty()) {
-                row("No library folders yet", "Settings › Library") { }
+                row("No library folders yet", "Settings › Storage") { }
                 return
             }
             section("Folders")
@@ -221,7 +221,7 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     }
                 }
             }
-            note("The films tile comes among the kids' apps with the first folder; its place can be changed in Allowed apps.")
+            note("Its place among the apps is set in Allowed apps.")
         }
     }
 
@@ -236,8 +236,8 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 Bg.main.postDelayed({
                     toast(when {
                         r != Adb.Result.OK -> Adb.explain(r)
-                        !KeyService.isOn(this) -> "The TV did not start the app lock"
-                        else -> "The app lock is on"
+                        !KeyService.isOn(this) -> "The TV did not start closing apps that aren't allowed"
+                        else -> "Closing apps that aren't allowed is on"
                     })
                     change { }
                 }, 1500)

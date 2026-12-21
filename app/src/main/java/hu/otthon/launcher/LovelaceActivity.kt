@@ -352,7 +352,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         val url = cfg.haUrl
         val token = cfg.haToken
         if (!cfg.haEnabled || url == null || token == null) {
-            showMessage("Home Assistant is not set up yet. Open Settings › Home Assistant.")
+            showMessage("Home Assistant is not set up yet. Open Settings › Smart home.")
             return
         }
         client = Ha.connect(url, token)

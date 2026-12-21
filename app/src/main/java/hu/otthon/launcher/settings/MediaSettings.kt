@@ -26,25 +26,17 @@ import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.label
 
-/** Media: the film library, TMDB, the music, the player. */
+/** Films: the film library, TMDB, the films' sound. */
 class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
-    private val photos = PhotoSettings(ui)
-
     override fun root() = mediaPage()
-
-    override fun sub(key: String): Pair<String, () -> Unit>? = when (key) {
-        "photos" -> "Photos" to { photos.page() }
-        "music" -> "Built-in music player" to { builtInPage() }
-        else -> null
-    }
 
     fun mediaPage() {
         with(ui) {
-            note("Films and series from folders on the Network Storage and from USB drives, with pictures and stories from TMDB. Open it with the film button on the home screen.")
+            note("Films and series from the Network Storage and USB, with covers and stories.")
             section("Where the films are")
             val sources = MediaLib.sources(this)
             go("storage", "Folders", if (sources.isEmpty()) "None yet" else sources.joinToString(", ") { it.name.ifBlank { it.label } })
-            note("The library's folders on the Network Storage and the USB drives, with the wallpapers' and the games' folders: all in Storage, where they can be added, checked, changed and looked into.")
+            note("Added and changed in Storage.")
             section("Film data")
             val key = MediaLib.tmdbKey(this)
             row("TMDB key", if (key.isBlank()) "Not set: no pictures or stories" else "Set (…" + key.takeLast(4) + ")") {
@@ -61,7 +53,7 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             }
             section("Library")
             val scanned = Prefs.of(this).getLong("media_scanned_at", 0L)
-            row("Look through the folders now", if (MediaLib.scanning) MediaLib.progress + "…" else if (scanned == 0L) "Never yet" else
+            row("Update the library now", if (MediaLib.scanning) MediaLib.progress + "…" else if (scanned == 0L) "Never yet" else
                 android.text.format.DateFormat.format("yyyy.MM.dd HH:mm", scanned).toString() + " · " +
                     Lang.tr(Prefs.of(this).getString("media_scan_result", "") ?: "")) {
                 if (MediaLib.scanning) return@row
@@ -74,17 +66,17 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             else toggle("3D effects", MediaActivity.threeD(this)) { on -> Prefs.of(this).edit().putBoolean("media_3d", on).apply() }
             row("Open the library") { MediaActivity.open(this) }
             // the titles no film database knows: pictures from their own frames, made in the background
-            toggle("Pictures from the films' frames", Frames.on(this)) { on ->
+            toggle("Missing covers from the film", Frames.on(this)) { on ->
                 Frames.setOn(this, on)
                 if (on) FrameJob.schedule(this)
                 MediaLib.trim()
             }
             val (made, bytes) = Frames.usage(this)
             val going = if (Frames.lookingThrough(this)) "  ·  " + Lang.tr("the whole library is being looked through") else ""
-            row("Delete the pictures made from frames", (if (made == 0) Lang.tr("None yet") else
+            row("Delete own covers", (if (made == 0) Lang.tr("None yet") else
                 "$made " + Lang.tr("titles") + "  ·  " + (if (bytes >= 1048576) "${(bytes + 524288) / 1048576} MB" else "${(bytes + 512) / 1024} KB")) + going) {
                 if (made == 0) return@row
-                Popup.menu(this, Lang.tr("Delete the pictures made from frames") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
+                Popup.menu(this, Lang.tr("Delete own covers") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
                     if (k != 0) return@menu
                     Frames.clear(this)
                     FrameJob.soon(this)
@@ -114,60 +106,47 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     "Always passed on" to "As it is, for the TV or the amplifier to unpack"),
                     SoundOut.NAMES.indexOfFirst { it.first == out }) { i -> SoundOut.setMode(this, SoundOut.NAMES[i].first) }
             }.forward()
-            note("Decoded on the TV, TrueHD, DTS and Dolby sound plays on every output in good quality (without Atmos' height), and the player keeps it in step with the picture. Passed on, an amplifier on HDMI unpacks it, Dolby Atmos too. Volume levelling always decodes it on the TV.")
-            note("How loud each film is, measured as broadcasting measures it: a few short parts of each film in the background (the same way as the pictures from frames), and what the player hears. With it on, the TV decodes Dolby and DTS sound itself instead of passing it on to an amplifier; ▲ in the player switches it during a film.")
-            if (Frames.on(this)) row("Make the pictures now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
+            note("Decoded on the TV: plays on every output, without Atmos height. Passed on: an HDMI amplifier decodes it, Atmos too.")
+            note("Volume levelling measures each film in the background and always decodes the sound on the TV.")
+            if (Frames.on(this)) row("Make own covers now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
                 if (Frames.running) return@row
                 toast("Making the pictures from frames…")
                 Frames.makeNow(this) { n -> toast(Lang.tr("Pictures made: ") + n); render(focusedRow() ?: 0) }
                 render(focusedRow() ?: 0)
             }
-            note("For the films and series TMDB, TVmaze and Wikipedia do not know: a backdrop and a poster from a frame of the film itself. The first time the whole library is looked through, after that only the new films, every few hours; only on the home network and never while something plays. Once the title is found, its real pictures take their place.")
-            if (cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true)) {
-                section("Music")
-                // the music library's stories and pictures: fetched in the background once a day
-                row("Music stories", if (MusicInfo.prefetching) Lang.tr("Fetching…") + " " + MusicInfo.progress
-                    else Prefs.of(this).getString("music_info_result", "")?.ifBlank { null } ?: Lang.tr("Fetched in the background once a day")) {
-                    MusicInfo.prefetch(this, cfg.client(), force = true)
-                    toast("Fetching the stories in the background…")
-                    render(focusedRow() ?: 0)
-                }
-                go("music", "Built-in music player", if (BuiltIn.on(this)) BuiltIn.name(this) else Lang.tr("Off"))
-                note("This TV as a Music Assistant player of its own, through its own sound output; bit-perfect to a USB DAC on Android 14.")
-            }
-            section("Photos")
-            go("photos", "Photos", photos.summary())
-            note("The photos on the home server (Immich): browsing, slideshows, the TV's screensaver and \"On this day\".")
-            section("Games")
-            go("storage", "Games folder", Games.placeLabel(this))
-            row("Controllers", Controllers.connected().size.let { if (it == 0) "None connected" else if (it == 1) "1 connected" else "$it connected" }) {
-                open(Intent(this, ControllersActivity::class.java))
-            }.forward()
-            note("The connected game controllers, their batteries, pairing a new one, and a test of every button.")
-            row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { storage.lookForGames() }
-            if (RetroArch.installed(this)) {
-                val ways = listOf(
-                    GameEngine.AUTO to ("Automatic" to "RetroArch for the heavy games (GTA, Quake, Tomb Raider…), built-in DOS for the rest"),
-                    GameEngine.RETROARCH to ("RetroArch" to "Every game in RetroArch: fast, its own saves"),
-                    GameEngine.BUILTIN to ("Built-in DOS" to "Every game in the launcher: no other app, slower for the heavy ones")
-                )
-                val now = RetroArch.allEngine(this)
-                row("DOS games run with", Lang.tr(ways.firstOrNull { it.first == now }?.second?.first ?: "Automatic")) {
-                    choose("DOS games run with", ways.map { it.second }, ways.indexOfFirst { it.first == now }) { i ->
-                        ConfigStore.edit(this) { Schema.gamesEngine.put(it, ways[i].first) }
-                        cfg = Config.load(this)
-                    }
-                }.forward()
-                note("A game's own choice (hold OK on its cover in Games) comes before this. Built-in DOS and RetroArch keep their saves apart.")
-            }
-            note("DOS games, one folder or .zip file per game, a picture beside it as its cover. They are played with the Games button on the home screen.")
+            note("For titles TMDB, TVmaze and Wikipedia don't know: a cover from a frame of the film.")
     }
+    }
+}
+
+/** Music: the music library's stories and pictures, and this TV as a Music Assistant player. */
+class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
+    override fun root() = musicPage()
+
+    override fun sub(key: String): Pair<String, () -> Unit>? = if (key == "music") "Built-in music player" to { builtInPage() } else null
+
+    fun musicPage() {
+        with(ui) {
+            if (!(cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true))) {
+                inlineNote("Needs Home Assistant with Music Assistant.")
+                return
+            }
+            // the music library's stories and pictures: fetched in the background once a day
+            row("Update artist and album info", if (MusicInfo.prefetching) Lang.tr("Fetching…") + " " + MusicInfo.progress
+                else Prefs.of(this).getString("music_info_result", "")?.ifBlank { null } ?: Lang.tr("Fetched in the background once a day")) {
+                MusicInfo.prefetch(this, cfg.client(), force = true)
+                toast("Fetching the stories in the background…")
+                render(focusedRow() ?: 0)
+            }
+            go("music", "Built-in music player", if (BuiltIn.on(this)) BuiltIn.name(this) else Lang.tr("Off"))
+            note("This TV as a Music Assistant player.")
+        }
     }
 
     /** The built-in music player: this TV as a Music Assistant player, bit-perfect to a USB DAC where Android allows it. */
     fun builtInPage() {
         with(ui) {
-            note("This TV becomes a Music Assistant player of its own: whatever Music Assistant plays (the music on the Network Storage, Qobuz, Tidal, YouTube Music, Spotify…) comes out of the TV's own sound output, or a USB DAC plugged into it. In the music screen it is the first player; any other Music Assistant player can still be chosen there.")
+            note("Music Assistant plays through this TV's sound output or a USB DAC.")
             toggle("Built-in player", BuiltIn.on(this)) { on -> BuiltIn.set(this, on = on); render(focusedRow() ?: 0) }
             if (!BuiltIn.on(this)) return
             val st = BuiltIn.status(this)
@@ -183,21 +162,21 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             toggle("Music plays on this TV first", BuiltIn.defaultHere(this)) { on -> BuiltIn.set(this, defaultHere = on); render(focusedRow() ?: 0) }
-            note("On: the music screen always starts with this TV as the player. Off: with the one chosen last.")
+            note("Off: the music screen starts with the player chosen last.")
             section("Sound output")
-            toggle("Bit-perfect to a USB DAC", BuiltIn.bitPerfect(this)) { on -> BuiltIn.set(this, bitPerfect = on); render(focusedRow() ?: 0) }
+            toggle("Bit-perfect sound to a USB DAC", BuiltIn.bitPerfect(this)) { on -> BuiltIn.set(this, bitPerfect = on); render(focusedRow() ?: 0) }
             val am = getSystemService(android.media.AudioManager::class.java)
             val dac = UsbOut.device(am)
             row("USB DAC", dac?.productName?.toString()?.ifBlank { null } ?: Lang.tr(if (dac == null) "None plugged in" else "Plugged in"))
             if (android.os.Build.VERSION.SDK_INT < 34) {
                 note(Lang.tr("Bit-perfect needs Android 14; this TV has Android ") + android.os.Build.VERSION.RELEASE + Lang.tr(": the music goes through Android's mixer, resampled to its rate."))
             } else if (dac != null) {
-                row("Bit-perfect formats", UsbOut.describe(am, dac) ?: Lang.tr("None: this TV does not offer bit-perfect for this DAC"))
-                note("While the music plays bit-perfect, the TV's volume does not change it: set the volume on the DAC or the amplifier. The TV's own sounds are not heard then.")
+                row("Formats the DAC takes", UsbOut.describe(am, dac) ?: Lang.tr("None: this TV does not offer bit-perfect for this DAC"))
+                note("Bit-perfect: set the volume on the DAC or the amplifier.")
             } else {
-                note("Plug in a USB DAC: songs then go to it unchanged, at their own sample rate and bit depth, in every format the DAC takes.")
+                note("Plug in a USB DAC for unchanged sound.")
             }
-            note("In Music Assistant, in this player's settings, turn off volume normalisation, the equaliser (DSP) and the output limiter, leave flow mode off and keep FLAC as the output codec: otherwise Music Assistant changes the sound before it gets here.")
+            note("In Music Assistant, turn off this player's normalisation, DSP and limiter, and keep FLAC.")
         }
     }
 
@@ -220,5 +199,44 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
         }
         val trouble = if (err.isNotBlank() && st.optString("state") != "connecting") Lang.tr(err) else ""
         return listOf(s, fmt, how, trouble).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+}
+
+/** Photos: the photo server (Immich) and everything shown from it. */
+class PhotosPart(ui: SettingsActivity) : SettingsPart(ui) {
+    private val photos = PhotoSettings(ui)
+
+    override fun root() = photos.page()
+}
+
+/** Games: the games' folder, the controllers, which DOS player runs them. */
+class GamesSettings(ui: SettingsActivity) : SettingsPart(ui) {
+    override fun root() = gamesPage()
+
+    fun gamesPage() {
+        with(ui) {
+            go("storage", "Games folder", Games.placeLabel(this))
+            note("One folder or .zip per game, with a picture beside it as its cover.")
+            row("Controllers", Controllers.connected().size.let { if (it == 0) "None connected" else if (it == 1) "1 connected" else "$it connected" }) {
+                open(Intent(this, ControllersActivity::class.java))
+            }.forward()
+            note("Connected controllers, pairing and a button test.")
+            row("Look for games now", if (Games.found(this)) Lang.tr("Games found: ") + Games.list(this).size else Lang.tr("None found yet")) { storage.lookForGames() }
+            if (RetroArch.installed(this)) {
+                val ways = listOf(
+                    GameEngine.AUTO to ("Automatic" to "RetroArch for the heavy games (GTA, Quake, Tomb Raider…), built-in DOS for the rest"),
+                    GameEngine.RETROARCH to ("RetroArch" to "Every game in RetroArch: fast, its own saves"),
+                    GameEngine.BUILTIN to ("Built-in DOS" to "Every game in the launcher: no other app, slower for the heavy ones")
+                )
+                val now = RetroArch.allEngine(this)
+                row("DOS game player", Lang.tr(ways.firstOrNull { it.first == now }?.second?.first ?: "Automatic")) {
+                    choose("DOS game player", ways.map { it.second }, ways.indexOfFirst { it.first == now }) { i ->
+                        ConfigStore.edit(this) { Schema.gamesEngine.put(it, ways[i].first) }
+                        cfg = Config.load(this)
+                    }
+                }.forward()
+                note("A game's own choice (hold OK on its cover) comes first.")
+            }
+        }
     }
 }

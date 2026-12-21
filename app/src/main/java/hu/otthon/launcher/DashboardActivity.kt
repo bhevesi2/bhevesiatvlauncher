@@ -225,11 +225,11 @@ class DashboardActivity : PanelActivity() {
         val client = cfg.client()
         ha = client
         if (client == null) {
-            showMessage("Home Assistant is not set up yet. Open Settings › Home Assistant.")
+            showMessage("Home Assistant is not set up yet. Open Settings › Smart home.")
             return
         }
         if (cfg.sections.isEmpty()) {
-            showMessage("The dashboard is empty. Add sections in Settings › Dashboard.")
+            showMessage("The dashboard is empty. Add sections in Settings › Smart home › Dashboard.")
             return
         }
         message.visibility = View.GONE
