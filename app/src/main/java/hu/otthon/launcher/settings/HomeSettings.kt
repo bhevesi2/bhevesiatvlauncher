@@ -74,7 +74,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
                 cfg = Config.load(this)
             })
-            note("Icon and name: the name under each button. Expanding: on their row, the buttons open into ovals with the name beside the icon.")
+            note("Icon and name: the name under each button. Expanding: the button under the cursor opens into an oval with its name beside the icon.")
             fun corner(ids: List<String>, top: Boolean) {
                 orderList(if (top) "slots-top" else "slots-bottom", ids.size, { HomeSlots.name(ids[it]) }, { slotNote(ids[it]) }, numbered = true,
                     commit = { from, to ->
