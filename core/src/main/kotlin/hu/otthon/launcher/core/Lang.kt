@@ -355,7 +355,7 @@ object Lang {
         "The game's engine is not in this build" to "A játék motorja nincs benne ebben a buildben",
         "This is not Prehistorik 2 for DOS: MOTIF.SQZ is missing" to "Ez nem a Prehistorik 2 DOS-os változata: hiányzik a MOTIF.SQZ",
         "The game could not start" to "A játék nem indult el",
-        "A or up: jump   ·   B: club   ·   Start: start" to "A vagy fel: ugrás   ·   B: bunkó   ·   Start: indítás",
+        "A or up: jump   ·   B: club   ·   LT/RT: look ahead   ·   Start: start" to "A vagy fel: ugrás   ·   B: bunkó   ·   LT/RT: előrenézés   ·   Start: indítás",
         "Picture: " to "Kép: ",
         "wide (16:9)" to "széles (16:9)",
         "original (4:3)" to "eredeti (4:3)",
