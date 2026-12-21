@@ -140,8 +140,10 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             HomeSlots.DASHBOARD -> null to "dashboard"
             HomeSlots.TODAY -> null to "today"
             HomeSlots.QUICK -> null to "qlights"
-            HomeSlots.PHOTOS -> null to "photos"
-            HomeSlots.LIBRARY, HomeSlots.GAMES, HomeSlots.MUSIC -> "media" to null
+            HomeSlots.PHOTOS -> "photos" to null
+            HomeSlots.LIBRARY -> "media" to null
+            HomeSlots.GAMES -> "games" to null
+            HomeSlots.MUSIC -> "music" to null
             HomeSlots.APPS -> null to "favorites"
             else -> null
         }

@@ -222,7 +222,7 @@ class MediaActivity : Activity() {
         rows.removeAllViews()
         if (MediaLib.sources(this).isEmpty()) {
             if (kids) return
-            empty("No films yet", "Add where they are: Settings › Library › Add a Network Storage folder or USB", "Open the settings") {
+            empty("No films yet", "Add where they are: Settings › Storage", "Open the settings") {
                 startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "media"))
             }
             return

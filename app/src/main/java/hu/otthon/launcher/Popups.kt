@@ -305,11 +305,11 @@ class PopupService : Service() {
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            nm?.createNotificationChannel(NotificationChannel(CHANNEL, "Camera pop-ups", NotificationManager.IMPORTANCE_MIN))
+            nm?.createNotificationChannel(NotificationChannel(CHANNEL, "PIP camera picture", NotificationManager.IMPORTANCE_MIN))
         }
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
         return b.setSmallIcon(R.drawable.ic_camera)
-            .setContentTitle("Camera pop-ups")
+            .setContentTitle("PIP camera picture")
             .setContentText("Watching the cameras for the launcher")
             .setOngoing(true)
             .build()

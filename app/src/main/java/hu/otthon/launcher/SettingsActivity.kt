@@ -30,6 +30,9 @@ import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.settings.LookSettings
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.settings.MediaSettings
+import hu.otthon.launcher.settings.MusicSettings
+import hu.otthon.launcher.settings.PhotosPart
+import hu.otthon.launcher.settings.GamesSettings
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.settings.RemoteSettings
@@ -100,7 +103,7 @@ class SettingsActivity : PanelActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    internal val roots = listOf("Home screen", "Appearance", "Kids profile", "Smart home", "Media", "Storage", "Remote", "System", "About")
+    internal val roots = listOf("Home screen", "Appearance", "Kids profile", "Smart home", "Films", "Music", "Photos", "Games", "Storage", "Remote", "System", "About")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,7 +139,8 @@ class SettingsActivity : PanelActivity() {
                 id = View.generateViewId()
                 isFocusable = true
                 isClickable = true
-                setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+                // twelve entries: a little less room each, so the menu fits the screen's height
+                setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
                 FocusGlide.shape(this, dp(Look.R_SMALL).toFloat())
                 setOnFocusChangeListener { _, f ->
                     if (f && i != navIndex && !rendering) {
@@ -243,12 +247,15 @@ class SettingsActivity : PanelActivity() {
     internal val kids = KidsSettings(this)
     internal val smart = SmartSettings(this)
     internal val media = MediaSettings(this)
+    internal val music = MusicSettings(this)
+    internal val photos = PhotosPart(this)
+    internal val games = GamesSettings(this)
     internal val storage = StorageSettings(this)
     internal val remote = RemoteSettings(this)
     internal val system = SystemSettings(this)
     internal val about = AboutSettings(this)
     private val parts: List<Pair<String, SettingsPart>> = listOf("home" to home, "look" to look, "kids" to kids, "smart" to smart,
-        "media" to media, "storage" to storage, "remote" to remote, "system" to system, "about" to about)
+        "media" to media, "music" to music, "photos" to photos, "games" to games, "storage" to storage, "remote" to remote, "system" to system, "about" to about)
 
     private fun rootPage(i: Int): Page {
         val at = i.coerceIn(0, parts.size - 1)

@@ -43,10 +43,10 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
             toggle("Live video instead of pictures", cfg.liveVideo) { on ->
                 edit { r -> Schema.liveVideo.put(r, on) }
             }
-            note("Full screen and the pop-ups play the cameras' video from Frigate's RTSP restream; the camera wall stays pictures. If a stream does not start within ten seconds, pictures are shown as before.")
+            note("Full screen and the PIP camera picture play live video; the camera wall stays pictures.")
             if (cfg.liveVideo) advanced("live") {
-                row("Stream address", cfg.liveUrl) {
-                    Popup.text(this, "Stream address", cfg.liveUrl, "{host}: Home Assistant's address, {camera}: the camera's name") { v ->
+                row("Video stream address (RTSP)", cfg.liveUrl) {
+                    Popup.text(this, "Video stream address (RTSP)", cfg.liveUrl, "{host}: Home Assistant's address, {camera}: the camera's name") { v ->
                         edit { r -> Schema.liveUrl.put(r, v.ifBlank { Schema.DEFAULT_LIVE_URL }) }
                     }
                 }
@@ -54,18 +54,18 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 cfg.cameras.firstOrNull()?.let { cam -> row("Example", cfg.stream(cam.entity) ?: "") }
             }
 
-            section("Pop-ups")
+            section("PIP camera picture")
             toggle("Show cameras over other apps", cfg.popups) { on ->
                 edit { r -> Schema.popups.put(r, on) }
                 PopupService.sync(this)
             }
-            note("When one of the sensors below turns on, its camera appears in the bottom right corner for a while, over whatever is on. While it is up, Back closes it, OK opens the camera full screen and any other key just closes it.")
+            note("When a sensor below turns on, its camera shows in the corner over whatever is on. OK: full screen, Back: close.")
             if (!cfg.popups) return
             if (!PopupService.allowed(this)) {
-                row("Allow pop-ups over other apps", "needs Home Assistant") {
+                row("Allow the PIP camera picture over other apps", "needs Home Assistant") {
                     Adb.run(this, cfg, PopupService.allowCommand(this)) { r ->
                         Bg.main.postDelayed({
-                            toast(if (r == Adb.Result.OK && PopupService.allowed(this)) "Pop-ups allowed" else Adb.explain(r))
+                            toast(if (r == Adb.Result.OK && PopupService.allowed(this)) "PIP camera picture allowed" else Adb.explain(r))
                             change { }
                         }, 600)
                     }
@@ -88,7 +88,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
                 return o.getJSONArray(Schema.TRIGGERS)
             }
-            section("Pop up when")
+            section("Shows when")
             if (triggers.isEmpty()) row("No sensors yet")
             orderList("pop", triggers.size, { triggers[it].title }, { i -> cfg.cameras.firstOrNull { it.entity == triggers[i].camera }?.title ?: triggers[i].camera },
                 desc = { triggers[it].entity + "  →  " + triggers[it].camera }) { i ->
@@ -108,7 +108,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 )
             }
             row("+  Add sensor", "for example a person on a camera") {
-                pick("Sensor that opens the pop-up", "binary_sensor") { entity, _ ->
+                pick("Sensor that shows the camera", "binary_sensor") { entity, _ ->
                     edit { r -> list(r).put(JSONObject().put("entity", entity).put("camera", PopupTrigger.cameraFor(entity))) }
                     PopupService.sync(this)
                 }
@@ -129,18 +129,18 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             go("ha", "Connection", if (!cfg.haOn) "Off" else cfg.haUrl ?: "Not set")
-            note("The server's address and the access token; Home Assistant can also be switched off here.")
+            note("Server address and access token.")
             if (!cfg.haOn) return
             go("dashboard", "Dashboard", Lovelace.chosenTitle(this))
-            note("What opens from the status bar or the dashboard button: one of Home Assistant's dashboards or the built-in one, and the weather.")
+            note("What the dashboard button opens, and the weather source.")
             go("cameras", "Cameras", if (cfg.cameras.size == 1) "1 item" else "${cfg.cameras.size} items")
-            note("The camera wall, live video and the camera pop-ups over other apps.")
+            note("The camera wall, live video and the PIP camera picture.")
             go("today", "Today panel", if (cfg.todoLists.size == 1) "1 item" else "${cfg.todoLists.size} items")
             note("The to-do lists on the Today panel.")
             go("notify", "Notifications", if (cfg.notify) "On" else "Off")
             note("Short messages from Home Assistant as a card over whatever is on.")
             go("qlights", "Quick settings lights", if (cfg.quickLights.isEmpty()) "Automatic" else if (cfg.quickLights.size == 1) "1 item" else "${cfg.quickLights.size} items")
-            note("The lights on the quick settings' Home tiles. With none chosen, the light groups of the TV's room.")
+            note("Lights on the quick settings' Home tiles. None chosen: the room's light groups.")
     }
     }
 
@@ -150,7 +150,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 edit { r -> Schema.notify.put(r, on) }
                 PopupService.sync(this)
             }
-            note("Short messages from Home Assistant's \"TV notification\" script appear as a card in the top right corner for a few seconds, over whatever is on. The card takes no keys: the remote keeps working in the app.")
+            note("Messages from Home Assistant as a card at the top right for a few seconds; the remote keeps working.")
             if (!cfg.notify) return
             if (!PopupService.allowed(this)) {
                 row("Allow cards over other apps", "needs Home Assistant") {
@@ -170,13 +170,13 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
             })
             row("Show a test notification") { PopupService.testNote(this) }
             advanced("notify") {
-                row("Text helper", cfg.notifyEntity) {
+                row("Message helper (input_text)", cfg.notifyEntity) {
                     pick("Helper the notifications are written to", "input_text") { entity, _ ->
                         edit { r -> Schema.notifyEntity.put(r, entity) }
                         PopupService.sync(this)
                     }
                 }
-                note("The input_text helper the script writes the message into.")
+                note("The input_text helper Home Assistant's “TV notification” script writes into.")
             }
     }
     }
@@ -196,7 +196,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             section("Lights")
             entityList("qlights", { r -> ConfigStore.array(r, Schema.QUICK_LIGHTS) }, cfg.quickLights, "Add a light", "light", false)
-            note("The Home tiles of the quick settings: the cameras, all the lights of the TV's room, and these lights. With none chosen, the light groups of the TV's room are shown (at most four).")
+            note("Lights on the quick settings' Home tiles. None chosen: the room's light groups.")
     }
     }
 
@@ -213,7 +213,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 val c = cfg
                 Bg.run({ Lovelace.fetchBoards(applicationContext, c) }) { got -> if (got == null) boardsFailed = true; change { } }
             }
-            val r = row("Shown on this TV", Lovelace.chosenTitle(this)) {
+            val r = row("Dashboard shown", Lovelace.chosenTitle(this)) {
                 val boards = Lovelace.cachedBoards(this)
                 val options = listOf("Built-in" to null) + boards.map { it.title to null }
                 val paths = listOf(Lovelace.BUILT_IN) + boards.map { it.path }
@@ -223,7 +223,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             r.forward()
-            note("A Home Assistant dashboard is drawn by the launcher itself, with its switches, sliders and pop-ups: OK runs a card's tap action, Hold OK its hold action or the details. Each TV chooses on its own. Maps, web pages and some custom cards are left out on the TV.")
+            note("A Home Assistant dashboard or the built-in one; each TV chooses its own.")
             section("Weather")
             row("Weather source", cfg.weather ?: "None") {
                 pick("Choose weather source", "weather") { entity, _ ->
@@ -240,7 +240,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
             }, commit = { from, to -> edit { r -> moveIn(dashSections(r), from, to) } }) { i ->
                 listOf("Open" to { open(sectionPage(i)) })
             }
-            note("OK on a section: open it to change its items, or move it.")
+            note("OK on a section: edit or move it.")
             row("+  Add section") {
                 Popup.text(this, "Section name", "") { v ->
                     if (v.isNotBlank()) edit { r -> dashSections(r).put(JSONObject().put("title", v).put("items", JSONArray())) }
@@ -285,7 +285,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 edit { Schema.haOn.put(it, on) }
                 PopupService.sync(this)
             }
-            note("Switched off: the launcher works on its own, without the dashboard, cameras, Today panel, quick actions, statuses, the Now playing card, pop-ups and the colour buttons. Everything set up for them is kept.")
+            note("Off: the launcher works without Home Assistant; its settings are kept.")
             if (!cfg.haOn) return
             section("Connection")
             row("Server address", cfg.haUrl ?: "Not set") {
@@ -298,7 +298,7 @@ class SmartSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     if (v.isNotBlank()) edit { Schema.haToken.put(it, v) }
                 }
             }
-            note("Tokens are created in Home Assistant under your profile › Security › Long-lived access tokens. It is kept sealed on this TV.")
+            note("Made in Home Assistant: profile › Security › Long-lived access tokens.")
             val status = row("Status", if (cfg.haEnabled) "Checking…" else "Not set up")
             cfg.client()?.let { client ->
                 Bg.run({ client.ping() }) { v ->

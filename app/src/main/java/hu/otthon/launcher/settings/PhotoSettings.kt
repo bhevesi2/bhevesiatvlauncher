@@ -16,7 +16,7 @@ import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.ui.Popup
 
 /**
- * Settings › Media › Photos: the photo server (Immich), whose photos, the slideshow, the
+ * Settings › Photos: the photo server (Immich), whose photos, the slideshow, the
  * screensaver, the home screen's "On this day" row and the kids' albums.
  */
 class PhotoSettings(private val ui: SettingsActivity) {
@@ -32,7 +32,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
     fun page() {
         with(ui) {
             val json = ConfigStore.read(this)
-            note("Your photos from the home server (Immich), with the ones your partner shares with you: to look through, as a slideshow, as the TV's screensaver, and \"On this day\" on the home screen. Open them with the photo button on the home screen.")
+            note("Photos from the home server (Immich): browsing, slideshow, screensaver.")
             section("Connection")
             val url = Photos.url(this)
             row("Server address", url ?: (Immich.suggest(cfg.haUrl).ifBlank { null }?.let { Lang.tr("Not set: maybe ") + it } ?: Lang.tr("Not set"))) {
@@ -43,7 +43,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
             }
             if (!Photos.ready(this)) {
                 row("Sign in", Lang.tr("With your Immich e-mail and password")) { signIn() }
-                note("The password is not kept: the server gives this TV a key of its own that may only look at the photos, never change or delete them. It shows in Immich under Account settings › API keys, where it can be taken back.")
+                note("The TV gets a view-only key; it can be revoked in Immich › Account settings › API keys.")
                 advanced("photos-key") {
                     row("Use an API key instead") {
                         withAddress { address ->
@@ -68,7 +68,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
                         refresh()
                     }
                 }
-                note("A partner's photos show once they share them with this account: in Immich, Account settings › Partner sharing, and on this account the partner's \"Show in timeline\" switched on.")
+                note("A partner's photos show once they share them with this account (Immich › Partner sharing).")
             }
 
             if (Photos.ready(this)) {
@@ -81,7 +81,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
                         Photos.setWhose(this, ids[i])
                     }
                 }.forward()
-                note("The photos screen can switch this too, with the pill at its top. The faces (People) are this account's.")
+                note("The photos screen can switch this too.")
             }
 
             section("Slideshow")
@@ -127,7 +127,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
             val mine = Prefs.of(this).getBoolean("photos_saver_set", false)
             row(if (mine) "This TV's screensaver: the photos" else "Use as this TV's screensaver") { setSaver(true) }
             if (mine) row("Back to the TV's own screensaver") { setSaver(false) }
-            note("Android TV starts its screensaver after the time set under the TV's Settings › Device preferences › Screen saver. Setting it goes through ADB, like the Home button.")
+            note("The TV starts it after the time set in its own settings (Device preferences › Screen saver).")
 
             section("Home screen")
             toggle("\"On this day\" among the recommendations", Schema.photosHomeRow.get(json)) { on -> edit { Schema.photosHomeRow.put(it, on) } }
@@ -165,7 +165,7 @@ class PhotoSettings(private val ui: SettingsActivity) {
         with(ui) {
             open(SettingsActivity.Page("Albums the kids may see") {
                 val chosen = Schema.photosKidsAlbums.get(ConfigStore.read(this)).toSet()
-                note("Only these albums show in the kids profile, on a Photos tile among their apps, and nothing else of the photos. Make an album for them in Immich with the photos they may see.")
+                note("Only these albums show in the kids profile.")
                 val list = albums
                 when {
                     list == null -> { row("Reading the albums…"); loadAlbums() }

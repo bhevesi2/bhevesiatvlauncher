@@ -23,7 +23,7 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     fun remotePage() {
         with(ui) {
-            note("The red, green, yellow and blue buttons of the remote, each with a Home Assistant action: a scene, a script, a light or switch to turn on or off, a button to press, or a camera to pop up.")
+            note("Each colour button runs a Home Assistant action.")
             section("Colour buttons")
             for ((key, title, _) in ColorKeys.KEYS) {
                 val item = cfg.colorKeys[key]
@@ -56,13 +56,13 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 setColorKeysEverywhere(i == 1)
             })
             if (everywhere && !KeyService.isOn(this)) note("Waiting for the TV to start the button service. If this stays, choose “In every app” again.")
-            note("In every app, the launcher watches the colour buttons through an accessibility service, switched on over ADB by Home Assistant's Android TV integration. Only buttons that have an action are taken over; the others keep working as before in the apps, for example for teletext or the programme guide.")
+            note("In every app only buttons with an action are taken over; the others keep working, e.g. for teletext.")
             section("Gear button")
             val modes = SettingsKey.MODES
             val names = listOf("Automatic", "Quick settings", "Display & sound", "All settings", "TV decides")
             val cur = modes.indexOf(cfg.settingsKey).coerceAtLeast(0)
-            row("Gear button opens", names[cur]) {
-                choose("Gear button opens", names.map { it to null }, cur) { i ->
+            row("Gear button", names[cur]) {
+                choose("Gear button", names.map { it to null }, cur) { i ->
                     ConfigStore.edit(this) { Schema.settingsKey.put(it, modes[i]) }
                     cfg = Config.load(this)
                     if (modes[i] != "tv" && !KeyService.isOn(this) && cfg.haEnabled) {
@@ -71,7 +71,7 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }.forward()
             row("Try the quick settings") { QuickPanel.show(this) }
-            note("Google TV home answers the gear button with its settings panel. Automatic: while Google TV home is switched off, the button opens the launcher's own quick settings instead, in every app (through the same accessibility service as the colour buttons). Quick settings: always the launcher's panel, even with Google TV home on. The gear in the home screen's top right corner opens it too.")
+            note("Automatic: the launcher's quick settings while Google TV home is off, else the TV's own panel.")
             if (cfg.haEnabled) {
                 ampSection()
             }
@@ -84,7 +84,7 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
             section("Volume buttons")
             val amp = cfg.amp
             row("Volume buttons work", if (amp == null) "The TV" else "The amplifier · ${amp.remote}") {
-                pick("Infrared remote that reaches the amplifier", "remote") { entity, _ ->
+                pick("Infrared transmitter that reaches the amplifier", "remote") { entity, _ ->
                     edit { r -> ConfigStore.obj(r, Schema.AMP).put("remote", entity) }
                     if (!KeyService.isOn(this)) {
                         Adb.run(this, cfg, ColorKeys.enableCommand(this)) { r -> if (r != Adb.Result.OK) toast(Adb.explain(r)) }
@@ -92,11 +92,11 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             if (amp == null) {
-                note("For an amplifier that only listens to infrared: the TV remote's volume and mute buttons are sent to it through an infrared remote in Home Assistant (a Broadlink), in every app.")
+                note("For an infrared-only amplifier, through an infrared transmitter in Home Assistant.")
                 return
             }
             fun learn(title: String, command: String) {
-                toast("Point the amplifier's remote at the Broadlink and press $title")
+                toast("Point the amplifier's remote at the infrared transmitter and press $title")
                 val c = cfg
                 Bg.run({
                     try {
@@ -112,18 +112,18 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
             row("Try: volume up") { test("volume up", amp.up) }
             row("Try: volume down") { test("volume down", amp.down) }
             row("Try: mute") { test("mute", amp.mute) }
-            expand("amp_learn", "Teach the Broadlink the amplifier's buttons", "Commands of “${amp.device}”") {
+            expand("amp_learn", "Teach the amplifier's buttons", "Commands of “${amp.device}”") {
                 row("Learn volume up") { learn("Volume +", amp.up) }
                 row("Learn volume down") { learn("Volume −", amp.down) }
                 row("Learn mute") { learn("Mute", amp.mute) }
                 row("Commands saved as", amp.device) {
-                    Popup.text(this, "Commands saved as", amp.device, "The device name in the Broadlink, e.g. ${AmpRemote.DEVICE}") { v ->
+                    Popup.text(this, "Commands saved as", amp.device, "The device name in the infrared transmitter, e.g. ${AmpRemote.DEVICE}") { v ->
                         if (v.isNotBlank()) edit { r -> ConfigStore.obj(r, Schema.AMP).put("device", v.trim()) }
                     }
                 }
             }
             row("Give the volume buttons back to the TV") { edit { r -> r.remove(Schema.AMP) } }
-            note("The volume and mute buttons go to the amplifier in every app; holding a button keeps stepping. The amplifier tells nothing back, so the corner sign shows the direction, not the level. Set the TV's optical output to a fixed level, so the TV does not turn the sound down before the amplifier.")
+            note("The volume and mute buttons work the amplifier in every app. Set the TV's optical output to a fixed level.")
     }
     }
 

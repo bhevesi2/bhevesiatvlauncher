@@ -120,9 +120,9 @@ class GamesActivity : PanelActivity() {
 
     private fun empty() {
         val shares = listOf(Games.placeLabel(this))
-        showMessage(if (Games.place(this) == null && MediaLib.sources(this).none { it.kind == "smb" }) Lang.tr("Set the games folder in Settings › Library › Games folder.")
+        showMessage(if (Games.place(this) == null && MediaLib.sources(this).none { it.kind == "smb" }) Lang.tr("Set the games folder in Settings › Games.")
             else Lang.tr("No games yet. Put them into the Games folder: one folder or .zip file per game, a picture beside it as its cover.") +
-                "\n\n" + shares.joinToString("\n") + "\n" + Lang.tr("Settings › Library › Games folder"))
+                "\n\n" + shares.joinToString("\n") + "\n" + Lang.tr("Settings › Games › Games folder"))
     }
 
     private fun fill(list: List<Games.Game>) {

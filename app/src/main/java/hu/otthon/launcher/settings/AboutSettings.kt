@@ -18,7 +18,7 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun aboutPage() {
         with(ui) {
             val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
-            inlineNote("A clean home screen for this TV. No ads, no recommendations, no tracking.")
+            inlineNote("A clean home screen for this TV. No ads, no tracking.")
             // seven presses on the version: Répakaland, the bunny's game
             var presses = 0
             row("Version", version) {
@@ -29,7 +29,7 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             row("Source", "github.com/bhevesi2/bhevesiatvlauncher")
-            row("Photos", "Unsplash")
+            row("Built-in wallpapers", "Unsplash")
             section("Film data")
             inlineNote("This product uses the TMDB API but is not endorsed or certified by TMDB.")
             inlineNote("Without a key, or where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA), no key needed.")
