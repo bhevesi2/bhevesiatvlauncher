@@ -24,7 +24,8 @@ class LiveHa(
     private val base: String,
     private val token: String,
     private val onChange: (Set<String>) -> Unit,
-    private val onLink: (Boolean) -> Unit
+    private val onLink: (Boolean) -> Unit,
+    private val onRefused: (String) -> Unit = {}
 ) {
     val states = ConcurrentHashMap<String, St>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -48,7 +49,7 @@ class LiveHa(
 
     private var entities: List<String> = emptyList()
     private var entitiesOn: HaSocket? = null
-    private var entitySub = -1
+    @Volatile private var entitySub = -1
 
     private val changed = HashSet<String>()
     private var flushPending = false
@@ -69,7 +70,8 @@ class LiveHa(
 
     /** The entities to keep live; a new list replaces the old subscription. */
     fun watch(list: Collection<String>) {
-        val l = list.distinct().sorted()
+        // one malformed id and Home Assistant refuses the whole list
+        val l = list.filter { Lovelace.isEntity(it) }.distinct().sorted()
         post {
             if (l == entities && entitiesOn === socket) return@post
             entities = l
@@ -118,8 +120,9 @@ class LiveHa(
             val s = socket
             if (s != null) {
                 try {
-                    val id = s.command(JSONObject(cmd.toString()))
-                    waiting[id] = { ok, r, err -> main.post { try { cb(if (ok) r else null, if (ok) null else err ?: "failed") } catch (e: Throwable) { CrashLog.note(e) } } }
+                    s.command(JSONObject(cmd.toString())) { id ->
+                        waiting[id] = { ok, r, err -> main.post { try { cb(if (ok) r else null, if (ok) null else err ?: "failed") } catch (e: Throwable) { CrashLog.note(e) } } }
+                    }
                     return@post
                 } catch (e: Exception) { }
             }
@@ -137,8 +140,9 @@ class LiveHa(
             val s = socket
             if (s != null) {
                 try {
-                    val id = s.command(cmd)
-                    waiting[id] = { ok, _, err -> main.post { done(if (ok) null else err ?: "failed") } }
+                    s.command(cmd) { id ->
+                        waiting[id] = { ok, _, err -> main.post { done(if (ok) null else err ?: "failed") } }
+                    }
                     return@post
                 } catch (e: Exception) { }
             }
@@ -166,7 +170,8 @@ class LiveHa(
         entitySub = -1
         entitiesOn = s
         if (entities.isEmpty()) return
-        entitySub = s.command(JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(entities)))
+        // the states come at once, on the reading thread: the id must be known before they do
+        s.command(JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(entities))) { entitySub = it }
     }
 
     private fun ensure(sub: Sub) {
@@ -174,9 +179,10 @@ class LiveHa(
         if (sub.on === s) return
         if (!sub.active) return
         sub.on = s
-        val id = s.command(JSONObject(sub.cmd.toString()))
-        sub.id = id
-        byId[id] = sub
+        s.command(JSONObject(sub.cmd.toString())) { id ->
+            sub.id = id
+            byId[id] = sub
+        }
     }
 
     private fun loop() {
@@ -241,6 +247,13 @@ class LiveHa(
                 val w = waiting.remove(id)
                 if (w != null) {
                     w(ok, m.opt("result"), m.optJSONObject("error")?.optString("message"))
+                    return
+                }
+                if (!ok && id == entitySub) {
+                    // without this subscription no card has a value: never silently
+                    val err = m.optJSONObject("error")?.optString("message") ?: "failed"
+                    android.util.Log.w("OtthonLovelace", "states refused: $err")
+                    main.post { if (running) onRefused(err) }
                     return
                 }
                 if (!ok) {

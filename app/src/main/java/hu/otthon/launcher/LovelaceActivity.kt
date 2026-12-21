@@ -356,7 +356,8 @@ class LovelaceActivity : PanelActivity(), LoveHost {
             return
         }
         client = Ha.connect(url, token)
-        live = LiveHa(url, token, { changed(it) }, { on -> link.text = if (on) "" else Lang.tr("Reconnecting…") }).start()
+        live = LiveHa(url, token, { changed(it) }, { on -> link.text = if (on) "" else Lang.tr("Reconnecting…") },
+            { err -> link.text = Lang.tr("Home Assistant said no") + ": " + err }).start()
         tick()
         load(path, keepView = true)
     }
