@@ -42,6 +42,12 @@ object Look {
      */
     const val R_SMALL = 6f
     const val R_TILE = 8f
+
+    /** Round pills and capsules, to go with the expanding corner buttons (from the settings). */
+    @Volatile var round = false
+
+    /** The corner radius of a pill or capsule: fully round with the expanding buttons. */
+    fun pillRadius(ctx: Context): Float = ctx.dp(if (round) 24f else R_TILE).toFloat()
     const val R_PANEL = 12f
 
     /** Controls on the background: dark glass, no frame (a frame on everything looks busy). */

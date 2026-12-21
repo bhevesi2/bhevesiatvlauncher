@@ -91,6 +91,17 @@ class StartTest {
         home()
     }
 
+    /** The expanding corner buttons and round pills, with the status capsule in the top corner. */
+    @Test
+    fun homeExpandingButtons() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { r ->
+            r.put("button_expand", true)
+            HomeSlots.normalize(listOf("apps", "games", "music"), listOf("status", "quick", "today")).write(r)
+        }
+        home()
+    }
+
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
     @Test
     fun homeWithAPartFailing() {

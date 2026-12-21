@@ -48,6 +48,7 @@ object Schema {
     val favoritesRow = flag("favorites_row", true)
     val appNames = flag("app_names", false)
     val buttonLabels = flag("button_labels", false)
+    val buttonExpand = flag("button_expand", false)
     val clock = choice("clock", "digital", listOf("digital", "analog"))
     val clock24 = named("clock_format", true, "24", "12")
     val clockDate = flag("clock_date", true)

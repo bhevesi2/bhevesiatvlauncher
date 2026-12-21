@@ -66,7 +66,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
                 chipsRow.isFocusable = cfg.haEnabled
                 chipsRow.isClickable = cfg.haEnabled
                 chipsRow.contentDescription = "Home Assistant dashboard"
-                Glow.on(chipsRow, dp(Look.R_TILE).toFloat())
+                Glow.on(chipsRow, Look.pillRadius(this))
                 paintChips(chipsRow.isFocused)
                 chipsRow.setOnFocusChangeListener { v, f ->
                     paintChips(f)
@@ -219,7 +219,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     /** The status capsule lit by the cursor: dark text and icons on the light fill. */
     fun paintChips(f: Boolean) {
         with(h) {
-            val r = dp(Look.R_TILE).toFloat()
+            val r = Look.pillRadius(this)
             chipsRow.background = if (f) Glow.lit(chipsRow, r) else Look.surface(this, r)
             val dark = f && !Glow.glows(chipsRow)
             for (i in 0 until chipsRow.childCount) {
