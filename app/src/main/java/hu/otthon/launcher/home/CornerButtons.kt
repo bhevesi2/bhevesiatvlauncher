@@ -89,7 +89,9 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             pill.addView(pill.icon, LinearLayout.LayoutParams(dp(20f), dp(20f)))
             // one line that is cut, not wrapped, while the oval is still opening
             pill.name = label(name, 13f, C.TEXT).apply { isSingleLine = true; ellipsize = null; visibility = View.GONE }
-            pill.addView(pill.name, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8f) })
+            // the room after the name is its margin, not the oval's padding: the padding stays the
+            // same while the oval opens, so the icon always has its full width (no half icon flashing)
+            pill.addView(pill.name, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8f); rightMargin = dp(6f) })
             val normal = Look.surface(this, r)
             pill.background = normal
             Glow.on(pill, r)
@@ -119,15 +121,9 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
         val lp = p.layoutParams ?: return@guard
         val round = h.dp(40f)
         val from = if (p.width > 0) p.width else round
-        if (open) {
-            p.name.visibility = View.VISIBLE
-            p.setPadding(h.dp(10f), 0, h.dp(16f), 0)
-        }
+        if (open) p.name.visibility = View.VISIBLE
         if (Motion.level != Motion.FULL || !p.isLaidOut) {
-            if (!open) {
-                p.name.visibility = View.GONE
-                p.setPadding(h.dp(10f), 0, h.dp(10f), 0)
-            }
+            if (!open) p.name.visibility = View.GONE
             lp.width = LinearLayout.LayoutParams.WRAP_CONTENT
             p.layoutParams = lp
             return@guard
@@ -151,10 +147,7 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
                 override fun onAnimationCancel(animation: Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: Animator) {
                     if (cancelled) return
-                    if (!open) {
-                        p.name.visibility = View.GONE
-                        p.setPadding(h.dp(10f), 0, h.dp(10f), 0)
-                    }
+                    if (!open) p.name.visibility = View.GONE
                     // back to its own width, so a changed name still fits
                     lp.width = LinearLayout.LayoutParams.WRAP_CONTENT
                     p.layoutParams = lp
