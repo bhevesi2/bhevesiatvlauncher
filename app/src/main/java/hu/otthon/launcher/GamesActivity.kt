@@ -76,8 +76,6 @@ class GamesActivity : PanelActivity() {
         val scroll = ColScroller(this).apply {
             clipToPadding = false
             setPadding(0, dp(14f), 0, dp(24f))
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(14f))
         }
         grid = EvenGrid(this, 5, square = false)
         FocusGlide.install(grid)

@@ -81,8 +81,6 @@ class FilesActivity : PanelActivity() {
         scroll = ColScroller(this).apply {
             clipToPadding = false
             setPadding(0, dp(12f), 0, dp(24f))
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(14f))
         }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         FocusGlide.install(list)

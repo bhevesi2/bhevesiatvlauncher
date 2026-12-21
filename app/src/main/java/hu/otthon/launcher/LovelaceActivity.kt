@@ -326,8 +326,6 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         scroll = ColScroller(this).apply {
             clipToPadding = false
             setPadding(dp(22f), dp(10f), dp(22f), dp(22f))
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(14f))
         }
         body = FrameLayout(this)
         scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
