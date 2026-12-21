@@ -47,7 +47,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (MediaLib.saveSources(this, MediaLib.sources(this) + MediaLib.Source("usb", "USB", "usb", "", "", "", "")))
                     toast("Added. The TV must allow the launcher to read all files (done over ADB).")
                 else toast("Could not save it: the TV's storage may be full")
-                render(focusedRow() ?: 0)
+                refresh(0)
             }
             if (cfg.nas == null) row("+  A folder for wallpapers") { askPlacePath(Storage.Place(Storage.NAS, Storage.Use.WALLPAPERS,
                 MediaLib.Source(Storage.NAS, "Wallpapers", "smb", "", "", "", "")), "\\\\NAS\\Wallpapers", fresh = true) }
@@ -74,7 +74,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     if (pl.smb) acts.add("Rename" to {
                         Popup.text(this, "Name", pl.src.name) { v ->
                             if (!MediaLib.saveSources(this, MediaLib.sources(this).map { if (it.id == pl.src.id) it.copy(name = v) else it })) toast("Could not save it: the TV's storage may be full")
-                            render(focusedRow() ?: 0)
+                            refresh(0)
                         }
                     })
                     acts.add("Remove from the library" to { if (!Storage.remove(this, pl)) toast("Could not save it: the TV's storage may be full"); render(0) })
@@ -122,7 +122,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             return@slow
                         }
                         toast(if (Storage.save(this, pl, host, share, folder, user, pw)) "Saved" else "Could not save it: the TV's storage may be full")
-                        render(focusedRow() ?: 0)
+                        refresh(0)
                         if (pl.use == Storage.Use.WALLPAPERS) Bg.slow({ NasWallpapers.refresh(app, Config.load(app)) }) { }
                     }
                 }
@@ -156,7 +156,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             toast("Could not save it: the TV's storage may be full")
                             return@slow
                         }
-                        render(focusedRow() ?: 0)
+                        refresh(0)
                         if (others.isEmpty()) {
                             toast("Saved")
                             return@slow
@@ -165,7 +165,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                         Popup.menu(this, q, listOf(Lang.tr("Yes, for all of them"), Lang.tr("No, only this one"))) { k ->
                             if (k == 0) for (o in others) Storage.save(this, o, o.src.host, o.src.share, o.src.path, user, pw)
                             toast("Saved")
-                            render(focusedRow() ?: 0)
+                            refresh(0)
                         }
                     }
                 }
@@ -208,8 +208,8 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                             }
                             if (pw.isNotEmpty()) MediaLib.setPassword(this, id, pw)
                             toast("Added. Looking through it…")
-                            render(focusedRow() ?: 0)
-                            Bg.slow({ MediaLib.scan(app) }) { r -> toast(r ?: "Could not read the folder"); render(focusedRow() ?: 0) }
+                            refresh(0)
+                            Bg.slow({ MediaLib.scan(app) }) { r -> toast(r ?: "Could not read the folder"); refresh(0) }
                         }
                     }
                 }
@@ -223,7 +223,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
             val app = applicationContext
             Bg.slow({ Games.scan(app) }) { list ->
                 toast(if (list.isNullOrEmpty()) Lang.tr("No games found") else Lang.tr("Games found: ") + list.size)
-                render(focusedRow() ?: 0)
+                refresh(0)
             }
     }
     }

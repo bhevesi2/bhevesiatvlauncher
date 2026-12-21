@@ -228,7 +228,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             add(SegmentRow(this, "Time format", listOf("24 h", "12 h"), if (cfg.clock24) 0 else 1) { i ->
                 ConfigStore.edit(this) { Schema.clock24.put(it, i != 1) }
                 cfg = Config.load(this)
-                render(focusedRow() ?: 0)
+                refresh(0)
             })
             note("13:05 or 1:05. The kids screen's clock follows it too.")
             toggle("Date below the clock", cfg.clockDate) { on -> edit { Schema.clockDate.put(it, on) } }
