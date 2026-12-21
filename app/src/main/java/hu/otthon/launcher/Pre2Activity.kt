@@ -90,6 +90,7 @@ class Pre2Activity : Activity() {
     private var stickY = 0
     private var hatX = 0
     private var hatY = 0
+    private var triggerLook = false
     private var selectDown = 0L
     private val selectMenu = Runnable { selectDown = -1L; openMenu() }
 
@@ -468,7 +469,15 @@ class Pre2Activity : Activity() {
             if (holds[k] > 0 && started) Pre2Native.key(k, false)
             holds[k] = 0
         }
-        stickX = 0; stickY = 0; hatX = 0; hatY = 0
+        stickX = 0; stickY = 0; hatX = 0; hatY = 0; triggerLook = false
+    }
+
+    /** Prehistorik 2's look ahead (numpad 5 in the original): both directions held at once, which the
+     * engine reads as looking ahead while the player stands still. */
+    private fun look(down: Boolean) {
+        if (kind != Pre2Native.Kind.PRE2) return
+        press(Pre2Native.LEFT, down)
+        press(Pre2Native.RIGHT, down)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -498,6 +507,8 @@ class Pre2Activity : Activity() {
             KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> press(Pre2Native.DIGIT1, down)
             KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> press(Pre2Native.DIGIT2, down)
             KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> press(Pre2Native.DIGIT3, down)
+            KeyEvent.KEYCODE_NUMPAD_5, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
+            KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR -> look(down)
             KeyEvent.KEYCODE_BUTTON_SELECT -> {
                 // View: the menu when held
                 if (down) {
@@ -546,6 +557,13 @@ class Pre2Activity : Activity() {
         move(hatX, hx, Pre2Native.LEFT, Pre2Native.RIGHT)
         move(hatY, hy, Pre2Native.UP, Pre2Native.DOWN)
         stickX = sx; stickY = sy; hatX = hx; hatY = hy
+        // the triggers (as axes, on controllers that do not send them as keys) look ahead
+        val trigger = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_BRAKE), event.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f
+        if (trigger != triggerLook) {
+            triggerLook = trigger
+            look(trigger)
+        }
         return true
     }
 }

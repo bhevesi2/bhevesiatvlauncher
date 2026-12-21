@@ -32,7 +32,7 @@ object Pre2Native {
      * (Hold OK and the game's menu: [easy] names it), and its controls for the start screen.
      */
     enum class Kind(val id: String, val lib: String, val marker: String, val easyCheats: Int, val easy: String, val controls: String) {
-        PRE2("pre2", "pre2", "MOTIF.SQZ", 1 shl 1, "Unlimited lives", "A or up: jump   ·   B: club   ·   Start: start"),
+        PRE2("pre2", "pre2", "MOTIF.SQZ", 1 shl 1, "Unlimited lives", "A or up: jump   ·   B: club   ·   LT/RT: look ahead   ·   Start: start"),
         BLUES("blues", "blues", "SPRITE.SQV", 1 shl 1, "Unlimited lives", "A or up: jump   ·   B: pick up, throw   ·   Start: start"),
         JUKEBOX("ja", "bbja", "FOND.EAT", (1 shl 0) or (1 shl 2), "No damage", "A or up: jump   ·   B: throw a record   ·   Start: start");
 
