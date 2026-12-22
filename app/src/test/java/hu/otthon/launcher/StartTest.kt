@@ -166,6 +166,7 @@ class StartTest {
             idle()
             val a = c.get()
             frame(a)
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
             a.window.decorView.findViewWithTag<android.view.View>("scene:1").requestFocus()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
             frame(a)
