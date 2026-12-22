@@ -109,6 +109,12 @@ class PlayerActivity : Activity() {
     private var chosen = false
     private var index = 0
     private var item: MediaLib.Item? = null
+    /**
+     * The film the player really holds. [item] is the next one as soon as it is chosen, while the
+     * player still has the one before (its subtitles are looked for first): the time read from the
+     * player belongs to this one.
+     */
+    private var loadedId = -1L
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     /** The TV's media session and the TV's state in Home Assistant (a film here counts as a film). */
     private lateinit var session: PlayerSession
@@ -214,7 +220,7 @@ class PlayerActivity : Activity() {
             .build()
         view.player = player
         session = PlayerSession(this, object : PlayerSession.Controls {
-            override fun play() { player.play(); show() }
+            override fun play() { resume(); show() }
             override fun pause() { player.pause(); show() }
             override fun stop() { save(); finish() }
             override fun seekTo(ms: Long) { player.seekTo(ms) }
@@ -266,6 +272,8 @@ class PlayerActivity : Activity() {
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { tell() }
             override fun onPlayerError(error: PlaybackException) {
+                // of the film before, while the next one is on its way
+                if (item != null && loaded() == null) return
                 android.util.Log.w("OtthonPlayer", "can't play (${error.errorCodeName})", error)
                 PlayerLog.w(this@PlayerActivity, "player error ${error.errorCodeName}: ${error.cause}" + (error.cause?.cause?.let { " / $it" } ?: ""))
                 // deleted from its folder: out of the library, and said so (not tried again, not handed to VLC)
@@ -313,7 +321,7 @@ class PlayerActivity : Activity() {
                 "This film's folder is not set up on this TV")
         val uri = LibraryDataSource.uriOf(src, it.path)
         PlayerLog.w(this, "play ${src.kind} ${PlayerLog.file(it.path)} from ${if (startAt >= 0) startAt else it.position} ms")
-        titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
+        titleText.text = titleOf(it)
         session.film(titleText.text.toString(), it.duration)
         show()
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
@@ -334,11 +342,25 @@ class PlayerActivity : Activity() {
             val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
             // where it got to: from the key frame before it, the picture comes at once
             player.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
+            loadedId = it.id
+            modeSet = false   // the next film may have another frame rate
             player.setMediaItem(media, at)
             player.prepare()
             player.playWhenReady = true
         }
     }
+
+    /** Plays on; after an error that stopped the film (the network gone too long) it is loaded again from where it was. */
+    private fun resume() {
+        if (player.playbackState == Player.STATE_IDLE && player.playerError != null && loaded() != null) {
+            retries = 0
+            item?.let { titleText.text = titleOf(it) }
+            player.prepare()
+        }
+        player.play()
+    }
+
+    private fun titleOf(it: MediaLib.Item) = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
 
     /** The film's file is no longer in its folder: it leaves the library now (the next scan would do it too). */
     private fun deleted() {
@@ -359,7 +381,7 @@ class PlayerActivity : Activity() {
     /** What the levelling heard of the film: kept as its level when it heard enough. */
     private fun rememberLevel() {
         val lv = level ?: return
-        val it = item ?: return
+        val it = loaded() ?: return
         val (lufs, seconds) = lv.heard()
         val app = applicationContext
         try { writer.execute { Levelling.played(app, it.source, it.path, lufs, seconds) } } catch (e: Exception) { }
@@ -386,7 +408,12 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** The film whose time the player tells; null while the next one is only being prepared. */
+    private fun loaded(): MediaLib.Item? = item?.takeIf { it.id == loadedId }
+
     private fun ended() {
+        // the one before ran out while the next was already chosen: that one is on its way
+        if (loaded() == null) return
         rememberLevel()
         PlayerLog.w(this, "ended at ${player.currentPosition} of ${player.duration} ms")
         item?.let { store(it.id, player.duration, player.duration) }
@@ -394,7 +421,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun save() {
-        val it = item ?: return
+        val it = loaded() ?: return
         val d = player.duration
         if (d > 0) store(it.id, player.currentPosition, d)
     }
@@ -751,6 +778,9 @@ class PlayerActivity : Activity() {
             PlayerLog.w(this, "film ${fps} fps, screen ${cur.refreshRate} Hz, chosen ${best?.refreshRate}")
             if (best != null && best.modeId != cur.modeId) {
                 window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            } else if (best == null && window.attributes.preferredDisplayModeId != 0) {
+                // the film before asked for a mode that does not suit this one: the TV's own again
+                window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
             }
         } catch (e: Exception) { android.util.Log.w("OtthonPlayer", "frame rate", e) }
     }
@@ -852,10 +882,10 @@ class PlayerActivity : Activity() {
         val down = e.action == KeyEvent.ACTION_DOWN
         when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
-                if (down && e.repeatCount == 0) { if (player.isPlaying) player.pause() else player.play(); show() }
+                if (down && e.repeatCount == 0) { if (player.isPlaying) player.pause() else resume(); show() }
                 return true
             }
-            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) player.play(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { if (down) resume(); return true }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) player.pause(); return true }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                 val d = player.duration
@@ -879,11 +909,11 @@ class PlayerActivity : Activity() {
             }
             KeyEvent.KEYCODE_DPAD_UP -> { if (down && e.repeatCount == 0) tracksMenu(); return true }
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO -> { if (down) show(); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { save(); index++; start(0L) }; return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { rememberLevel(); save(); index++; start(0L) }; return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                 // the episode before; within its first 10 s, else back to its start
                 if (down && e.repeatCount == 0) {
-                    if (player.currentPosition < 10_000 && index > 0) { save(); index--; start(0L) } else { player.seekTo(0L); show() }
+                    if (player.currentPosition < 10_000 && index > 0) { rememberLevel(); save(); index--; start(0L) } else { player.seekTo(0L); show() }
                 }
                 return true
             }

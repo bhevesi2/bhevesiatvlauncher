@@ -79,6 +79,7 @@ class KeyService : AccessibilityService() {
 
     private val screenOff = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context?, i: android.content.Intent?) {
+            SleepTimer.screenOff(this@KeyService)
             val c = config() ?: return
             // ready for whoever comes next: the profile picker (or the kids profile) on the home screen
             if (Profile.onSleep(this@KeyService, c)) {
@@ -145,7 +146,7 @@ class KeyService : AccessibilityService() {
 
     /** The app last told to the main process, so each change is passed on once. */
     private var lastFront: String? = null
-    /** The launcher's own screen in front was one of the library's players. */
+    /** The launcher's own screen last in front was one of the library's players (another app over it changes nothing). */
     private var wasInPlayer = false
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -158,7 +159,7 @@ class KeyService : AccessibilityService() {
             val inPlayer = cls == "$packageName.PlayerActivity" || cls == "$packageName.VlcPlayerActivity"
             if (wasInPlayer && !inPlayer) PopupService.player(this, "")
             wasInPlayer = inPlayer
-        } else if (TvState.counts(pkg, cls, packageName)) wasInPlayer = false
+        }
         if (TvState.counts(pkg, cls, packageName) && pkg != lastFront) {
             lastFront = pkg
             // kept, so a main process that starts again later still knows it

@@ -71,13 +71,7 @@ object MediaLib {
 
     /** Can the share be read with these? null when it can, else why not, in a few words. Background thread. */
     fun test(ctx: Context, src: Source, password: String): String? = try {
-        val client = smbClient()
-        client.connect(src.host).use { conn ->
-            val session = conn.authenticate(AuthenticationContext(src.user, password.toCharArray(), ""))
-            (session.connectShare(src.share) as DiskShare).use { share -> share.list(src.path.replace('/', '\\')) }
-            session.close()
-        }
-        client.close()
+        openShareWith(src, password).use { it.share.list(src.path.replace('/', '\\')) }
         null
     } catch (e: Exception) {
         val m = e.toString()
@@ -604,7 +598,8 @@ object MediaLib {
                 val list = try { s.share.list(dir) } catch (e: Exception) {
                     // one folder that cannot be read does not stop the rest
                     android.util.Log.w("OtthonMedia", "can't list \"$dir\": $e")
-                    if (depth == 0) throw e
+                    // but a connection that broke does: with part of the list, the rest would vanish from the library
+                    if (depth == 0 || !s.alive || !refused(e)) throw e
                     return
                 }
                 for (f in list) {
@@ -621,6 +616,11 @@ object MediaLib {
             walk(src.path.replace('/', '\\'), 0)
         }
     }
+
+    /** The server answered and said no to this one folder (not a broken connection or a time-out). */
+    internal fun refused(e: Throwable): Boolean =
+        generateSequence(e) { it.cause }.take(8).any { it is com.hierynomus.mssmb2.SMBApiException } &&
+            listOf("SESSION", "NETWORK_NAME_DELETED", "CONNECTION", "IO_TIMEOUT").none { e.toString().contains(it, true) }
 
     /** The USB drives plugged into the TV (removable volumes); needs the "all files" permission. */
     fun usbRoots(ctx: Context): List<File> {
@@ -676,6 +676,14 @@ object MediaLib {
             try { db.execSQL("DELETE FROM misses") } catch (e: Exception) { }
             p.edit().putBoolean("media_open_data", true).apply()
         }
+        // once: films of the same title but another year were all given the first one's data; looked up again
+        if (!p.getBoolean("media_remakes", false)) {
+            try {
+                db.execSQL("UPDATE files SET tmdb = NULL WHERE series = 0 AND title IN " +
+                    "(SELECT title FROM files WHERE series = 0 GROUP BY title HAVING COUNT(DISTINCT year) > 1)")
+            } catch (e: Exception) { }
+            p.edit().putBoolean("media_remakes", true).apply()
+        }
         val lang = if (Lang.hu) "hu-HU" else "en-US"
         val todo = ArrayList<Triple<Boolean, String, Int?>>()
         db.rawQuery("SELECT DISTINCT series, title, year FROM files WHERE tmdb IS NULL AND seen = 1", null).use { c ->
@@ -697,8 +705,13 @@ object MediaLib {
                 db.insertWithOnConflict("misses", null, ContentValues().apply { put("key", missKey); put("at", System.currentTimeMillis()) }, SQLiteDatabase.CONFLICT_REPLACE)
                 continue
             }
-            db.update("files", ContentValues().apply { put("tmdb", id) }, "series = ? AND title = ? AND tmdb IS NULL",
-                arrayOf(if (series) "1" else "0", title))
+            // a series is one whatever year its files say; a film of another year is another film
+            val found = ContentValues().apply { put("tmdb", id) }
+            when {
+                series -> db.update("files", found, "series = 1 AND title = ? AND tmdb IS NULL", arrayOf(title))
+                year == null -> db.update("files", found, "series = 0 AND title = ? AND year IS NULL AND tmdb IS NULL", arrayOf(title))
+                else -> db.update("files", found, "series = 0 AND title = ? AND year = ? AND tmdb IS NULL", arrayOf(title, year.toString()))
+            }
             done++
         }
         return done
