@@ -106,14 +106,13 @@ class KeyService : AccessibilityService() {
             Bg.run({
                 KidsTime.refresh(c)
                 val now = System.currentTimeMillis()
-                val watching = front != packageName && front in c.kids.apps
-                if (watching && now - lastCount >= 59_000L) {
+                if (KidsGuard.front == front && KidsGuard.watching(packageName, c) && now - lastCount >= 59_000L) {
                     lastCount = now
                     KidsTime.countMinute(app, c)
                 }
                 KidsTime.status(app, c)
             }) { st ->
-                if (st != null && front != packageName && KidsGuard.front == front && !KidsGuard.allowed(app, c, front, st)) {
+                if (st != null && KidsGuard.front == front && !KidsGuard.allowed(app, c, front, st)) {
                     KidsGuard.bounce(app, front, st.blocked)
                 }
             }
@@ -168,10 +167,11 @@ class KeyService : AccessibilityService() {
         }
         if (!KidsGuard.relevant(this, pkg)) return
         KidsGuard.front = pkg
+        KidsGuard.screen(pkg, cls, packageName)
         val c = config() ?: return
-        if (!Profile.kids(this, c) || pkg == packageName) return
+        if (!Profile.kids(this, c) || (pkg == packageName && !KidsGuard.inLibrary)) return
         val st = KidsTime.status(this, c)
-        if (!KidsGuard.allowed(this, c, pkg, st)) KidsGuard.bounce(this, pkg, if (pkg in c.kids.apps) st.blocked else null)
+        if (!KidsGuard.allowed(this, c, pkg, st)) KidsGuard.bounce(this, pkg, if (pkg == packageName || pkg in c.kids.apps) st.blocked else null)
     }
 
     override fun onInterrupt() {}

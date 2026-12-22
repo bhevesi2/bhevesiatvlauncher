@@ -129,6 +129,32 @@ class SeamTest {
         db.delete("files", null, null)
     }
 
+    /** The launcher's own films and photos use up the kids' time like an app; its other screens do not. */
+    @Test
+    fun kidsTimeCountsTheLibrary() {
+        val guard = hu.otthon.launcher.kids.KidsGuard
+        val own = ctx.packageName
+        val cfg = Config.parse(JSONObject())
+        val over = hu.otthon.launcher.kids.KidsTime.Status(hu.otthon.launcher.kids.KidsTime.Reason.USED_UP, 0, null, null)
+        val fine = hu.otthon.launcher.kids.KidsTime.Status(null, 20, null, null)
+        try {
+            guard.front = own
+            guard.screen(own, "$own.PlayerActivity", own)
+            assertTrue(guard.watching(own, cfg))
+            assertTrue(guard.allowed(ctx, cfg, own, fine))
+            assertEquals(false, guard.allowed(ctx, cfg, own, over))
+            // a menu over the film: still the film
+            guard.screen(own, "android.app.Dialog", own)
+            assertTrue(guard.watching(own, cfg))
+            guard.screen(own, "$own.HomeActivity", own)
+            assertEquals(false, guard.watching(own, cfg))
+            assertTrue(guard.allowed(ctx, cfg, own, over))
+        } finally {
+            guard.front = null
+            guard.inLibrary = false
+        }
+    }
+
     /** A folder refused by the server is passed over; a broken connection is not taken for an empty folder. */
     @Test
     fun brokenConnectionIsNotARefusal() {
