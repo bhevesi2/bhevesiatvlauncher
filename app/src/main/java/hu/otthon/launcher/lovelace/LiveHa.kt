@@ -114,18 +114,28 @@ class LiveHa(
         }
     }
 
+    /**
+     * Sends [cmd] on the live link, [answer] hears what comes back. False when it did not go out
+     * (no link, or it broke): then [answer] is not kept either, the caller asks another way.
+     */
+    private fun ask(cmd: JSONObject, answer: (Boolean, Any?, String?) -> Unit): Boolean {
+        val s = socket ?: return false
+        var sent = -1
+        return try {
+            s.command(cmd) { id -> sent = id; waiting[id] = answer }
+            true
+        } catch (e: Exception) {
+            // already told that the link dropped: not asked a second time
+            sent >= 0 && waiting.remove(sent) == null
+        }
+    }
+
     /** A one-off command; [cb] hears the result (or the error) on the main thread. */
     fun request(cmd: JSONObject, cb: (Any?, String?) -> Unit) {
         post {
-            val s = socket
-            if (s != null) {
-                try {
-                    s.command(JSONObject(cmd.toString())) { id ->
-                        waiting[id] = { ok, r, err -> main.post { try { cb(if (ok) r else null, if (ok) null else err ?: "failed") } catch (e: Throwable) { CrashLog.note(e) } } }
-                    }
-                    return@post
-                } catch (e: Exception) { }
-            }
+            if (ask(JSONObject(cmd.toString())) { ok, r, err ->
+                    main.post { try { cb(if (ok) r else null, if (ok) null else err ?: "failed") } catch (e: Throwable) { CrashLog.note(e) } }
+                }) return@post
             val r = try { Pair(HaWs.call(base, token, JSONObject(cmd.toString())), null) } catch (e: Exception) { Pair(null, e.message ?: "failed") }
             main.post { try { cb(r.first, r.second) } catch (e: Throwable) { CrashLog.note(e) } }
         }
@@ -137,15 +147,7 @@ class LiveHa(
         if (data != null && data.length() > 0) cmd.put("service_data", data)
         if (target != null && target.length() > 0) cmd.put("target", target)
         post {
-            val s = socket
-            if (s != null) {
-                try {
-                    s.command(cmd) { id ->
-                        waiting[id] = { ok, _, err -> main.post { done(if (ok) null else err ?: "failed") } }
-                    }
-                    return@post
-                } catch (e: Exception) { }
-            }
+            if (ask(cmd) { ok, _, err -> main.post { done(if (ok) null else err ?: "failed") } }) return@post
             // no live link at the moment: the same over REST
             val body = JSONObject(data?.toString() ?: "{}")
             target?.let { t -> for (k in t.keys()) body.put(k, t.opt(k)) }
@@ -191,8 +193,9 @@ class LiveHa(
             try {
                 val s = HaSocket(base, token, 30_000)
                 try {
-                    socket = s
+                    // first: once the socket is seen, new subscriptions are written in here
                     byId.clear()
+                    socket = s
                     connected = true
                     main.post { onLink(true) }
                     wait = 1_000L

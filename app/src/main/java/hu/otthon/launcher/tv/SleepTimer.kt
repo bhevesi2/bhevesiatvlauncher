@@ -46,11 +46,28 @@ object SleepTimer {
         main.postDelayed(fire, minutes * 60_000L + 500L)
     }
 
+    /** The TV was switched off before the time came: nothing left to do, tomorrow's film is not the timer's. */
+    fun screenOff(ctx: Context) {
+        if (at(ctx) != 0L) set(ctx, 0)
+    }
+
+    /** The time passed this long ago: the TV slept (or was off) meanwhile, the timer is no longer meant. */
+    private const val LATE_MS = 5 * 60_000L
+
+    enum class Due { NOT_YET, NOW, TOO_LATE }
+
+    internal fun due(at: Long, now: Long): Due = when {
+        at == 0L || now < at -> Due.NOT_YET
+        now - at > LATE_MS -> Due.TOO_LATE
+        else -> Due.NOW
+    }
+
     /** Sleeps the TV when the time has come; called by the timer and by the button service's tick. */
     fun check(ctx: Context) {
-        val t = at(ctx)
-        if (t == 0L || System.currentTimeMillis() < t) return
+        val due = due(at(ctx), System.currentTimeMillis())
+        if (due == Due.NOT_YET) return
         Prefs.of(ctx).edit().remove(KEY).apply()
+        if (due == Due.TOO_LATE) return
         Adb.run(ctx.applicationContext, Config.load(ctx), "input keyevent KEYCODE_SLEEP") { }
     }
 }

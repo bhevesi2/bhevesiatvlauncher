@@ -55,9 +55,9 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
                     // the kept connection may have gone stale (the NAS slept): once more, on a new one
                     s.closeLater()
                     s = MediaLib.openPlayerShare(ctx, src)
-                    openOn(s, path)
+                    try { openOn(s, path) } catch (e2: Exception) { s.closeLater(); throw e2 }
                 }
-                size = f.fileInformation.standardInformation.endOfFile
+                size = try { f.fileInformation.standardInformation.endOfFile } catch (e: Exception) { s.closeLater(); throw e }
                 if (size >= FilmCache.SMALLEST) {
                     try { f.close() } catch (e: Exception) { }
                     SharePool.give(src.id, s)
@@ -93,7 +93,8 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
                 if (got > 0) { blockAt = at; blockLen = got; read.addAndGet(got.toLong()) }
                 return got
             } catch (e: Exception) {
-                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("seek")
+                // the player gave this read up (a seek, leaving): not the network's fault, no new connection for it
+                if (Thread.currentThread().isInterrupted || interrupted(e)) throw java.io.InterruptedIOException("seek")
                 tries++
                 PlayerLog.w(ctx, "read at $at failed (try $tries): $e")
                 if (tries > 3) throw java.io.IOException("Can't read from the Network Storage", e)
@@ -155,6 +156,10 @@ class LibraryDataSource(private val ctx: Context) : BaseDataSource(true) {
     }
 
     companion object {
+        /** smbj wraps the interruption in its own exceptions and clears the thread's flag. */
+        internal fun interrupted(e: Throwable): Boolean =
+            generateSequence(e) { it.cause }.take(8).any { it is InterruptedException || (it is java.io.InterruptedIOException && it !is java.net.SocketTimeoutException) }
+
         private const val SMALL_BLOCK = 256 shl 10
         /** Bytes read from the NAS / USB so far, for the speed shown. */
         val read = java.util.concurrent.atomic.AtomicLong()

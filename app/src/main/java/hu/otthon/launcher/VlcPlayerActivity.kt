@@ -57,6 +57,8 @@ class VlcPlayerActivity : Activity() {
     private var queue = longArrayOf()
     private var index = 0
     private var item: MediaLib.Item? = null
+    /** The film the engine really holds: [item] is already the next one while that is being prepared. */
+    private var loadedId = -1L
     private var handedOver = false
     private var modeSet = false
     private var pictureShown = false
@@ -144,6 +146,8 @@ class VlcPlayerActivity : Activity() {
             if (isFinishing || item?.id != it.id) return@slow
             val subs = (found ?: emptyList()).map { (path, _) -> LibraryDataSource.uriOf(src, path) to path }
             try {
+                loadedId = it.id
+                modeSet = false   // the next film may have another frame rate
                 e.play(LibraryDataSource.uriOf(src, it.path), it.path, at, subs)
             } catch (x: Throwable) {
                 PlayerLog.w(this, "VLC can't open it: $x")
@@ -202,12 +206,15 @@ class VlcPlayerActivity : Activity() {
             val best = same.firstOrNull { it.refreshRate == rate }
             PlayerLog.w(this, "VLC: film $fps fps, screen ${cur.refreshRate} Hz, chosen ${best?.refreshRate}")
             if (best != null && best.modeId != cur.modeId) window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+            else if (best == null && window.attributes.preferredDisplayModeId != 0) window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
         } catch (x: Exception) { }
     }
 
     private fun ended() {
         val e = engine ?: return
         val it = item ?: return finish()
+        // the one before ran out while the next was already chosen: that one is on its way
+        if (it.id != loadedId) return
         PlayerLog.w(this, "VLC ended at ${e.position} of ${e.duration} ms")
         store(it.id, e.duration, e.duration)
         if (index + 1 >= queue.size) { finish(); return }
@@ -233,7 +240,7 @@ class VlcPlayerActivity : Activity() {
 
     private fun save() {
         val e = engine ?: return
-        val it = item ?: return
+        val it = item?.takeIf { it.id == loadedId } ?: return
         if (e.duration > 0) store(it.id, e.position, e.duration)
     }
 

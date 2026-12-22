@@ -106,6 +106,91 @@ class SeamTest {
         db.rawQuery("SELECT COUNT(*) FROM misses", null).use { c -> c.moveToNext(); assertEquals(0, c.getInt(0)) }
     }
 
+    /** Two films of the same title and another year are two films: each keeps its own data. */
+    @Test
+    fun remakesAreNotMixedUp() {
+        val db = MediaLib.Db.of(ctx).writableDatabase
+        db.delete("files", null, null)
+        db.delete("misses", null, null)
+        fun file(path: String, title: String, series: Int, year: Int?) = db.insert("files", null, ContentValues().apply {
+            put("source", "t"); put("path", path); put("series", series); put("title", title); put("seen", 1); year?.let { put("year", it) }
+        })
+        file("a.mkv", "Dune", 0, 1984)
+        file("b.mkv", "Dune", 0, 2021)
+        file("c.mkv", "Dune", 0, null)
+        file("d.mkv", "Fargo", 1, 2014)
+        MediaLib.metadata = { listOf(object : MetadataSource {
+            override fun find(ctx: Context, series: Boolean, title: String, year: Int?, lang: String): Long? = (year ?: 1).toLong()
+        }) }
+        assertEquals(4, MediaLib.enrich(ctx))
+        val got = ArrayList<Long>()
+        db.rawQuery("SELECT tmdb FROM files ORDER BY path", null).use { c -> while (c.moveToNext()) got.add(c.getLong(0)) }
+        assertEquals(listOf(1984L, 2021L, 1L, 2014L), got)
+        db.delete("files", null, null)
+    }
+
+    /** A folder refused by the server is passed over; a broken connection is not taken for an empty folder. */
+    @Test
+    fun brokenConnectionIsNotARefusal() {
+        assertEquals(false, MediaLib.refused(java.net.SocketException("Broken pipe")))
+        assertEquals(false, MediaLib.refused(RuntimeException(java.util.concurrent.TimeoutException("Timeout expired"))))
+    }
+
+    @Test
+    fun readGivenUpIsNotANetworkError() {
+        val given = hu.otthon.launcher.media.LibraryDataSource
+        assertTrue(given.interrupted(RuntimeException(java.util.concurrent.ExecutionException(InterruptedException()))))
+        assertEquals(false, given.interrupted(java.net.SocketTimeoutException("slow")))
+        assertEquals(false, given.interrupted(java.io.IOException("DiskShare has already been closed")))
+    }
+
+    /** A sleep timer left over from a TV switched off earlier must not switch it off when it is on again. */
+    @Test
+    fun sleepTimerOnlyWhenItsTimeComes() {
+        val timer = hu.otthon.launcher.tv.SleepTimer
+        assertEquals(hu.otthon.launcher.tv.SleepTimer.Due.NOT_YET, timer.due(0L, 1_000L))
+        assertEquals(hu.otthon.launcher.tv.SleepTimer.Due.NOT_YET, timer.due(2_000L, 1_000L))
+        assertEquals(hu.otthon.launcher.tv.SleepTimer.Due.NOW, timer.due(1_000L, 31_000L))
+        assertEquals(hu.otthon.launcher.tv.SleepTimer.Due.TOO_LATE, timer.due(1_000L, 3_600_000L))
+        timer.set(ctx, 30)
+        assertTrue(timer.describe(ctx) != "Off")
+        timer.screenOff(ctx)
+        assertEquals("Off", timer.describe(ctx))
+    }
+
+    /** Home Assistant accepts the connection and then says nothing: the call ends, it does not wait for ever. */
+    @Test
+    fun silentHomeAssistantDoesNotHangACall() {
+        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val held = ArrayList<java.net.Socket>()
+        val t = Thread {
+            try {
+                val s = server.accept().also { held.add(it) }
+                val inp = s.getInputStream()
+                val out = s.getOutputStream()
+                var last = ""
+                while (!last.endsWith("\r\n\r\n")) { val c = inp.read(); if (c < 0) return@Thread; last = (last + c.toChar()).takeLast(4) }
+                fun text(t: String) { out.write(byteArrayOf(0x81.toByte(), t.length.toByte()) + t.toByteArray()); out.flush() }
+                out.write("HTTP/1.1 101 Switching Protocols\r\n\r\n".toByteArray())
+                text("{\"type\":\"auth_required\"}")
+                text("{\"type\":\"auth_ok\"}")
+            } catch (e: Exception) { }
+        }.apply { isDaemon = true; start() }
+        try {
+            val started = System.currentTimeMillis()
+            val e = try {
+                hu.otthon.launcher.ha.HaWs.call("http://127.0.0.1:${server.localPort}", "t0k", JSONObject().put("type", "x"), 500)
+                null
+            } catch (x: IllegalStateException) { x }
+            assertEquals("no answer from Home Assistant", e?.message)
+            assertTrue(System.currentTimeMillis() - started < 10_000)
+        } finally {
+            held.forEach { it.close() }
+            server.close()
+            t.join(2_000)
+        }
+    }
+
     /**
      * A title nobody knows shows the pictures made from its frames; found later, it shows its
      * own and the frames are thrown away. Turned off or deleted, none are shown.

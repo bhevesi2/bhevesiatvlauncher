@@ -31,6 +31,12 @@ class HaSocket(base: String, private val token: String, readMs: Int) {
         try {
             socket.connect(InetSocketAddress(url.host, port), 5000)
             socket.soTimeout = readMs
+            // a raw TLS socket checks the certificate, not whose it is: before the token goes out, that too
+            if (socket is javax.net.ssl.SSLSocket) {
+                socket.startHandshake()
+                if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(url.host, socket.session))
+                    throw javax.net.ssl.SSLPeerUnverifiedException("the certificate is not ${url.host}'s")
+            }
             inp = BufferedInputStream(socket.getInputStream())
             out = socket.getOutputStream()
             val key = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -66,10 +72,10 @@ class HaSocket(base: String, private val token: String, readMs: Int) {
         return id
     }
 
-    /** Waits for the answer to command [id] and returns its result; throws when it failed. */
+    /** Waits for the answer to command [id] and returns its result; throws when it failed, or nothing came within the read time. */
     fun result(id: Int): Any? {
         while (true) {
-            val m = next() ?: continue
+            val m = next() ?: throw IllegalStateException("no answer from Home Assistant")
             if (m.optInt("id") != id || m.optString("type") != "result") continue
             if (!m.optBoolean("success")) throw IllegalStateException(m.optJSONObject("error")?.optString("message") ?: "failed")
             return m.opt("result")

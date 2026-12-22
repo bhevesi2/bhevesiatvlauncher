@@ -419,7 +419,7 @@ class CamerasActivity : PanelActivity() {
                 "Couldn't reach Frigate's detections"
             }
         }) { res ->
-            if (!stripOpen || gen != stripGen) return@run
+            if (!stripOpen || gen != stripGen || isDestroyed) return@run
             stripRow.removeAllViews()
             @Suppress("UNCHECKED_CAST")
             val r = res as? Pair<Frigate.Cam, List<Detection>>
@@ -434,7 +434,7 @@ class CamerasActivity : PanelActivity() {
             }
             noMore = r.second.size < 40
             addDetections(r.second)
-            if (at > 0) {
+            if (at > 0 && active) {
                 // the detection that set the alert off: the nearest one, within a few minutes
                 val best = r.second.indices.minByOrNull { Math.abs(r.second[it].start * 1000 - at) }
                 if (best != null && Math.abs(r.second[best].start * 1000 - at) < 5 * 60_000L) {
@@ -498,7 +498,7 @@ class CamerasActivity : PanelActivity() {
         val c = cfg
         Bg.slow({ try { Frigate.detections(c, cam, before) } catch (e: Exception) { null } }) { more ->
             loadingMore = false
-            if (gen != stripGen || !stripOpen) return@slow
+            if (gen != stripGen || !stripOpen || isDestroyed) return@slow
             if (more == null || more.isEmpty()) {
                 noMore = true
                 return@slow
