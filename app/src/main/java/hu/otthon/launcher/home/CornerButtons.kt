@@ -356,15 +356,15 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
         with(h) {
             val e = item.entity + " " + item.label.lowercase()
             return when {
-                item.icon == "film" || e.contains("movie") || e.contains("cinema") -> R.drawable.ic_film
+                item.icon == "film" || e.contains("movie") || e.contains("cinema") || e.contains("mozi") -> R.drawable.ic_film
                 item.icon == "music" || e.contains("music") || e.contains("hifi") -> R.drawable.ic_music
                 item.icon == "lock" || e.contains("lock") || e.contains("security") -> R.drawable.ic_lock
                 item.icon == "bulb" || item.domain == "light" -> R.drawable.ic_bulb
                 item.domain == "fan" -> R.drawable.ic_wind
-                e.contains("night") || e.contains("sleep") || e.contains("éjszaka") || e.contains("alvás") -> R.drawable.ic_moon
+                e.contains("night") || e.contains("sleep") || e.contains("éjszak") || e.contains("alvás") -> R.drawable.ic_moon
                 e.contains("morning") || e.contains("reggel") -> R.drawable.ic_sun
                 e.contains("garage") || e.contains("garázs") || e.contains("gate") || e.contains("kapu") -> R.drawable.ic_garage
-                item.domain == "scene" || e.contains("light") || e.contains("lamp") || e.contains("lámpa") || e.contains("világítás") -> R.drawable.ic_bulb
+                item.domain == "scene" || e.contains("light") || e.contains("lamp") || e.contains("lámp") || e.contains("világít") -> R.drawable.ic_bulb
                 else -> R.drawable.ic_bolt
             }
     }

@@ -118,6 +118,7 @@ class StartTest {
                 }))
                 HomeSlots.normalize(listOf("apps", "music", "dashboard", "today", "quick"), listOf("status")).write(r)
             }
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
             val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
             idle()
             val a = c.get()
@@ -131,12 +132,14 @@ class StartTest {
             }
             val edge = a.bottom.right - a.bottom.paddingRight
             for (i in 0..5) {
-                a.window.decorView.findViewWithTag<android.view.View>("scene:$i").requestFocus()
-                idle()
+                val v = a.window.decorView.findViewWithTag<android.view.View>("scene:$i")
+                org.junit.Assert.assertTrue("$style: the cursor on $i", v.requestFocus())
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
                 frame(a)
                 val last = box("scene:5")
                 org.junit.Assert.assertTrue("$style: ${last.right} at $edge", last.right in edge - 60..edge)
                 org.junit.Assert.assertTrue("$style, $i open", box("slot:quick").right < box("scene:0").left)
+                if (style == "button_expand") org.junit.Assert.assertTrue("$i opens", box("scene:$i").width() > 80)
                 org.junit.Assert.assertEquals("$style: one row", box("slot:quick").top, last.top)
             }
             c.pause().stop().destroy()
