@@ -6,6 +6,7 @@ import android.os.SystemClock
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.HomeActivity
+import hu.otthon.launcher.tv.TvState
 import hu.otthon.launcher.ui.label
 
 /**
@@ -27,7 +28,23 @@ object KidsGuard {
 
     /** Last app seen in front (not counting system overlays). */
     @Volatile var front: String? = null
+    /** The launcher's own screen in front is one where films or photos are watched: its time counts like an app's. */
+    @Volatile var inLibrary = false
     private var lastBounce = 0L
+
+    private val LIBRARY = setOf("MediaActivity", "PlayerActivity", "VlcPlayerActivity", "PhotosActivity", "PhotoViewerActivity")
+
+    /** A new screen in front, [cls] of the app [pkg]. The launcher's dialogs and overlays leave the screen under them as it was. */
+    fun screen(pkg: String, cls: String?, own: String) {
+        if (pkg != own) inLibrary = false
+        else if (TvState.counts(pkg, cls, own)) inLibrary = cls?.removePrefix("$own.") in LIBRARY
+    }
+
+    /** Is what is in front now something the daily time counts: an app of the kids, or the launcher's films and photos? */
+    fun watching(own: String, cfg: Config): Boolean {
+        val pkg = front ?: return false
+        return if (pkg == own) inLibrary else pkg in cfg.kids.apps
+    }
 
     private fun isApp(ctx: Context, pkg: String): Boolean {
         val pm = ctx.packageManager
@@ -39,7 +56,8 @@ object KidsGuard {
         pkg == ctx.packageName || pkg in ALWAYS_BLOCKED || (pkg !in NEVER_BLOCKED && isApp(ctx, pkg))
 
     fun allowed(ctx: Context, cfg: Config, pkg: String, status: KidsTime.Status): Boolean {
-        if (pkg == ctx.packageName) return true
+        // the launcher's own screens always, its films and photos only while there is time
+        if (pkg == ctx.packageName) return !inLibrary || status.blocked == null
         if (pkg in ALWAYS_BLOCKED) return false
         return pkg in cfg.kids.apps && status.blocked == null
     }
