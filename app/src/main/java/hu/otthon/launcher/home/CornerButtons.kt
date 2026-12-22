@@ -305,6 +305,32 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    fun sceneButton(i: Int, sc: HaItem): View =
+        guarded({ View(h).apply { visibility = View.GONE } }) { sceneButtonUnguarded(i, sc) }
+
+    /**
+     * Quick action [i] as a corner button in the chosen style. Several can share an icon, so its
+     * name is always there to read: in the open oval, under the button, or over it under the cursor.
+     */
+    private fun sceneButtonUnguarded(i: Int, sc: HaItem): View {
+        with(h) {
+            val name = if (sc.title.length > 28) sc.title.take(27).trimEnd() + "…" else sc.title
+            val run = { runScene(sc) }
+            val v = if (cfg.buttonExpand) expandButton(sceneIcon(sc), name, run) else iconButton(sceneIcon(sc), name, true, run)
+            v.tag = "scene:$i"
+            v.setOnLongClickListener { sceneMenu(i, v); true }
+            if (cfg.buttonExpand) return v
+            // narrower names than the left corner's: six of them fit beside its five buttons
+            if (cfg.buttonLabels) return topBar.named(v, name, 60f)
+            val before = v.onFocusChangeListener
+            v.setOnFocusChangeListener { a, f ->
+                before?.onFocusChange(a, f)
+                if (f) showHint(v, name, true) else hideHint(v)
+            }
+            return v
+    }
+    }
+
     /** Hold OK on a quick action: move it, take it off, or the quick actions' settings. */
     fun sceneMenu(i: Int, v: View) {
         with(h) {
@@ -330,10 +356,15 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
         with(h) {
             val e = item.entity + " " + item.label.lowercase()
             return when {
-                item.icon == "film" || e.contains("movie") || e.contains("cinema") -> R.drawable.ic_film
+                item.icon == "film" || e.contains("movie") || e.contains("cinema") || e.contains("mozi") -> R.drawable.ic_film
                 item.icon == "music" || e.contains("music") || e.contains("hifi") -> R.drawable.ic_music
                 item.icon == "lock" || e.contains("lock") || e.contains("security") -> R.drawable.ic_lock
-                item.icon == "bulb" || item.domain == "light" || item.domain == "scene" -> R.drawable.ic_bulb
+                item.icon == "bulb" || item.domain == "light" -> R.drawable.ic_bulb
+                item.domain == "fan" -> R.drawable.ic_wind
+                e.contains("night") || e.contains("sleep") || e.contains("éjszak") || e.contains("alvás") -> R.drawable.ic_moon
+                e.contains("morning") || e.contains("reggel") -> R.drawable.ic_sun
+                e.contains("garage") || e.contains("garázs") || e.contains("gate") || e.contains("kapu") -> R.drawable.ic_garage
+                item.domain == "scene" || e.contains("light") || e.contains("lamp") || e.contains("lámp") || e.contains("világít") -> R.drawable.ic_bulb
                 else -> R.drawable.ic_bolt
             }
     }
