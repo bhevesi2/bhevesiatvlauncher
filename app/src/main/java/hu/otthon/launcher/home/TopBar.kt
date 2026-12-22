@@ -158,10 +158,10 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun named(v: View, name: String): View = guarded({ v }) { namedUnguarded(v, name) }
+    fun named(v: View, name: String, widest: Float = 84f): View = guarded({ v }) { namedUnguarded(v, name, widest) }
 
     /** A corner button with its name under it; the name brightens with the button. */
-    private fun namedUnguarded(v: View, name: String): View {
+    private fun namedUnguarded(v: View, name: String, widest: Float): View {
         with(h) {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -172,7 +172,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
             val t = label(name, 10f, C.TEXT2).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                maxWidth = dp(84f)
+                maxWidth = dp(widest)
                 gravity = Gravity.CENTER
             }
             col.addView(t, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(5f) })

@@ -42,7 +42,6 @@ import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.core.HomeSlots
-import hu.otthon.launcher.tv.Inputs
 import hu.otthon.launcher.tv.KeyLag
 import hu.otthon.launcher.home.KidsController
 import hu.otthon.launcher.kids.KidsHome
@@ -56,7 +55,6 @@ import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.home.NowPlayingCard
-import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.kids.ProfilePicker
@@ -617,50 +615,15 @@ class HomeActivity : Activity() {
         markUpdate()
         bottom.addView(icons)
 
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
+        // the quick actions (Home Assistant's scenes and switches) in the bottom right corner, in the
+        // same style as the launcher's buttons in the left one; the free room is between the two, so
+        // an oval opening on the right grows towards the middle and the corner's edge stays put
+        bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(16f) })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         if (cfg.haEnabled) {
-            cfg.scenes.take(6).forEachIndexed { i, sc ->
-                val lp = LinearLayout.LayoutParams(-2, -2)
-                if (i > 0) lp.leftMargin = dp(8f)
-                val p = pill(sc.title, corners.sceneIcon(sc), glow = true) { corners.runScene(sc) }
-                p.tag = "scene:$i"
-                p.setOnLongClickListener { corners.sceneMenu(i, p); true }
-                actions.addView(p, lp)
-            }
+            cfg.scenes.take(6).forEachIndexed { i, sc -> corners.addIcon(actions, corners.sceneButton(i, sc)) }
         }
-        // nothing cut: a pill grows and glows like an app tile (the row seldom scrolls at all)
-        actions.clipChildren = false
-        val actionScroll = RowScroller(this)
-        actionScroll.clipToPadding = false
-        actionScroll.clipChildren = false
-        actionScroll.isFocusable = false
-        actionScroll.isFillViewport = true      // stretches the row, so its pills sit centred
-        actionScroll.addView(actions)
-        bottom.addView(actionScroll, LinearLayout.LayoutParams(0, -2, 1f).apply {
-            leftMargin = dp(16f)
-            rightMargin = dp(16f)
-        })
-
-        // the TV and the inputs: one "Inputs" pill with a list, so the row never runs out of room
-        val inputs = Inputs.visible(this, cfg)
-        val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        val choices = ArrayList<Pair<String, () -> Unit>>()
-        if (Inputs.hasTv(this)) choices.add("TV" to { if (!Inputs.openTv(this)) toast("TV is not available") })
-        inputs.forEach { inp ->
-            val text = if (inp.device != null) "${inp.name} · ${inp.device}" else inp.name
-            choices.add(text to { if (!Inputs.open(this, inp.id)) toast("Can't switch to ${inp.name}") })
-        }
-        when (choices.size) {
-            0 -> {}
-            1 -> inputRow.addView(pill(choices[0].first, if (choices[0].first == "TV") R.drawable.ic_tv else R.drawable.ic_input, glow = true) { choices[0].second() })
-            else -> inputRow.addView(pill("Inputs", R.drawable.ic_input, glow = true) {
-                Popup.menu(this, "Inputs", choices.map { it.first }) { i -> choices[i].second() }
-            })
-        }
-        bottom.addView(inputRow)
+        bottom.addView(actions)
 
         favScroll.visibility = if (cfg.favoritesRow) View.VISIBLE else View.GONE
         topBar.placeClock()
@@ -694,7 +657,7 @@ class HomeActivity : Activity() {
             }
             hint.visibility = View.INVISIBLE
         }
-        val sig = kids.toString() + cfg.toString() + FavStore.get(this, cfg).joinToString() + Inputs.all(this).size +
+        val sig = kids.toString() + cfg.toString() + FavStore.get(this, cfg).joinToString() +
             (Prefs.of(this).getString("folders", "") ?: "")
         if (sig != signature) {
             signature = sig

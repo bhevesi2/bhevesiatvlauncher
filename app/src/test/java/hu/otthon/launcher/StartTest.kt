@@ -102,6 +102,48 @@ class StartTest {
         home()
     }
 
+    /** The quick actions: in the bottom right corner in each button style, clear of the left one, open or not. */
+    @Test
+    fun homeQuickActionsInTheCorner() {
+        val ctx = RuntimeEnvironment.getApplication()
+        for (style in listOf("plain", "button_labels", "button_expand")) {
+            ConfigStore.edit(ctx) { r ->
+                r.put("ha_url", "http://127.0.0.1:1")
+                r.put("ha_token", "test")
+                r.put("button_labels", style == "button_labels")
+                r.put("button_expand", style == "button_expand")
+                r.put("scenes", org.json.JSONArray(listOf("Movie night", "Good night", "All the lights off", "Garage door",
+                    "Christmas tree lights", "A quick action with a very long name").mapIndexed { i, n ->
+                    org.json.JSONObject().put("entity", "script.action_$i").put("label", n)
+                }))
+                HomeSlots.normalize(listOf("apps", "music", "dashboard", "today", "quick"), listOf("status")).write(r)
+            }
+            val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+            idle()
+            val a = c.get()
+            frame(a)
+            fun box(tag: String): android.graphics.Rect {
+                val v = a.window.decorView.findViewWithTag<android.view.View>(tag)
+                org.junit.Assert.assertNotNull("$tag in $style", v)
+                return android.graphics.Rect(0, 0, v.width, v.height).also {
+                    (a.window.decorView as android.view.ViewGroup).offsetDescendantRectToMyCoords(v, it)
+                }
+            }
+            val edge = a.bottom.right - a.bottom.paddingRight
+            for (i in 0..5) {
+                a.window.decorView.findViewWithTag<android.view.View>("scene:$i").requestFocus()
+                idle()
+                frame(a)
+                val last = box("scene:5")
+                org.junit.Assert.assertTrue("$style: ${last.right} at $edge", last.right in edge - 60..edge)
+                org.junit.Assert.assertTrue("$style, $i open", box("slot:quick").right < box("scene:0").left)
+                org.junit.Assert.assertEquals("$style: one row", box("slot:quick").top, last.top)
+            }
+            c.pause().stop().destroy()
+            idle()
+        }
+    }
+
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
     @Test
     fun homeWithAPartFailing() {

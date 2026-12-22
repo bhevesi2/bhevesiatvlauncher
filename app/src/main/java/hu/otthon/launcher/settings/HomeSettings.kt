@@ -158,7 +158,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             val all = Inputs.all(this)
             note("OK: show or hide, hold OK: rename.")
-            section("Show on the home screen")
+            section("Show in the quick settings")
             if (all.isEmpty()) row("This TV reports no HDMI inputs")
             for (inp in all) {
                 val hidden = inp.id in cfg.inputsHidden
@@ -189,12 +189,12 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             go("status", "Status bar", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.size == 1) "1 item" else "${cfg.status.size} items")
             note("Home Assistant values at the top right, such as a temperature.")
             go("scenes", "Quick actions", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.scenes.size == 1) "1 item" else "${cfg.scenes.size} items")
-            note("Home Assistant scenes and switches in the bottom row.")
+            note("Home Assistant scenes and switches in the bottom right corner.")
             go("nowplaying", "Now playing card", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.nowPlaying != null) cfg.nowPlayingLabel else "None")
             note("A card below the clock while music plays, with play and pause.")
             val inputs = Inputs.all(this)
             go("inputs", "Inputs", if (inputs.isEmpty()) "None" else "${inputs.count { it.id !in cfg.inputsHidden }} / ${inputs.size}")
-            note("The TV's HDMI inputs at the bottom right.")
+            note("The TV's HDMI inputs in the quick settings.")
             go("reco", "Recommendations", if (cfg.recommendations) "On" else "Off")
             note("The streaming apps' rows below the home screen.")
             section("Look")
