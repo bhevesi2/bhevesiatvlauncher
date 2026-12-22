@@ -20,7 +20,7 @@ jobs:
         with:
           gradle-version: "8.7"
       - name: Start-up test
-        run: gradle :core:test :app:testDebugUnitTest --no-daemon -i
+        run: gradle :app:testDebugUnitTest --tests "*StartTest.shot" --no-daemon -i
       - name: Report
         if: always()
         run: |

@@ -144,6 +144,38 @@ class StartTest {
         }
     }
 
+    @Test
+    @Sdk(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun shot() {
+        val ctx = RuntimeEnvironment.getApplication()
+        for (style in listOf("plain", "button_labels", "button_expand")) {
+            ConfigStore.edit(ctx) { r ->
+                r.put("ha_url", "http://127.0.0.1:1")
+                r.put("ha_token", "test")
+                r.put("button_labels", style == "button_labels")
+                r.put("button_expand", style == "button_expand")
+                r.put("scenes", org.json.JSONArray(listOf("Mozi", "Jó éjszakát", "Lámpák le", "Garázskapu").mapIndexed { i, n ->
+                    org.json.JSONObject().put("entity", "script.action_$i").put("label", n)
+                }))
+            }
+            val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+            idle()
+            val a = c.get()
+            frame(a)
+            a.window.decorView.findViewWithTag<android.view.View>("scene:1").requestFocus()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            frame(a)
+            val bmp = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888)
+            a.window.decorView.draw(android.graphics.Canvas(bmp))
+            val o = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, o)
+            java.util.Base64.getEncoder().encodeToString(o.toByteArray()).chunked(4000).forEach { println("SHOT $style $it") }
+            c.pause().stop().destroy()
+            idle()
+        }
+    }
+
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
     @Test
     fun homeWithAPartFailing() {
