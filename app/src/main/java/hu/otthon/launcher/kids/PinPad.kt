@@ -15,11 +15,12 @@ import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 
 /**
- * Four digits, chosen with the arrows (up and down change, left and right move) or the remote's
+ * Four digits (or [ask]'s count of them), chosen with the arrows (up and down change, left and right move) or the remote's
  * number buttons; OK on the last digit is done. Works with every remote, even without numbers.
  */
 object PinPad {
-    fun ask(act: Activity, title: String, note: String?, closed: (() -> Unit)? = null, done: (String) -> Unit) {
+    /** [open]: the digits stay readable, for a code that is shown elsewhere anyway. */
+    fun ask(act: Activity, title: String, note: String?, closed: (() -> Unit)? = null, count: Int = 4, open: Boolean = false, done: (String) -> Unit) {
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
         if (closed != null) d.setOnDismissListener { closed() }
         val root = FrameLayout(act).apply { setBackgroundColor(0xC0000000.toInt()) }
@@ -31,18 +32,18 @@ object PinPad {
         }
         panel.addView(act.label(title, 16f, C.TEXT, bold = true))
         if (note != null) panel.addView(act.label(note, 11f, C.TEXT3).apply { setPadding(0, act.dp(4f), 0, 0); gravity = Gravity.CENTER })
-        val digits = IntArray(4)
+        val digits = IntArray(count)
         var pos = 0
         val boxes = ArrayList<TextView>()
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun paint() {
             boxes.forEachIndexed { i, b ->
-                b.text = if (i < pos) "•" else if (i == pos) digits[i].toString() else ""
+                b.text = if (i < pos && !open) "•" else if (i <= pos) digits[i].toString() else ""
                 b.background = rounded(if (i == pos) C.FOCUS_FILL else 0x1FFFFFFF, act.dp(10f).toFloat(), 1, C.BORDER)
                 b.setTextColor(if (i == pos) C.DARK else C.TEXT)
             }
         }
-        repeat(4) { i ->
+        repeat(count) { i ->
             val b = act.label("", 26f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER }
             boxes.add(b)
             row.addView(b, LinearLayout.LayoutParams(act.dp(52f), act.dp(64f)).apply { if (i > 0) leftMargin = act.dp(10f) })
@@ -62,12 +63,12 @@ object PinPad {
                 KeyEvent.KEYCODE_DPAD_UP -> digits[pos] = (digits[pos] + 1) % 10
                 KeyEvent.KEYCODE_DPAD_DOWN -> digits[pos] = (digits[pos] + 9) % 10
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (pos > 0) pos--
-                KeyEvent.KEYCODE_DPAD_RIGHT -> if (pos < 3) pos++
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (pos < count - 1) pos++
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                    if (pos < 3) pos++ else { finish(); return@setOnKeyListener true }
+                    if (pos < count - 1) pos++ else { finish(); return@setOnKeyListener true }
                 in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
                     digits[pos] = code - KeyEvent.KEYCODE_0
-                    if (pos < 3) pos++ else { finish(); return@setOnKeyListener true }
+                    if (pos < count - 1) pos++ else { finish(); return@setOnKeyListener true }
                 }
                 KeyEvent.KEYCODE_BACK -> { d.dismiss(); return@setOnKeyListener true }
                 else -> return@setOnKeyListener false

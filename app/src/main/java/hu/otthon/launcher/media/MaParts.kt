@@ -10,11 +10,10 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.CachedShader
-import hu.otthon.launcher.MaActivity
 import hu.otthon.launcher.ui.mixKey
 
-// The Music Assistant screen's drawn pieces: covers for items without a picture, the bouncing bars,
-// the blurred background and the icons the app has no picture for (MaActivity.kt uses them).
+// The music screen's drawn pieces: covers for items without a picture, the bouncing bars,
+// the blurred background and the icons the app has no picture for (MaActivity.kt and NowPage.kt use them).
 
 /**
  * A cover without a picture: a soft two-colour gradient chosen from the name, with the name
@@ -99,14 +98,14 @@ internal class Bars(ctx: android.content.Context) : View(ctx) {
 }
 
 /** A soft blur that Android 9 can do: shrink the picture to a few pixels, then let scaling smooth it. */
-internal fun MaActivity.blur(b: Bitmap): Bitmap {
+internal fun blur(b: Bitmap): Bitmap {
     val tiny = Bitmap.createScaledBitmap(b, 12, 12, true)
     val mid = Bitmap.createScaledBitmap(tiny, 48, 48, true)
     return Bitmap.createScaledBitmap(mid, 192, 192, true)
 }
 
 /** No picture for "volume": a speaker with waves (up) or a dash (down). */
-internal fun MaActivity.volumeIcon(up: Boolean): Drawable = object : Drawable() {
+internal fun volumeIcon(up: Boolean): Drawable = object : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private var cf: android.graphics.ColorFilter? = null
     private val speaker = android.graphics.Path().apply {
@@ -139,7 +138,7 @@ internal fun MaActivity.volumeIcon(up: Boolean): Drawable = object : Drawable() 
 }
 
 /** A magnifying glass, drawn: there is no search icon among the app's pictures. */
-internal fun MaActivity.searchIcon(): Drawable = object : Drawable() {
+internal fun searchIcon(): Drawable = object : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND

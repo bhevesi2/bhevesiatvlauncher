@@ -1,7 +1,6 @@
 package hu.otthon.launcher.ha
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.JsonReader
 import android.util.JsonToken
 import org.json.JSONObject
@@ -10,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.OffsetDateTime
+import hu.otthon.launcher.base.Pictures
 import hu.otthon.launcher.core.sameOrigin
 
 data class EntityInfo(val id: String, val name: String, val state: String) {
@@ -296,13 +296,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
         try {
             if (c.responseCode != 200) return null
             val bytes = c.inputStream.use { it.readBytes() }
-            if (maxW <= 0) return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= maxW) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            return Pictures.decode(bytes, maxW)
         } finally {
             c.disconnect()
         }

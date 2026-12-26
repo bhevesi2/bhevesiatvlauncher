@@ -16,8 +16,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import hu.otthon.launcher.scenery.Backdrop
 import hu.otthon.launcher.scenery.Backgrounds
@@ -25,15 +23,24 @@ import hu.otthon.launcher.media.Bars
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
-import hu.otthon.launcher.audio.BuiltIn
 import hu.otthon.launcher.ui.FocusGlide
-import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.media.NameCover
+import hu.otthon.launcher.music.MusicCommand
+import hu.otthon.launcher.music.MusicItem
+import hu.otthon.launcher.music.MusicPlayer
+import hu.otthon.launcher.music.MusicSection
+import hu.otthon.launcher.music.MusicSource
+import hu.otthon.launcher.music.MusicSystem
+import hu.otthon.launcher.music.MusicTrouble
+import hu.otthon.launcher.music.NowPage
+import hu.otthon.launcher.music.NowPlaying
+import hu.otthon.launcher.music.Song
+import hu.otthon.launcher.music.roundButton
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
@@ -46,10 +53,10 @@ import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 import hu.otthon.launcher.ui.rowsAtTop
 import hu.otthon.launcher.media.searchIcon
-import hu.otthon.launcher.media.volumeIcon
 
 /**
- * Music Assistant on the TV, as pages, the way the streaming apps do it:
+ * The house's music on the TV, as pages, the way the streaming apps do it. Where it comes from is a
+ * [MusicSource]: Music Assistant or Magnus, chosen in Settings › Music or in the list of players.
  *  - Library, the full width, in the film library's look: the chosen album's or artist's picture
  *    fills the screen behind its name and story (from TheAudioDB and Wikipedia, see [MusicInfo]),
  *    the covers below in rows that turn in space where there is memory for it (Settings ›
@@ -59,25 +66,16 @@ import hu.otthon.launcher.media.volumeIcon
  *    and genre and story, Play / Shuffle / Radio, and the songs. OK on a song plays the album from
  *    that song; holding OK gives more choices.
  *  - An artist opens on a page with the photo, the biography and the artist's albums.
- *  - Now playing is a page of its own: the cover large, the cover blurred as the background,
- *    the song, the quality, progress, the controls and what comes next.
+ *  - Now playing is a page of its own, made to be read from the sofa: see [NowPage].
  * Back goes back a page; from the library it closes the screen.
  */
 class MaActivity : PanelActivity() {
 
-    /** One thing in the library. */
-    private class Item(val uri: String, val type: String, val name: String, val sub: String, val image: String?)
-
-    private class Section(val title: String, val items: List<Item>)
-
     /** A page under the one on top, and the control to give focus back to. */
     private class Under(val page: View, val focus: View?)
 
-    /** A player: entity, name to show, state; [here] is this TV's built-in player. */
-    private class Player(val id: String, val name: String, val state: String, val here: Boolean = false)
-
     private lateinit var cfg: Config
-    private var ha: HaApi? = null
+    private var source: MusicSource? = null
     private val exec = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
     private var gen = 0
@@ -99,7 +97,7 @@ class MaActivity : PanelActivity() {
     private lateinit var heroTitle: TextView
     private lateinit var heroMeta: TextView
     private lateinit var heroText: TextView
-    private var heroItem: Item? = null
+    private var heroItem: MusicItem? = null
     private val under = ArrayList<Under>()
 
     // library
@@ -117,37 +115,15 @@ class MaActivity : PanelActivity() {
     /** Song rows on open album pages: the song's uri and its "playing" mark. */
     private val songRows = ArrayList<Pair<String, TextView>>()
 
-    // Now playing
-    private var nowPage: FrameLayout? = null
-    private lateinit var npBack: ImageView
-    private lateinit var npCover: ImageView
-    private lateinit var npFrom: TextView
-    private lateinit var npTitle: TextView
-    private lateinit var npArtist: TextView
-    private lateinit var npQuality: TextView
-    private lateinit var npTrack: FrameLayout
-    private lateinit var npBar: View
-    private lateinit var npElapsed: TextView
-    private lateinit var npTotal: TextView
-    private lateinit var npPlay: ImageView
-    private lateinit var npNext: TextView
-    private lateinit var npAlbum: TextView
+    private var nowPage: NowPage? = null
 
     // what plays, as last read
-    private var npPicture: String? = null
+    private var now: NowPlaying? = null
     private var npBitmap: Bitmap? = null
-    private var npPlaying = false
-    private var npActive = false
-    private var npTitleText = ""
-    private var npArtistText = ""
-    private var npUri: String? = null
-    private var npAlbumItem: Item? = null
-    private var npElapsedAt = 0L
-    private var npElapsedS = 0.0
-    private var npDuration = 0.0
+    private var npPicture: String? = null
 
-    /** Music Assistant's config entry, found once. */
-    private var entry: String? = null
+    /** The system was found: its library can be asked. */
+    private var ready = false
     private var target: String? = null
     private var targetName = ""
     private val covers = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
@@ -155,38 +131,51 @@ class MaActivity : PanelActivity() {
     }
 
     private val TABS = listOf("Home", "Playlists", "Albums", "Artists", "Radio")
+    private val TYPES = listOf("", "playlist", "album", "artist", "radio")
     private val SIDE = 44f
+    /** Lines of covers kept above and below the cursor in a long grid. */
+    private val FAR = 9
     private val TOP = 26f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cfg = Config.load(this)
-        ha = cfg.client()
+        // the home screen's card asks for the system that plays, whichever is chosen
+        val asked = intent.getStringExtra("system")
+        val system = MusicSystem.available(this, cfg).firstOrNull { it.key == asked } ?: MusicSystem.current(this, cfg)
+        source = system?.source(this, cfg)
         buildUi()
-        if (ha == null) {
-            showMessage("Set up or switch on Home Assistant first.")
+        val from = source
+        if (from == null) {
+            showMessage("Set up Music Assistant or connect a Magnus server in Settings › Music.")
             return
         }
         val wantNow = intent.getBooleanExtra("now", false)
         exec.execute {
-            val found = findMusicAssistant()
+            var why: Exception? = null
+            val first = try { from.connect() } catch (e: Exception) { why = e; null }
             main.post {
-                Prefs.of(this).edit().putBoolean("ma_present", found).apply()
-                if (found) {
-                    MusicInfo.prefetch(this, ha)
-                    showTab(0)
-                    refreshNow()
-                    if (wantNow) openNow()
-                } else {
-                    showMessage("Music Assistant was not found in Home Assistant.")
+                if (isFinishing) return@post
+                if (why != null) {
+                    showMessage(from.sorry(why))
+                    return@post
                 }
+                ready = true
+                first?.let { setTarget(it) }
+                showTab(0)
+                refreshNow()
+                if (wantNow) openNow()
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("now", false) && entry != null) openNow()
+        val wanted = intent.getStringExtra("system")
+        if (wanted != null && wanted != source?.system?.key) {
+            setIntent(intent)
+            recreate()
+        } else if (intent.getBooleanExtra("now", false) && ready) openNow()
     }
 
     // ---------- pages ----------
@@ -334,11 +323,12 @@ class MaActivity : PanelActivity() {
         }
 
         fun update() {
-            text.text = if (npActive) npTitleText else "Now playing"
-            bars.visibility = if (npActive) View.VISIBLE else View.GONE
-            bars.moving = npPlaying
+            val n = now
+            text.text = n?.title ?: "Now playing"
+            bars.visibility = if (n != null) View.VISIBLE else View.GONE
+            bars.moving = n?.playing == true
             val b = npBitmap
-            if (npActive && b != null) cover.setImageBitmap(b)
+            if (n != null && b != null) cover.setImageBitmap(b)
             else cover.setImageDrawable(NameCover("♪", true, resources.displayMetrics.density))
         }
     }
@@ -403,6 +393,8 @@ class MaActivity : PanelActivity() {
     }
 
     private fun showTab(i: Int) {
+        val from = source ?: return
+        if (!ready) return
         tab = i
         paintTabs()
         val g = ++gen
@@ -410,80 +402,35 @@ class MaActivity : PanelActivity() {
         body.removeAllViews()
         body.addView(label("Loading…", 13f, C.TEXT3), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
         exec.execute {
+            var why: Exception? = null
             val sections = try {
-                when (i) {
-                    0 -> listOfNotNull(
-                        section("Recently played", "album", "last_played_desc", 20),
-                        section("Playlists", "playlist", "last_played_desc", 20),
-                        section("Radio", "radio", "name", 20),
-                        section("Artists you play most", "artist", "play_count_desc", 20),
-                        section("Recently added albums", "album", "timestamp_added_desc", 20)
-                    )
-                    1 -> listOfNotNull(section("Playlists", "playlist", "name", 240))
-                    2 -> listOfNotNull(section("Albums", "album", "name", 300))
-                    3 -> listOfNotNull(section("Artists", "artist", "name", 300))
-                    else -> listOfNotNull(section("Radio", "radio", "name", 240))
-                }
+                (if (i == 0) from.home() else listOf(from.list(TYPES[i], 0))).filter { it.items.isNotEmpty() }
             } catch (e: Exception) {
+                why = e
                 null
             }
             main.post {
                 if (g != gen || isFinishing) return@post
                 when {
-                    sections == null -> showMessage("Music Assistant did not answer.")
+                    sections == null -> showMessage(from.sorry(why))
                     sections.isEmpty() -> showMessage("Nothing here yet.")
                     i == 0 -> showRows(body, sections)
-                    else -> showGrid(body, sections[0].items, pageWidth, 6)
+                    else -> showGrid(body, sections[0].items, pageWidth, 6, more = if (sections[0].more) ({ at -> from.list(TYPES[i], at) }) else null)
                 }
                 heroItem = null
-                sections?.firstOrNull()?.items?.firstOrNull()?.let { hero(it) }
+                val first = sections?.firstOrNull()?.items?.firstOrNull()
+                if (first != null) hero(first) else {
+                    // an empty tab keeps nothing of the one before it
+                    main.removeCallbacks(heroLater)
+                    for (v in listOf(heroTitle, heroMeta, heroText)) v.text = ""
+                }
                 scroll.scrollTo(0, 0)
             }
         }
     }
 
-    private fun section(title: String, type: String, order: String, limit: Int): Section? {
-        val client = ha ?: return null
-        val data = JSONObject()
-            .put("config_entry_id", entry)
-            .put("media_type", type)
-            .put("order_by", order)
-            .put("limit", limit)
-        val r = client.callResponse("music_assistant", "get_library", data, 20000)
-        val items = parse(r.optJSONArray("items"))
-        return if (items.isEmpty()) null else Section(title, items)
-    }
-
-    private fun parse(arr: JSONArray?): List<Item> {
-        if (arr == null) return emptyList()
-        val out = ArrayList<Item>()
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val uri = o.optString("uri", "")
-            if (uri.isBlank()) continue
-            val type = o.optString("media_type", "")
-            var by = artistsOf(o)
-            // an album filed under "Various Artists" whose songs are all one artist's: shown as theirs
-            if (type == "album" && MusicInfo.isVarious(by.substringBefore(",").trim())) {
-                MusicInfo.albumArtist(this, uri)?.takeIf { it.isNotBlank() }?.let { by = it }
-            }
-            out.add(Item(uri, type, o.optString("name", ""), by, imageOf(o)))
-        }
-        return out
-    }
-
-    private fun artistsOf(o: JSONObject): String {
-        val artists = o.optJSONArray("artists")
-        if (artists != null && artists.length() > 0) return (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }.joinToString(", ")
-        return o.optJSONObject("album")?.optString("name", "") ?: ""
-    }
-
-    private fun imageOf(o: JSONObject): String? =
-        o.optString("image", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: o.optJSONObject("album")?.optString("image", "")?.takeIf { it.isNotBlank() && it != "null" }
-
     /** Rows of covers, one per section. */
-    private fun showRows(into: LinearLayout, sections: List<Section>) {
+    private fun showRows(into: LinearLayout, sections: List<MusicSection>) {
         into.removeAllViews()
         for (s in sections) {
             into.addView(label(s.title, 14f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
@@ -503,19 +450,48 @@ class MaActivity : PanelActivity() {
         }
     }
 
-    /** A grid of covers, [perLine] to a line across [width]. */
-    private fun showGrid(into: LinearLayout, items: List<Item>, width: Int, perLine: Int) {
+    /**
+     * A grid of covers, [perLine] to a line across [width]. With [more] the library goes on: the
+     * next part (from the so manyth item) is fetched as the cursor nears the end.
+     */
+    private fun showGrid(into: LinearLayout, items: List<MusicItem>, width: Int, perLine: Int, more: ((Int) -> MusicSection)? = null) {
         into.removeAllViews()
         val gap = dp(18f)
         val w = (width - (perLine - 1) * gap) / perLine
-        var line: LinearLayout? = null
-        items.forEachIndexed { i, item ->
-            if (i % perLine == 0) {
-                line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-                into.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i == 0) dp(10f) else dp(14f) })
+        val g = gen
+        var count = 0
+        var fetching = false
+        var further = more
+        // set below: a card asks for the next part, whose cards ask for the one after it
+        var add: (List<MusicItem>) -> Unit = {}
+        fun near(i: Int) {
+            coversNear(into, i, perLine)
+            val next = further ?: return
+            if (fetching || i < count - 5 * perLine) return
+            fetching = true
+            val at = count
+            exec.execute {
+                val part = try { next(at) } catch (e: Exception) { null }
+                main.post {
+                    fetching = false
+                    if (g != gen || isFinishing || part == null) return@post
+                    if (!part.more) further = null
+                    add(part.items)
+                }
             }
-            line!!.addView(card(item, w, lazy = i >= perLine * 3) { coversNear(into, i, perLine) }, LinearLayout.LayoutParams(w, -2).apply { if (i % perLine > 0) leftMargin = gap })
         }
+        add = { new ->
+            for (item in new) {
+                val i = count++
+                if (i % perLine == 0) {
+                    into.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false },
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i == 0) dp(10f) else dp(14f) })
+                }
+                val line = into.getChildAt(into.childCount - 1) as LinearLayout
+                line.addView(card(item, w, lazy = i >= perLine * 3) { near(i) }, LinearLayout.LayoutParams(w, -2).apply { if (i % perLine > 0) leftMargin = gap })
+            }
+        }
+        add(items)
     }
 
     /**
@@ -528,6 +504,11 @@ class MaActivity : PanelActivity() {
             val row = grid.getChildAt(l) as? ViewGroup ?: continue
             for (k in 0 until row.childCount) loadLater(row.getChildAt(k))
         }
+        // a library of thousands: the covers far from the cursor are let go, and come back with it
+        for (l in listOf(line - FAR, line - FAR - 1, line + FAR, line + FAR + 1)) {
+            val row = grid.getChildAt(l) as? ViewGroup ?: continue
+            for (k in 0 until row.childCount) letGo(row.getChildAt(k))
+        }
     }
 
     /** A card's cover that waits for its turn ([coverView] with load = false). */
@@ -536,21 +517,35 @@ class MaActivity : PanelActivity() {
         (cover.tag as? Runnable)?.let { cover.tag = null; it.run() }
     }
 
-    private fun coverView(item: Item, size: Int, round: Boolean, radius: Float, load: Boolean = true): ImageView = ImageView(this).apply {
+    private fun letGo(card: View?) {
+        val cover = (card as? ViewGroup)?.getChildAt(0) as? CoverView ?: return
+        if (cover.tag == null) cover.later()
+    }
+
+    /** A cover that can be put off or let go: its name stands in its place until it is loaded. */
+    private inner class CoverView(private val item: MusicItem, private val size: Int, private val round: Boolean) : ImageView(this@MaActivity) {
+        private var turn = 0
+
+        /** Without its picture now; [getTag] is the way to get it. */
+        fun later() {
+            val mine = ++turn
+            setImageDrawable(NameCover(item.name, round, resources.displayMetrics.density))
+            val url = item.image ?: return
+            tag = Runnable { picture(url, size) { b -> if (b != null && mine == turn) setImageBitmap(b) } }
+        }
+    }
+
+    private fun coverView(item: MusicItem, size: Int, round: Boolean, radius: Float, load: Boolean = true): ImageView = CoverView(item, size, round).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         background = rounded(0xFF262833.toInt(), if (round) size / 2f else radius)
         clipToOutline = true
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        setImageDrawable(NameCover(item.name, round, resources.displayMetrics.density))
-        val url = item.image
-        if (url != null) {
-            val get = Runnable { picture(url, size) { b -> if (b != null) setImageBitmap(b) } }
-            if (load) get.run() else tag = get
-        }
+        later()
+        if (load) (tag as? Runnable)?.let { tag = null; it.run() }
     }
 
     /** A square cover (round for artists) with the name and the artist under it. */
-    private fun card(item: Item, size: Int, lazy: Boolean = false, onFocus: (() -> Unit)? = null): LinearLayout {
+    private fun card(item: MusicItem, size: Int, lazy: Boolean = false, onFocus: (() -> Unit)? = null): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         val round = item.type == "artist"
         val radius = if (round) size / 2f else dp(Look.R_TILE).toFloat()
@@ -568,12 +563,12 @@ class MaActivity : PanelActivity() {
             setPadding(dp(2f), dp(8f), dp(2f), 0)
             if (round) gravity = Gravity.CENTER
         }
-        val sub = label(item.sub, 10f, C.TEXT3).apply {
+        val sub = label(item.under, 10f, C.TEXT3).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2f), dp(2f), dp(2f), 0)
             if (round) gravity = Gravity.CENTER
-            visibility = if (item.sub.isBlank() || round) View.GONE else View.VISIBLE
+            visibility = if (item.under.isBlank() || round) View.GONE else View.VISIBLE
         }
         cover.setOnFocusChangeListener { v, f ->
             Look.grow(v, f, if (deep) 1.1f else 1.06f)
@@ -645,7 +640,7 @@ class MaActivity : PanelActivity() {
         "album" -> "Album"; "artist" -> "Artist"; "playlist" -> "Playlist"; "radio" -> "Radio"; "track" -> "Song"; else -> ""
     }
 
-    private fun hero(item: Item) {
+    private fun hero(item: MusicItem) {
         if (heroItem?.uri == item.uri) return
         heroItem = item
         heroTitle.text = clean(item.name)
@@ -664,14 +659,14 @@ class MaActivity : PanelActivity() {
         main.postDelayed(heroLater, 380)
     }
 
-    private fun metaOf(item: Item, info: MusicInfo.Info?): String =
+    private fun metaOf(item: MusicItem, info: MusicInfo.Info?): String =
         // the names as they are; only the words of the launcher are translated
-        (listOf(Lang.tr(kindName(item.type)), if (item.type == "artist") "" else item.sub) +
+        (listOf(Lang.tr(kindName(item.type)), if (item.type == "artist") "" else item.under) +
             (info?.meta?.split(" · ")?.map { if (it.startsWith("since ")) Lang.tr(it) else it } ?: emptyList()))
             .filter { it.isNotBlank() }.joinToString("  ·  ")
 
     /** What the internet says about [item] (null for playlists and radio). Background thread unless [cachedOnly]. */
-    private fun infoOf(item: Item, cachedOnly: Boolean = false): MusicInfo.Info? {
+    private fun infoOf(item: MusicItem, cachedOnly: Boolean = false): MusicInfo.Info? {
         val artist = item.sub.substringBefore(",").trim()
         return when (item.type) {
             "artist" -> if (cachedOnly) MusicInfo.cached(MusicInfo.artistKey(item.name)) else MusicInfo.now { MusicInfo.artist(applicationContext, item.name) }
@@ -684,7 +679,7 @@ class MaActivity : PanelActivity() {
         }
     }
 
-    private fun heroDetails(item: Item) {
+    private fun heroDetails(item: MusicItem) {
         try {
             infoExec.execute {
                 // the cursor has moved on while this waited its turn: not asked for any more
@@ -705,14 +700,14 @@ class MaActivity : PanelActivity() {
     }
 
     /** The big picture for [item]: the artist's wide photo, else its cover, blurred. */
-    private fun showArtOf(item: Item, info: MusicInfo.Info?) {
+    private fun showArtOf(item: MusicItem, info: MusicInfo.Info?) {
         val wide = info?.backdrop
         if (wide != null) {
             artPicture(wide) { b -> if (b != null) showArt(wide, b) else coverArt(item) }
         } else coverArt(item)
     }
 
-    private fun coverArt(item: Item) {
+    private fun coverArt(item: MusicItem) {
         val url = item.image ?: return
         val key = "blur|$url"
         arts[key]?.let { showArt(key, it); return }
@@ -726,11 +721,11 @@ class MaActivity : PanelActivity() {
 
     private fun artPicture(url: String, done: (Bitmap?) -> Unit) {
         arts[url]?.let { done(it); return }
-        val client = ha ?: return done(null)
+        val from = source ?: return done(null)
         val width = if (LowRam.on) 960 else 1600
         try {
             exec.execute {
-                val b = try { client.bitmap(url, width, 10000) } catch (e: Throwable) { null }
+                val b = try { from.bitmap(url, width) } catch (e: Throwable) { null }
                 main.post {
                     if (b != null) arts[url] = b
                     if (!isFinishing) done(b)
@@ -756,7 +751,7 @@ class MaActivity : PanelActivity() {
     }
 
     /** OK on a cover: albums, playlists and artists open; radio stations and songs play. */
-    private fun open(item: Item) {
+    private fun open(item: MusicItem) {
         when (item.type) {
             "album", "playlist" -> openCollection(item)
             "artist" -> openArtist(item)
@@ -764,7 +759,7 @@ class MaActivity : PanelActivity() {
         }
     }
 
-    private fun menu(item: Item) {
+    private fun menu(item: MusicItem) {
         val options = listOf("Play now", "Play next", "Add to the queue", "Radio: more like this", "Play on another player…")
         Popup.menu(this, clean(item.name), options) { which ->
             when (which) {
@@ -778,6 +773,8 @@ class MaActivity : PanelActivity() {
     }
 
     private fun search() {
+        val from = source ?: return
+        if (!ready) return
         Popup.text(this, "Search music", "", "An artist, album, song or radio station") { q ->
             if (q.isBlank()) return@text
             while (under.isNotEmpty()) pop()
@@ -788,20 +785,12 @@ class MaActivity : PanelActivity() {
             body.removeAllViews()
             body.addView(label("Searching “$q”…", 13f, C.TEXT3), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
             exec.execute {
-                val sections = try {
-                    val r = ha!!.callResponse("music_assistant", "search", JSONObject()
-                        .put("config_entry_id", entry)
-                        .put("name", q)
-                        .put("limit", 16), 20000)
-                    listOf("artists" to "Artists", "albums" to "Albums", "tracks" to "Songs", "playlists" to "Playlists", "radio" to "Radio")
-                        .mapNotNull { (k, t) -> parse(r.optJSONArray(k)).takeIf { it.isNotEmpty() }?.let { Section(t, it) } }
-                } catch (e: Exception) {
-                    null
-                }
+                var why: Exception? = null
+                val sections = try { from.search(q).filter { it.items.isNotEmpty() } } catch (e: Exception) { why = e; null }
                 main.post {
                     if (g != gen || isFinishing) return@post
                     when {
-                        sections == null -> showMessage("Music Assistant did not answer.")
+                        sections == null -> showMessage(from.sorry(why))
                         sections.isEmpty() -> showMessage("Nothing found for “$q”.")
                         else -> {
                             showRows(body, sections)
@@ -830,38 +819,6 @@ class MaActivity : PanelActivity() {
 
     // ---------- an album or a playlist ----------
 
-    /** A song in an album or playlist, from Home Assistant's media browser. */
-    private class Song(val uri: String, val title: String, val artist: String)
-
-    /** The songs of [item]; for an album with none in the library, of the same album found in a music service. */
-    private class Songs(val songs: List<Song>, val thumb: String?, val elsewhere: Item?)
-
-    private fun songsOf(item: Item): Songs {
-        val (songs, thumb) = browseSongs(item)
-        if (songs.isNotEmpty() || item.type != "album") return Songs(songs, thumb, null)
-        // added to the library from a service whose songs are not there (Qobuz once): the same album
-        // where Music Assistant can find it now (YouTube Music…), its songs and the way to play it
-        val other = findElsewhere(item) ?: return Songs(songs, thumb, null)
-        val (s2, t2) = browseSongs(other)
-        return if (s2.isEmpty()) Songs(songs, thumb, null) else Songs(s2, thumb ?: t2, other)
-    }
-
-    private fun findElsewhere(item: Item): Item? {
-        val client = ha ?: return null
-        val artist = item.sub.substringBefore(",").trim()
-        val various = artist.isBlank() || MusicInfo.isVarious(artist)
-        val name = MusicInfo.bare(item.name)
-        val data = JSONObject().put("config_entry_id", entry).put("name", name)
-            .put("media_type", JSONArray().put("album")).put("limit", 12)
-        if (!various) data.put("artist", artist)
-        val r = try { client.callResponse("music_assistant", "search", data, 25000) } catch (e: Exception) { return null }
-        val want = MusicInfo.norm(name)
-        return parse(r.optJSONArray("albums")).firstOrNull { a ->
-            !a.uri.startsWith("library://") && MusicInfo.norm(MusicInfo.bare(a.name)) == want &&
-                (various || MusicInfo.norm(a.sub).contains(MusicInfo.norm(artist)) || MusicInfo.norm(artist).contains(MusicInfo.norm(a.sub.substringBefore(","))))
-        }
-    }
-
     /** Music Assistant's own source name from an uri ("ytmusic--x://album/1" → YouTube Music). */
     private fun serviceName(uri: String): String {
         val p = uri.substringBefore("://").substringBefore("--")
@@ -872,33 +829,10 @@ class MaActivity : PanelActivity() {
         }
     }
 
-    private fun browseSongs(item: Item): Pair<List<Song>, String?> {
-        val client = ha ?: return emptyList<Song>() to null
-        val player = target ?: return emptyList<Song>() to null
-        val r = client.callResponse("media_player", "browse_media", JSONObject()
-            .put("entity_id", player)
-            .put("media_content_id", item.uri)
-            .put("media_content_type", item.type), 30000)
-        val node = r.optJSONObject(player) ?: return emptyList<Song>() to null
-        val kids = node.optJSONArray("children") ?: JSONArray()
-        val out = ArrayList<Song>()
-        for (i in 0 until minOf(kids.length(), 500)) {
-            val k = kids.optJSONObject(i) ?: continue
-            val uri = k.optString("media_content_id", "")
-            if (uri.isBlank()) continue
-            // the browser names a song "Artist - Title"
-            val full = k.optString("title", "")
-            val cut = full.indexOf(" - ")
-            val (artist, title) = if (cut > 0) full.substring(0, cut) to full.substring(cut + 3) else "" to full
-            out.add(Song(uri, title, artist))
-        }
-        val thumb = node.optString("thumbnail", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: kids.optJSONObject(0)?.optString("thumbnail", "")?.takeIf { it.isNotBlank() && it != "null" }
-        return out to thumb
-    }
-
-    private fun openCollection(item: Item) {
-        if (target == null) {
+    private fun openCollection(item: MusicItem) {
+        val from = source ?: return
+        val player = target
+        if (player == null) {
             choosePlayer { openCollection(item) }
             return
         }
@@ -957,12 +891,13 @@ class MaActivity : PanelActivity() {
         push(col, playBtn)
 
         exec.execute {
-            val got = try { songsOf(item) } catch (e: Exception) { null }
+            var why: Exception? = null
+            val got = try { from.songs(item, player) } catch (e: Exception) { why = e; null }
             main.post {
                 if (isFinishing) return@post
                 list.removeAllViews()
                 if (got == null || got.songs.isEmpty()) {
-                    list.addView(label(if (got == null) "Music Assistant did not answer." else "No songs found, not even in the music services.", 13f, C.TEXT3),
+                    list.addView(label(if (got == null) from.sorry(why) else if (from.system == MusicSystem.ASSISTANT) "No songs found, not even in the music services." else "No songs found.", 13f, C.TEXT3),
                         LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f) })
                     return@post
                 }
@@ -971,7 +906,7 @@ class MaActivity : PanelActivity() {
                 got.elsewhere?.let { playAs = it }
                 if (item.image == null && thumb != null) picture(thumb, coverSize) { b -> if (b != null) cover.setImageBitmap(b) }
                 count.text = (if (all.size == 1) "1 song" else "${all.size} songs") +
-                    (got.elsewhere?.let { "  ·  " + Lang.tr("from ${serviceName(it.uri)}") } ?: "")
+                    (got.elsewhere?.let { "  ·  " + Lang.tr("from ${serviceName(it.uri)}") } ?: if (item.from.isBlank()) "" else "  ·  " + Lang.tr("from ${item.from}"))
                 // "Various Artists" on an album of one artist's songs: shown (and kept) as theirs
                 var mainArtist = item.sub.substringBefore(",").trim()
                 if (item.type == "album" && MusicInfo.isVarious(mainArtist)) {
@@ -984,14 +919,14 @@ class MaActivity : PanelActivity() {
                     }
                 }
                 all.forEachIndexed { i, s ->
-                    list.addView(songRow(playAs, s, i + 1, s.artist.isNotBlank() && !s.artist.equals(mainArtist, true)),
+                    list.addView(songRow(playAs, s, i, s.artist.isNotBlank() && !s.artist.equals(mainArtist, true)),
                         LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(2f) })
                 }
             }
         }
     }
 
-    private fun songRow(from: Item, song: Song, n: Int, showArtist: Boolean): View {
+    private fun songRow(from: MusicItem, song: Song, at: Int, showArtist: Boolean): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1001,7 +936,7 @@ class MaActivity : PanelActivity() {
             setPadding(dp(12f), dp(8f), dp(14f), dp(8f))
             minimumHeight = dp(44f)
         }
-        val num = label("$n", 12f, C.TEXT3).apply { gravity = Gravity.END }
+        val num = label("${at + 1}", 12f, C.TEXT3).apply { gravity = Gravity.END }
         val mark = label("♪", 13f, C.ON, bold = true).apply { gravity = Gravity.END; visibility = View.GONE }
         val numBox = FrameLayout(this)
         numBox.addView(num, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
@@ -1023,17 +958,17 @@ class MaActivity : PanelActivity() {
             num.setTextColor(if (f) C.DARK2 else C.TEXT3)
             mark.setTextColor(if (f) C.DARK else C.ON)
         }
-        row.setOnClickListener { playFrom(from, song) }
+        row.setOnClickListener { playFrom(from, song, at) }
         row.setOnLongClickListener {
-            val one = Item(song.uri, "track", song.title, song.artist, null)
+            val one = MusicItem(song.uri, "track", song.title, song.artist, null, song.data)
             Popup.menu(this, song.title, listOf("Play from here", "Play only this song", "Play next", "Add to the queue", "Radio: more like this", "Play on another player…")) { w ->
                 when (w) {
-                    0 -> playFrom(from, song)
+                    0 -> playFrom(from, song, at)
                     1 -> play(one, "replace", false)
                     2 -> play(one, "next", false)
                     3 -> play(one, "add", false)
                     4 -> play(one, "replace", true)
-                    else -> choosePlayer { playFrom(from, song) }
+                    else -> choosePlayer { playFrom(from, song, at) }
                 }
             }
             true
@@ -1045,7 +980,7 @@ class MaActivity : PanelActivity() {
     }
 
     private fun markSong(uri: String, mark: TextView) {
-        val on = npActive && uri == npUri
+        val on = now?.uri == uri
         mark.visibility = if (on) View.VISIBLE else View.GONE
         (mark.tag as? View)?.visibility = if (on) View.INVISIBLE else View.VISIBLE
     }
@@ -1054,7 +989,7 @@ class MaActivity : PanelActivity() {
      * An album's or artist's page: its story under the names, its year, genre or country beside
      * them, its picture behind the page; for an artist without a picture in the library, the photo.
      */
-    private fun fillStory(item: Item, story: TextView, meta: TextView, photo: ImageView? = null) {
+    private fun fillStory(item: MusicItem, story: TextView, meta: TextView, photo: ImageView? = null) {
         fun put(info: MusicInfo.Info?) {
             if (info != null && info.text.isNotBlank()) {
                 story.text = info.text
@@ -1065,7 +1000,7 @@ class MaActivity : PanelActivity() {
                 }
             }
             meta.text = info?.meta?.split(" · ")?.joinToString("  ·  ") { if (it.startsWith("since ")) Lang.tr(it) else it } ?: ""
-            if (photo != null && item.image == null) info?.picture?.let { url -> artPicture(url) { b -> if (b != null) photo.setImageBitmap(b) } }
+            if (photo != null && (item.image == null || item.standIn)) info?.picture?.let { url -> artPicture(url) { b -> if (b != null) photo.setImageBitmap(b) } }
             showArtOf(item, info)
         }
         val known = infoOf(item, cachedOnly = true)
@@ -1081,8 +1016,10 @@ class MaActivity : PanelActivity() {
 
     // ---------- an artist ----------
 
-    private fun openArtist(item: Item) {
-        if (target == null) {
+    private fun openArtist(item: MusicItem) {
+        val from = source ?: return
+        val player = target
+        if (player == null) {
             choosePlayer { openArtist(item) }
             return
         }
@@ -1127,27 +1064,12 @@ class MaActivity : PanelActivity() {
         push(col, playBtn)
         val gridWidth = pageWidth - dp(330f) - dp(40f)
         exec.execute {
-            val albums = try {
-                val client = ha!!
-                val player = target!!
-                val r = client.callResponse("media_player", "browse_media", JSONObject()
-                    .put("entity_id", player)
-                    .put("media_content_id", item.uri)
-                    .put("media_content_type", "artist"), 30000)
-                val kids = r.optJSONObject(player)?.optJSONArray("children") ?: JSONArray()
-                (0 until kids.length()).mapNotNull { i ->
-                    val k = kids.optJSONObject(i) ?: return@mapNotNull null
-                    val uri = k.optString("media_content_id", "")
-                    if (!uri.contains("album")) return@mapNotNull null
-                    val t = k.optString("title", "")
-                    val name = if (t.startsWith(item.name + " - ")) t.substring(item.name.length + 3) else t
-                    Item(uri, "album", name, item.name, k.optString("thumbnail", "").takeIf { it.isNotBlank() && it != "null" })
-                }
-            } catch (e: Exception) { null }
+            var why: Exception? = null
+            val albums = try { from.albums(item, player) } catch (e: Exception) { why = e; null }
             main.post {
                 if (isFinishing) return@post
                 when {
-                    albums == null -> { grid.removeAllViews(); grid.addView(label("Music Assistant did not answer.", 13f, C.TEXT3)) }
+                    albums == null -> { grid.removeAllViews(); grid.addView(label(from.sorry(why), 13f, C.TEXT3)) }
                     albums.isEmpty() -> { grid.removeAllViews(); grid.addView(label("No albums in the library.", 13f, C.TEXT3)) }
                     else -> {
                         grid.addView(label("Albums", 14f, C.TEXT, bold = true), 0)
@@ -1170,240 +1092,123 @@ class MaActivity : PanelActivity() {
             while (pages.getChildAt(pages.childCount - 1) !== existing && under.isNotEmpty()) pop()
             return
         }
-        val p = buildNowPage()
-        push(p, npPlay)
+        val p = NowPage(this, java.text.SimpleDateFormat(if (cfg.clock24) "HH:mm" else "h:mm a", Lang.locale), deep, object : NowPage.Does {
+            override fun command(command: MusicCommand) = send(command)
+            override fun album() { now?.albumItem?.let { openCollection(it) } }
+            override fun queue() = showQueue()
+            override fun players() = choosePlayer(null)
+        })
+        nowPage = p
+        push(p, p.play)
         showNow()
         refreshNow()
     }
 
-    private fun buildNowPage(): FrameLayout {
-        val frame = FrameLayout(this)
-        // the cover, blurred, fills the screen; a dark veil keeps the text readable
-        npBack = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
-        frame.addView(View(this).apply { setBackgroundColor(0xFF0B0C11.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-        frame.addView(npBack, FrameLayout.LayoutParams(-1, -1))
-        frame.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x99050608.toInt(), 0xB3050608.toInt(), 0xE0050608.toInt()))
-        }, FrameLayout.LayoutParams(-1, -1))
-
-        val (col, _) = page("NOW PLAYING", chip = false)
-        FocusGlide.install(col)
-        frame.addView(col, FrameLayout.LayoutParams(-1, -1))
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        col.addView(mid, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val coverSize = dp(320f)
-        npCover = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            background = rounded(0xFF22242E.toInt(), dp(Look.R_PANEL).toFloat())
-            elevation = dp(24f).toFloat()
-        }
-        mid.addView(npCover, LinearLayout.LayoutParams(coverSize, coverSize).apply { leftMargin = dp(12f) })
-
-        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-        npFrom = label("", 11f, C.TEXT3, bold = true).apply { letterSpacing = 0.08f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        info.addView(npFrom)
-        npTitle = label("", 30f, C.TEXT, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        info.addView(npTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
-        npArtist = label("", 17f, C.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        info.addView(npArtist, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
-        npQuality = label("", 10f, C.TEXT2, bold = true).apply {
-            background = rounded(0x26FFFFFF, dp(8f).toFloat())
-            setPadding(dp(9f), dp(4f), dp(9f), dp(4f))
-            visibility = View.GONE
-            letterSpacing = 0.06f
-        }
-        info.addView(npQuality, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12f) })
-
-        npTrack = FrameLayout(this).apply { background = rounded(0x40FFFFFF, dp(2f).toFloat()) }
-        npBar = View(this).apply { background = rounded(C.TEXT, dp(2f).toFloat()) }
-        npTrack.addView(npBar, FrameLayout.LayoutParams(0, dp(4f)))
-        info.addView(npTrack, LinearLayout.LayoutParams(-1, dp(4f)).apply { topMargin = dp(26f) })
-        val times = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        npElapsed = label("", 11f, C.TEXT3)
-        npTotal = label("", 11f, C.TEXT3)
-        times.addView(npElapsed, LinearLayout.LayoutParams(0, -2, 1f))
-        times.addView(npTotal)
-        info.addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
-
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        controls.addView(roundButton(null, "Volume down") { send("volume_down") }.apply { setImageDrawable(volumeIcon(false)) }, LinearLayout.LayoutParams(dp(40f), dp(40f)))
-        controls.addView(roundButton(R.drawable.ic_prev, "Previous") { send("media_previous_track") }, LinearLayout.LayoutParams(dp(46f), dp(46f)).apply { leftMargin = dp(14f) })
-        npPlay = roundButton(R.drawable.ic_play, "Play / pause") { send("media_play_pause") }.apply {
-            val pad = dp(15f)
-            setPadding(pad, pad, pad, pad)
-        }
-        controls.addView(npPlay, LinearLayout.LayoutParams(dp(62f), dp(62f)).apply { leftMargin = dp(14f) })
-        controls.addView(roundButton(R.drawable.ic_next, "Next") { send("media_next_track") }, LinearLayout.LayoutParams(dp(46f), dp(46f)).apply { leftMargin = dp(14f) })
-        controls.addView(roundButton(null, "Volume up") { send("volume_up") }.apply { setImageDrawable(volumeIcon(true)) }, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { leftMargin = dp(14f) })
-        npAlbum = pill("Go to album", null) { npAlbumItem?.let { openCollection(it) } }
-        controls.addView(npAlbum, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(26f) })
-        info.addView(controls, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18f) })
-
-        npNext = label("", 12f, C.TEXT3).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        info.addView(npNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24f) })
-        mid.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(48f); rightMargin = dp(12f) })
-        col.addView(View(this), LinearLayout.LayoutParams(1, dp(30f)))
-        frame.isClickable = true
-        nowPage = frame
-        return frame
-    }
-
     /** Fills the Now playing page from what was read last. */
     private fun showNow() {
-        if (nowPage == null) return
-        if (!npActive) {
-            npFrom.text = if (targetName.isNotBlank()) "ON ${targetName.uppercase()}" else ""
-            npTitle.text = "Nothing playing"
-            npArtist.text = "Choose something in the library, or another player up in the corner."
-            npArtist.maxLines = 2
-            npQuality.visibility = View.GONE
-            npNext.text = ""
-            npElapsed.text = ""
-            npTotal.text = ""
-            npBar.layoutParams = npBar.layoutParams.apply { width = 0 }
-            npCover.setImageDrawable(NameCover("♪", false, resources.displayMetrics.density))
-            npBack.animate().alpha(0f).setDuration(300).start()
-            npPlay.setImageResource(R.drawable.ic_play)
-            npAlbum.visibility = View.GONE
-            return
+        val p = nowPage ?: return
+        if (p.parent == null) return
+        val n = now
+        p.show(n, npBitmap, targetName, source?.hasQueue == true)
+        // the artist's wide photo behind it, from the same place as the library's stories
+        val who = n?.artist?.substringBefore(",")?.trim().orEmpty()
+        if (n == null || who.isEmpty() || n.albumItem == null && n.duration <= 0 || MusicInfo.isVarious(who)) return
+        val known = MusicInfo.cached(MusicInfo.artistKey(who))
+        if (known != null) { photo(n.artist, known); return }
+        if (askedFor == who) return
+        askedFor = who
+        try {
+            infoExec.execute {
+                val info = try { MusicInfo.now { MusicInfo.artist(applicationContext, who) } } catch (e: Exception) { null }
+                main.post { if (!isFinishing && info != null) photo(n.artist, info) }
+            }
+        } catch (e: Exception) { }
+    }
+
+    /** The artist last asked about for the Now playing page: once, not at every look at the player. */
+    private var askedFor = ""
+
+    private fun photo(artist: String, info: MusicInfo.Info) {
+        val url = info.backdrop ?: return
+        artPicture(url) { b -> if (b != null) nowPage?.photo(artist, url, b) }
+    }
+
+    /** What comes next; OK on a song goes on from there. */
+    private fun showQueue() {
+        val from = source ?: return
+        val player = target ?: return
+        exec.execute {
+            val list = try { from.queue(player) } catch (e: Exception) { emptyList() }
+            main.post {
+                if (isFinishing) return@post
+                if (list.isEmpty()) { toast("Nothing comes after this song"); return@post }
+                Popup.menu(this, "Up next", list.map { listOf(it.title, it.artist).filter { s -> s.isNotBlank() }.joinToString("  ·  ") }) { i ->
+                    act { from.jump(player, list[i]) }
+                }
+            }
         }
-        npArtist.maxLines = 1
-        npTitle.text = npTitleText
-        npArtist.text = npArtistText
-        npPlay.setImageResource(if (npPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-        npAlbum.visibility = if (npAlbumItem != null) View.VISIBLE else View.GONE
-        val b = npBitmap
-        if (b != null) {
-            npCover.setImageBitmap(b)
-            npBack.setImageBitmap(blur(b))
-            npBack.animate().alpha(1f).setDuration(400).start()
-        } else {
-            npCover.setImageDrawable(NameCover(npAlbumItem?.name ?: npTitleText, false, resources.displayMetrics.density))
-            npBack.animate().alpha(0f).setDuration(300).start()
-        }
-        updateProgress()
     }
 
     // ---------- controls and icons ----------
 
-    private fun roundButton(icon: Int?, name: String, onClick: () -> Unit): ImageView = ImageView(this).apply {
-        if (icon != null) setImageResource(icon)
-        val pad = dp(10f)
-        setPadding(pad, pad, pad, pad)
-        isFocusable = true
-        isClickable = true
-        contentDescription = name
-        val normal = Look.surface(this@MaActivity, dp(Look.R_TILE).toFloat())
-        background = normal
-        setColorFilter(C.TEXT)
-        FocusGlide.shape(this, dp(Look.R_TILE).toFloat())
-        setOnFocusChangeListener { v, f ->
-            background = if (f) FocusGlide.fill(this, dp(Look.R_TILE).toFloat()) else normal
-            setColorFilter(if (f) C.DARK else C.TEXT)
-            Look.grow(v, f)
-        }
-        setOnClickListener { onClick() }
-    }
+    private fun roundButton(icon: Int?, name: String, onClick: () -> Unit): ImageView = roundButton(this, icon, name, onClick)
 
     // ---------- playing ----------
 
-    private fun play(item: Item, enqueue: String, radio: Boolean, shuffle: Boolean? = null, startAt: String? = null) {
+    private fun play(item: MusicItem, enqueue: String, radio: Boolean, shuffle: Boolean? = null) {
         val t = target
-        val client = ha
-        if (t == null || client == null) {
-            choosePlayer { play(item, enqueue, radio, shuffle, startAt) }
+        val from = source
+        if (t == null || from == null) {
+            choosePlayer { play(item, enqueue, radio, shuffle) }
             return
         }
-        val data = JSONObject()
-            .put("entity_id", t)
-            .put("media_id", item.uri)
-            .put("enqueue", enqueue)
-        if (item.type.isNotBlank()) data.put("media_type", item.type)
-        if (radio) data.put("radio_mode", true)
-        if (startAt != null) data.put("start_item", startAt)
         val name = clean(item.name)
-        exec.execute {
-            val ok = try {
-                if (shuffle != null && enqueue == "replace") {
-                    try { client.call("media_player", "shuffle_set", JSONObject().put("entity_id", t).put("shuffle", shuffle)) } catch (e: Exception) { }
-                }
-                client.call("music_assistant", "play_media", data, 15000)
-                true
-            } catch (e: Exception) { false }
-            main.post {
-                toast(if (!ok) "Couldn't play $name" else when (enqueue) {
-                    "next" -> "$name plays next"
-                    "add" -> "$name added to the queue"
-                    else -> "$name ▶ $targetName"
-                })
-                main.postDelayed({ refreshNow() }, 1200)
-            }
-        }
+        start(name, when (enqueue) {
+            "next" -> "$name plays next"
+            "add" -> "$name added to the queue"
+            else -> "$name ▶ $targetName"
+        }) { from.play(t, item, enqueue, radio, shuffle) }
     }
 
-    /** OK on a song: the whole album or playlist plays, starting from that song. */
-    private fun playFrom(from: Item, song: Song) {
+    /** OK on a song: the whole album or playlist plays, starting from that song (its [at]th). */
+    private fun playFrom(from: MusicItem, song: Song, at: Int) {
         val t = target
-        val client = ha
-        if (t == null || client == null) {
-            choosePlayer { playFrom(from, song) }
+        val by = source
+        if (t == null || by == null) {
+            choosePlayer { playFrom(from, song, at) }
             return
         }
+        start(song.title, "${song.title} ▶ $targetName") { by.playFrom(t, from, song, at) }
+    }
+
+    /** Starts some music and says how it went. */
+    private fun start(name: String, done: String, work: () -> Unit) {
         exec.execute {
-            val ok = try {
-                client.call("music_assistant", "play_media", JSONObject()
-                    .put("entity_id", t)
-                    .put("media_id", from.uri)
-                    .put("media_type", from.type)
-                    .put("enqueue", "replace")
-                    .put("start_item", song.uri), 15000)
-                true
-            } catch (e: Exception) {
-                // an older Music Assistant without "start item": just the song
-                try {
-                    client.call("music_assistant", "play_media", JSONObject()
-                        .put("entity_id", t).put("media_id", song.uri).put("media_type", "track").put("enqueue", "replace"), 15000)
-                    true
-                } catch (x: Exception) { false }
-            }
+            val said = try { work(); done } catch (e: MusicTrouble) { e.message!! } catch (e: Exception) { "Couldn't play $name" }
             main.post {
-                toast(if (ok) "${song.title} ▶ $targetName" else "Couldn't play ${song.title}")
+                toast(said)
                 main.postDelayed({ refreshNow() }, 1200)
             }
         }
     }
 
-    private fun send(service: String) {
+    private fun send(command: MusicCommand) {
         val t = target ?: return
-        val client = ha ?: return
-        exec.execute {
-            try { client.call("media_player", service, t) } catch (e: Exception) { }
-            main.postDelayed({ refreshNow() }, 600)
-        }
+        val from = source ?: return
+        val playing = now?.playing == true
+        act { from.command(t, command, playing) }
     }
 
-    /** The players, with their room. */
-    private fun players(): List<Player> {
-        val client = ha ?: return emptyList()
-        val text = client.template(
-            "{% set ns = namespace(o=[]) %}{% for e in integration_entities('music_assistant') | select('match', 'media_player') %}" +
-                "{% if states(e) not in ['unavailable', 'unknown'] %}{% set ns.o = ns.o + [[e, state_attr(e, 'friendly_name') or e, states(e), area_name(e) or '']] %}{% endif %}" +
-                "{% endfor %}{{ ns.o | tojson }}"
-        )
-        val arr = JSONArray(text)
-        val mine = if (BuiltIn.on(this)) BuiltIn.name(this) else null
-        return (0 until arr.length()).map { i ->
-            val a = arr.getJSONArray(i)
-            val area = a.optString(3, "")
-            if (mine != null && a.getString(1).trim().equals(mine, true)) {
-                Player(a.getString(0), a.getString(1) + " · " + Lang.tr("this TV"), a.getString(2), here = true)
-            } else {
-                Player(a.getString(0), if (area.isNotBlank() && !a.getString(1).contains(area, true)) "${a.getString(1)} · $area" else a.getString(1), a.getString(2))
+    /** A button's work; what the system has to say against it is shown. */
+    private fun act(work: () -> Unit) {
+        exec.execute {
+            val said = try { work(); null } catch (e: MusicTrouble) { e.message } catch (e: Exception) { null }
+            main.post {
+                if (isFinishing) return@post
+                if (said != null) toast(said)
+                main.postDelayed({ refreshNow() }, 600)
             }
-        }.sortedByDescending { it.here }
+        }
     }
 
     /**
@@ -1411,20 +1216,29 @@ class MaActivity : PanelActivity() {
      * When music plays on the old one, it can move along to the new one.
      */
     private fun choosePlayer(then: (() -> Unit)?) {
-        if (ha == null) return
+        val from = source ?: return
         exec.execute {
-            val list = try { players() } catch (e: Exception) { emptyList() }
+            var why: Exception? = null
+            val list = try { from.players() } catch (e: Exception) { why = e; emptyList() }
             main.post {
-                if (list.isEmpty()) {
-                    toast("No Music Assistant player is on")
+                if (isFinishing) return@post
+                // the other music system, when there is one, is the last line of the same list
+                val other = MusicSystem.available(this, cfg).firstOrNull { it != from.system }
+                if (list.isEmpty() && other == null) {
+                    toast(if (why != null) from.sorry(why) else "No ${from.system.title} player is on")
                     return@post
                 }
                 val sel = list.indexOfFirst { it.id == target }
-                Popup.menu(this, "Play on", list.map { if (it.state == "playing") "${it.name}  ♪" else it.name }, sel) { i ->
+                val lines = list.map { if (it.state == "playing") "${it.name}  ♪" else it.name } + listOfNotNull(other?.let { "Switch to ${it.title}" })
+                Popup.menu(this, if (other == null) "Play on" else "Play on · ${from.system.title}", lines, sel) { i ->
+                    if (i == list.size) {
+                        switchTo(other!!)
+                        return@menu
+                    }
                     val old = target
                     val chosen = list[i]
-                    val moveable = then == null && old != null && old != chosen.id && npActive && chosen.state != "playing"
-                    setTarget(chosen.id, chosen.name)
+                    val moveable = then == null && old != null && old != chosen.id && now != null && chosen.state != "playing"
+                    setTarget(chosen)
                     if (moveable) {
                         Popup.menu(this, chosen.name.substringBefore(" · "), listOf("Move the music here", "Just switch to this player")) { w ->
                             if (w == 0) transfer(old!!, chosen.id) else refreshNow()
@@ -1438,118 +1252,56 @@ class MaActivity : PanelActivity() {
         }
     }
 
+    /** The same screen from the start, on the other music system. What plays goes on. */
+    private fun switchTo(system: MusicSystem) {
+        MusicSystem.choose(this, system)
+        intent.removeExtra("now")
+        intent.removeExtra("system")
+        recreate()
+    }
+
     private fun transfer(from: String, to: String) {
-        val client = ha ?: return
+        val by = source ?: return
         exec.execute {
-            val ok = try {
-                client.call("music_assistant", "transfer_queue", JSONObject().put("entity_id", to).put("source_player", from).put("auto_play", true), 15000)
-                true
-            } catch (e: Exception) { false }
+            val said = try { by.transfer(from, to); "The music moved to $targetName" } catch (e: MusicTrouble) { e.message!! } catch (e: Exception) { "Couldn't move the music" }
             main.post {
-                toast(if (ok) "The music moved to $targetName" else "Couldn't move the music")
+                toast(said)
                 main.postDelayed({ refreshNow() }, 1500)
             }
         }
     }
 
-    private fun setTarget(id: String, name: String) {
-        target = id
-        targetName = name.substringBefore(" · ").trim()
-        playerPills.forEach { it.text = targetName }
-        Prefs.of(this).edit().putString("ma_player", id).apply()
-    }
-
-    /** Finds Music Assistant and the player to start with: the last one chosen here, or one in this TV's room. */
-    private fun findMusicAssistant(): Boolean {
-        val client = ha ?: return false
-        return try {
-            val e = client.template(
-                "{% set p = integration_entities('music_assistant') | select('match', 'media_player') | list %}" +
-                    "{{ config_entry_id(p[0]) if p else '' }}"
-            ).trim()
-            if (e.isBlank()) return false
-            entry = e
-            val list = players()
-            val saved = Prefs.of(this).getString("ma_player", null)
-            val adbArea = cfg.adbEntity?.let { a -> try { client.template("{{ area_id('$a') or '' }}").trim() } catch (x: Exception) { "" } } ?: ""
-            val inRoom = if (adbArea.isNotBlank()) try {
-                JSONArray(client.template("{{ area_entities('$adbArea') | select('in', integration_entities('music_assistant')) | select('match', 'media_player') | list | tojson }}"))
-            } catch (x: Exception) { JSONArray() } else JSONArray()
-            val roomIds = (0 until inRoom.length()).map { inRoom.getString(it) }
-            val here = if (BuiltIn.on(this) && BuiltIn.defaultHere(this)) list.firstOrNull { it.here } else null
-            val pick = here
-                ?: list.firstOrNull { it.id == saved }
-                ?: list.firstOrNull { it.id in roomIds }
-                ?: list.firstOrNull { it.state == "playing" }
-                ?: list.firstOrNull()
-            if (pick != null) main.post { setTarget(pick.id, pick.name) }
-            true
-        } catch (e: Exception) {
-            false
+    private fun setTarget(p: MusicPlayer) {
+        if (target != p.id) {
+            // what the old one plays is not this one's
+            now = null
+            npBitmap = null
+            npPicture = null
         }
+        target = p.id
+        targetName = p.name.substringBefore(" · ").trim()
+        playerPills.forEach { it.text = targetName }
+        source?.choose(p)
     }
 
-    /** What plays: the player's state, and its queue for the song, the quality and what comes next. */
+    /** What plays: the song, the quality and what comes next. */
     private fun refreshNow() {
         val t = target ?: return
-        val client = ha ?: return
+        val from = source ?: return
         exec.execute {
-            val s = try { client.state(t) } catch (e: Exception) { null }
-            val q = try {
-                client.callResponse("music_assistant", "get_queue", JSONObject().put("entity_id", t)).optJSONObject(t)
-            } catch (e: Exception) { null }
+            var lost = false
+            val n = try { from.now(t) } catch (e: Exception) { lost = true; null }
             main.post {
                 if (isFinishing || t != target) return@post
-                val state = s?.optString("state") ?: ""
-                val a = s?.optJSONObject("attributes") ?: JSONObject()
-                val cur = q?.optJSONObject("current_item")
-                val media = cur?.optJSONObject("media_item")
-                val title = media?.optString("name")?.takeIf { it.isNotBlank() } ?: a.optString("media_title", "")
-                val wasActive = npActive
-                npActive = title.isNotBlank() && (state == "playing" || state == "paused")
-                if (!npActive) {
-                    npPlaying = false
-                    npUri = null
-                    npBitmap = null
-                    npPicture = null
-                    npAlbumItem = null
-                    npDuration = 0.0
-                    afterRefresh()
-                    return@post
-                }
-                npPlaying = state == "playing"
-                npTitleText = title
-                npUri = media?.optString("uri")
-                val artist = media?.let { artistsOf(it) }?.takeIf { it.isNotBlank() } ?: a.optString("media_artist", "")
-                val albumObj = media?.optJSONObject("album")
-                val album = albumObj?.optString("name", "") ?: a.optString("media_album_name", "")
-                npArtistText = listOf(artist, album).filter { it.isNotBlank() }.distinct().joinToString(" — ")
-                npAlbumItem = albumObj?.optString("uri")?.takeIf { it.isNotBlank() }?.let {
-                    Item(it, "album", album, artist, imageOf(albumObj) ?: media?.let { m -> imageOf(m) })
-                }
-                if (nowPage != null) npFrom.text = "PLAYING ON ${targetName.uppercase()}"
-                // quality: the file type and sample rate
-                if (nowPage != null) {
-                    val sd = cur?.optJSONObject("stream_details")
-                    val type = sd?.optString("content_type", "")?.uppercase() ?: ""
-                    val rate = sd?.optInt("sample_rate", 0) ?: 0
-                    val bits = sd?.optInt("bit_depth", 0) ?: 0
-                    if (type.isNotBlank()) {
-                        val khz = java.lang.String.format(java.util.Locale.ROOT, "%.1f", rate / 1000.0).removeSuffix(".0")
-                        npQuality.text = listOfNotNull(type, if (rate > 0) "$khz kHz" else null, if (bits > 0) "$bits bit" else null).joinToString(" · ")
-                        npQuality.visibility = View.VISIBLE
-                    } else npQuality.visibility = View.GONE
-                    val next = q?.optJSONObject("next_item")?.optJSONObject("media_item")
-                    npNext.text = if (next != null) "Up next   ${next.optString("name")}" + (artistsOf(next).takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") else ""
-                }
-                npDuration = cur?.optDouble("duration", 0.0) ?: a.optDouble("media_duration", 0.0)
-                npElapsedS = q?.optDouble("elapsed_time", 0.0) ?: a.optDouble("media_position", 0.0)
-                npElapsedAt = System.currentTimeMillis()
-                val pic = media?.let { imageOf(it) } ?: a.optString("entity_picture", "").ifBlank { null }
-                if (pic != npPicture || !wasActive) {
+                // one answer lost is no news: the screen stays as it is until several are
+                if (lost && ++silent < 4) return@post
+                if (!lost) silent = 0
+                now = n
+                val pic = n?.picture
+                if (pic != npPicture) {
                     npPicture = pic
                     npBitmap = null
-                    if (pic != null) picture(pic, dp(320f)) { b ->
+                    if (pic != null) picture(pic, dp(300f)) { b ->
                         if (npPicture == pic) {
                             npBitmap = b
                             afterRefresh()
@@ -1561,31 +1313,13 @@ class MaActivity : PanelActivity() {
         }
     }
 
+    /** Looks at the player in a row that got no answer. */
+    private var silent = 0
+
     private fun afterRefresh() {
         nowChips.forEach { it.update() }
         songRows.forEach { (uri, mark) -> markSong(uri, mark) }
         showNow()
-    }
-
-    private fun updateProgress() {
-        if (nowPage == null) return
-        if (npDuration <= 0 || !npActive) {
-            npElapsed.text = ""
-            npTotal.text = ""
-            npBar.layoutParams = npBar.layoutParams.apply { width = 0 }
-            return
-        }
-        val now = if (npPlaying) npElapsedS + (System.currentTimeMillis() - npElapsedAt) / 1000.0 else npElapsedS
-        val pos = now.coerceIn(0.0, npDuration)
-        npElapsed.text = clock(pos)
-        npTotal.text = clock(npDuration)
-        val w = (npTrack.width * (pos / npDuration)).toInt()
-        npBar.layoutParams = npBar.layoutParams.apply { width = w }
-    }
-
-    private fun clock(s: Double): String {
-        val t = s.toInt()
-        return "${t / 60}:${(t % 60).toString().padStart(2, '0')}"
     }
 
     private val nowLoop = object : Runnable {
@@ -1596,29 +1330,22 @@ class MaActivity : PanelActivity() {
     }
     private val progressLoop = object : Runnable {
         override fun run() {
-            updateProgress()
+            nowPage?.takeIf { it.parent != null }?.tick()
             main.postDelayed(this, 1000)
         }
     }
 
-    /**
-     * Covers. Music Assistant's picture proxy only makes 80, 160, 256, 512 or 1024 pixel versions
-     * (0 is the original), so the next size up is asked for; any other size is refused.
-     */
+    /** A cover, from memory or from the music system. */
     private fun picture(url: String, width: Int, done: (Bitmap?) -> Unit) {
-        val sized = if (url.contains("imageproxy") && url.contains("size=")) {
-            val want = listOf(160, 256, 512, 1024).firstOrNull { it >= width } ?: 1024
-            url.replace(Regex("size=\\d+"), "size=$want")
-        } else url
-        val key = "$width|$sized"
+        val key = "$width|$url"
         covers[key]?.let {
             done(it)
             return
         }
-        val client = ha ?: return
+        val from = source ?: return
         try {
             exec.execute {
-                val b = try { client.bitmap(sized, width) } catch (e: Throwable) { null }
+                val b = try { from.bitmap(url, width) } catch (e: Throwable) { null }
                 main.post {
                     if (b != null) covers[key] = b
                     if (!isFinishing) done(b)
@@ -1650,11 +1377,13 @@ class MaActivity : PanelActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val top = pages.getChildAt(pages.childCount - 1)
+        if (top is NowPage && top.key(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { send("media_play_pause"); return true }
-                KeyEvent.KEYCODE_MEDIA_NEXT -> { send("media_next_track"); return true }
-                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { send("media_previous_track"); return true }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { send(MusicCommand.TOGGLE); return true }
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { send(MusicCommand.NEXT); return true }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { send(MusicCommand.PREVIOUS); return true }
             }
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {

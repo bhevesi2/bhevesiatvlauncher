@@ -299,6 +299,9 @@ class SettingsActivity : PanelActivity() {
         render(focus)
     }
 
+    /** The page on the screen has this title: something that came in late still belongs here. */
+    internal fun showing(title: String) = stack.lastOrNull()?.title == title
+
     internal fun paneRows(): List<View> {
         val out = ArrayList<View>()
         for (k in 0 until pane.childCount) {

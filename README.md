@@ -305,16 +305,16 @@ Keys in `config.json`, group `photos`: `url`, `whose`, `seconds`, `effect` (`ken
 `album:<id>`), `home_row`, `kids_albums`. The pictures are kept in the app's cache (at most
 400 MB, 200 MB on the smaller TVs), the longest unused going first.
 
-## Music library (Music Assistant)
+## Music library
 
-The music button opens Music Assistant's library in the film library's look: the chosen album's,
+The music button opens the library of Music Assistant or Magnus in the film library's look: the chosen album's,
 artist's or playlist's picture fills the screen behind its name, kind, year, genre and story; the
 covers below in rows that turn in space (the same 3D effects switch, Settings › Library). The story
 and the pictures come from TheAudioDB (its free shared key: biographies, artist photos and wide
 pictures) and Wikipedia (English first, Hungarian only where there is no English; a page is taken only
 if its title is the name and its text is about music). Kept on the TV in `files/musicinfo`;
 nothing found is asked again after a week. The launcher goes through the whole library in the background once a day (Settings › Library › Music stories shows how far it got; OK starts it now). An album or artist page shows the story beside the
-songs or albums, over the picture. Now playing is as it was.
+songs or albums, over the picture.
 
 Albums Music Assistant files under "Various Artists" whose songs are mostly (70%) by one artist
 are shown as that artist's (worked out in the background and when the album is opened; kept in
@@ -588,10 +588,22 @@ time of day like the other landscapes (pink dawn, blue day, violet dusk, moonlit
 windows). They are drawn from data in `assets/winter/`, made by `tools/winter/gen.py`;
 `python3 tools/winter/gen.py --preview out/` draws every scene at every time of day as PNGs.
 
-## Music Assistant
+## Music: Magnus and Music Assistant
 
-The note button in the bottom row (next to Cameras) opens Music Assistant as pages, the way the
-streaming apps work. Back goes back a page.
+The note button in the bottom row (next to Cameras) opens the music library as pages, the way the
+streaming apps work. Back goes back a page. It steers one of two systems (package `music`, both
+behind the interface `MusicSource`; the screen knows no other difference):
+
+- **Music Assistant**, through Home Assistant (`MaSource`).
+- **Magnus**, the house's own music server, asked directly (`MagnusSource`, `MagnusServer`); works
+  without Home Assistant too. It is connected in Settings › Music › Magnus: the server is found on
+  the network (UDP port 5580) or by its address, and lets this TV in with the six-digit code its web page
+  shows under Add a device. The TV's key is kept with the other secrets, not in the settings. A
+  server with a new address is found again by itself. With several profiles on the server the page
+  also says whose favourites and history this TV uses.
+
+With both set up, Settings › Music › Music system chooses, and so does the last line of the list
+of players. The one connected last is used until then.
 
 - **Library**, the full width: tabs (Home, Playlists, Albums, Artists, Radio) and search. Home
   has rows of covers (recently played albums, playlists, radio, the artists played most,
@@ -606,15 +618,22 @@ streaming apps work. Back goes back a page.
   OK for only this song, play next, add to the queue, radio, or another player. The song that is
   playing is marked.
 - **An artist** opens on a page with Play / Shuffle / Radio and the artist's albums.
-- **Now playing** is a page of its own: the cover large over a blurred copy of it, the song, the
-  artist and album, the file's quality (e.g. DSF · 705.6 kHz), a progress bar, volume / previous
-  / play / next, Go to album, and what comes next.
+- **Now playing** (`NowPage`) is made to be read from the sofa: the artist's wide photo over the whole screen
+  (or the cover, blurred), the cover large at the bottom left, the song in large letters, the
+  file's quality (e.g. FLAC · 96 kHz · 24 bit) and with Magnus also what happens to it on the way
+  (Bit-perfect, To DSD256), and the progress, drawn on the track's own peaks when Magnus knows them. The
+  controls (previous / play / next, volume where the player has one, the player, Magnus's queue, the
+  album) go away after eight seconds without a button and what comes next takes their place; any
+  arrow brings them back, OK plays or pauses at once. Everything moves a few steps aside each
+  minute against burn-in, and the TV stays awake while music plays.
 - Radio stations and songs in search results play at once; hold OK on any cover for play next,
   add to the queue, radio mode, or another player.
 
 When nothing is chosen as the now-playing card in the settings, the home screen's card follows
 the Music Assistant player last used here; hold OK on it to open Now playing. The remote's media
-buttons control the player. The button hides itself when Home Assistant has no Music Assistant.
+buttons control the player. The button hides itself when there is neither Magnus nor Music Assistant.
+With Magnus chosen, the card shows what its player on this TV's music screen plays (OK plays or
+pauses it, holding OK opens its Now playing), unless something in Home Assistant plays and Magnus does not.
 (With a Roon card chosen, holding OK on the card still opens the Roon zones.)
 
 ## Kids profile

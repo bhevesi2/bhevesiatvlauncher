@@ -1,6 +1,12 @@
 package hu.otthon.launcher.settings
 
 import android.content.Intent
+import java.io.IOException
+import org.json.JSONObject
+import hu.otthon.launcher.kids.PinPad
+import hu.otthon.launcher.music.MagnusServer
+import hu.otthon.launcher.music.MusicSystem
+import hu.otthon.launcher.music.MusicTrouble
 import hu.otthon.launcher.audio.BuiltIn
 import hu.otthon.launcher.audio.UsbOut
 import hu.otthon.launcher.base.Bg
@@ -119,18 +125,33 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
     }
 }
 
-/** Music: the music library's stories and pictures, and this TV as a Music Assistant player. */
+/** Music: which system the music screen steers, the Magnus server, and this TV as a Music Assistant player. */
 class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = musicPage()
 
-    override fun sub(key: String): Pair<String, () -> Unit>? = if (key == "music") "Built-in music player" to { builtInPage() } else null
+    override fun sub(key: String): Pair<String, () -> Unit>? = when (key) {
+        "music" -> "Built-in music player" to { builtInPage() }
+        "magnus" -> "Magnus" to { magnusPage() }
+        else -> null
+    }
 
     fun musicPage() {
         with(ui) {
-            if (!(cfg.haEnabled && Prefs.of(this).getBoolean("ma_present", true))) {
-                inlineNote("Needs Home Assistant with Music Assistant.")
+            val there = MusicSystem.available(this, cfg)
+            val now = MusicSystem.current(this, cfg)
+            if (there.size > 1) {
+                row("Music system", now?.title) {
+                    choose("Music system", there.map { it.title to null }, there.indexOf(now)) { i -> MusicSystem.choose(this, there[i]) }
+                }.forward()
+                note("What the music screen plays from. Also at the end of its list of players.")
+            }
+            go("magnus", "Magnus", if (MagnusServer.paired(this)) MagnusServer.name(this) else "Not connected")
+            note("The library, players and radio of a Magnus server.")
+            if (MusicSystem.ASSISTANT !in there) {
+                inlineNote("For Music Assistant: Home Assistant with Music Assistant is needed.")
                 return
             }
+            section("Music Assistant")
             // the music library's stories and pictures: fetched in the background once a day
             row("Update artist and album info", if (MusicInfo.prefetching) Lang.tr("Fetching…") + " " + MusicInfo.progress
                 else Prefs.of(this).getString("music_info_result", "")?.ifBlank { null } ?: Lang.tr("Fetched in the background once a day")) {
@@ -141,6 +162,128 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
             go("music", "Built-in music player", if (BuiltIn.on(this)) BuiltIn.name(this) else Lang.tr("Off"))
             note("This TV as a Music Assistant player.")
         }
+    }
+
+    // ---------- Magnus ----------
+
+    /** The servers found on the network; null: not looked for yet. */
+    private var found: List<MagnusServer.Found>? = null
+    private var looking = false
+
+    /** What the server said about its profiles, and why it said nothing. */
+    private var people: JSONObject? = null
+    private var trouble: String? = null
+    private var asking = false
+
+    /** The connection to a Magnus server: found on the network or by its address, let in with the server's code. */
+    fun magnusPage() {
+        if (MagnusServer.paired(ui)) connectedPage() else connectPage()
+    }
+
+    private fun connectPage() {
+        with(ui) {
+            inlineNote("On the server's web page, choose Add a device. Then pick the server here and enter the code.")
+            val list = found
+            if (list == null && !looking) look()
+            section("Servers on the network")
+            for (f in list.orEmpty()) row(f.name, f.url.removePrefix("http://")) { pair(f) }.forward()
+            row(if (looking) "Looking for servers…" else "Look again", if (!looking && list?.isEmpty() == true) "None found" else null) {
+                if (!looking) { look(); refresh(0) }
+            }
+            row("Enter an address") {
+                Popup.text(this, "Address of the Magnus server", "", "For example 192.168.1.20") { typed ->
+                    if (typed.isBlank()) return@text
+                    ask({ MagnusServer.at(typed) }) { pair(it) }
+                }
+            }.forward()
+        }
+    }
+
+    private fun look() {
+        looking = true
+        Bg.slow({ MagnusServer.find() }) { r ->
+            looking = false
+            found = r.orEmpty()
+            again()
+        }
+    }
+
+    private fun pair(to: MagnusServer.Found) {
+        PinPad.ask(ui, to.name, "The code on the server's web page", count = 6, open = true) { code ->
+            val app = ui.applicationContext
+            ask({ MagnusServer.pair(app, to, code, BuiltIn.name(app).removeSuffix(" hi-fi")) }) {
+                people = null
+                ui.toast("Connected")
+                again()
+            }
+        }
+    }
+
+    private fun connectedPage() {
+        with(ui) {
+            if (people == null && trouble == null && !asking) askPeople()
+            row("Server", MagnusServer.name(this) + " · " + MagnusServer.address(this))
+            row("State", trouble ?: if (people == null) "Connecting…" else "Connected") { askPeople(); refresh(0) }
+            val list = people?.optJSONArray("profiles")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+            if (list.size > 1) {
+                val mine = list.indexOfFirst { it.optInt("id") == people?.optInt("mine") }
+                row("Listener", list.getOrNull(mine)?.optString("name")) {
+                    Popup.menu(this, "Listener", list.map { it.optString("name") }, mine) { i ->
+                        val p = list[i]
+                        if (i == mine) return@menu
+                        if (p.optBoolean("locked")) Popup.text(this, p.optString("name"), "", "PIN", secret = true) { pin -> listen(p.optInt("id"), pin) }
+                        else listen(p.optInt("id"), "")
+                    }
+                }.forward()
+                note("Whose favourites and history this TV uses.")
+            }
+            row("Disconnect") {
+                Popup.menu(this, "Disconnect from Magnus?", listOf("Yes", "Cancel")) { k ->
+                    if (k != 0) return@menu
+                    MagnusServer.forget(this)
+                    people = null
+                    trouble = null
+                    found = null
+                    refresh(0)
+                }
+            }
+            note("To connect again, a new code is needed.")
+        }
+    }
+
+    private fun listen(id: Int, pin: String) {
+        val server = MagnusServer.client(ui) ?: return
+        ask({ server.ask("profile-use", "id" to id, "pin" to pin) }) { askPeople() }
+    }
+
+    private fun askPeople() {
+        val server = MagnusServer.client(ui) ?: return
+        asking = true
+        trouble = null
+        Bg.run({
+            try { server.ask("profiles", readMs = 8000) to null } catch (e: MusicTrouble) { null to e.message } catch (e: IOException) { null to "The Magnus server does not answer." }
+        }) { r ->
+            asking = false
+            people = r?.first
+            trouble = if (r?.first != null) null else r?.second ?: "The Magnus server does not answer."
+            again()
+        }
+    }
+
+    /** Asks the server for something; its "no" is shown, a good answer goes to [then]. */
+    private fun <T : Any> ask(what: () -> T, then: (T) -> Unit) {
+        Bg.slow({
+            try { what() to null } catch (e: MusicTrouble) { null to e.message } catch (e: IOException) { null to "The Magnus server does not answer." }
+        }) { r ->
+            if (ui.isFinishing) return@slow
+            val got = r?.first
+            if (got != null) then(got) else ui.toast(r?.second ?: "This did not work.")
+        }
+    }
+
+    /** The page with what came in, if it is still the one on the screen. */
+    private fun again() {
+        if (!ui.isFinishing && ui.showing("Magnus")) ui.refresh(0)
     }
 
     /** The built-in music player: this TV as a Music Assistant player, bit-perfect to a USB DAC where Android allows it. */

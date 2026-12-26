@@ -1,0 +1,157 @@
+package hu.otthon.launcher.music
+
+import android.content.Context
+import android.graphics.Bitmap
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.Prefs
+import org.json.JSONObject
+
+/** One thing in the music library. [type]: album, artist, playlist, radio or track; [data]: what its source needs to play it. */
+class MusicItem(
+    val uri: String,
+    val type: String,
+    val name: String,
+    val sub: String,
+    val image: String?,
+    val data: JSONObject? = null,
+    /** The picture only stands in for a better one (an artist's album cover for the photo). */
+    val standIn: Boolean = false,
+    /** The streaming service it comes from, when it is not in the library. */
+    val from: String = "",
+) {
+    /** The line under its name. */
+    val under: String get() = listOf(sub, from).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** A titled row or grid; [more]: the library has further ones after these. */
+class MusicSection(val title: String, val items: List<MusicItem>, val more: Boolean = false)
+
+/** A song in an album or a playlist. */
+class Song(val uri: String, val title: String, val artist: String, val data: JSONObject? = null)
+
+/** The songs of an album or a playlist; [elsewhere]: the same album in a music service, when the library has none of its songs. */
+class Songs(val songs: List<Song>, val thumb: String?, val elsewhere: MusicItem?)
+
+/** Where music can play; [here] is this TV's built-in player. */
+class MusicPlayer(val id: String, val name: String, val state: String, val here: Boolean = false)
+
+/** A song waiting in the queue. */
+class Waiting(val id: String, val title: String, val artist: String)
+
+/** What a player plays now. */
+class NowPlaying(
+    val playing: Boolean,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val uri: String?,
+    val albumItem: MusicItem?,
+    val picture: String?,
+    val duration: Double,
+    val elapsed: Double,
+    /** "FLAC · 96 kHz · 24 bit" */
+    val quality: String = "",
+    /** What is done to it on the way: "Bit-perfect", "To DSD256". */
+    val way: String = "",
+    val next: String = "",
+    /** The track's peaks for the progress line, empty when they are not known. */
+    val wave: FloatArray = FloatArray(0),
+    /** The player has a volume of its own. */
+    val volume: Boolean = true,
+    /** False: stopped, only waiting where it was left. */
+    val active: Boolean = true,
+    /** Why the music stopped, in the system's words. */
+    val trouble: String = "",
+    /** When this was read, by this TV's clock. */
+    val at: Long = System.currentTimeMillis(),
+) {
+    /** Artist and album on one line. */
+    val line: String get() = listOf(artist, album).filter { it.isNotBlank() }.distinct().joinToString(" — ")
+
+    /** Seconds into the song now, carried on from when it was read. */
+    fun position(now: Long = System.currentTimeMillis()): Double {
+        val s = if (playing) elapsed + (now - at).coerceAtLeast(0L) / 1000.0 else elapsed
+        return if (duration > 0) s.coerceIn(0.0, duration) else s.coerceAtLeast(0.0)
+    }
+}
+
+enum class MusicCommand { TOGGLE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN }
+
+/** Something to tell the listener, in these words (translated where they are shown). */
+class MusicTrouble(message: String) : Exception(message)
+
+/**
+ * A music system the music screen can steer: Music Assistant (through Home Assistant) or Magnus.
+ * The screen is the same for both. Every call but the plain values runs on a background thread
+ * and may throw; [sorry] gives the words for that.
+ */
+interface MusicSource {
+    val system: MusicSystem
+
+    /** Finds the system and the player to start with. A [MusicTrouble] says why it cannot be used. */
+    fun connect(): MusicPlayer?
+
+    /** The home tab's rows. */
+    fun home(): List<MusicSection>
+
+    /** A tab of the library ("playlist", "album", "artist", "radio"), from item [offset] on. */
+    fun list(type: String, offset: Int): MusicSection
+
+    fun search(text: String): List<MusicSection>
+    fun songs(item: MusicItem, player: String): Songs
+    fun albums(artist: MusicItem, player: String): List<MusicItem>
+
+    fun players(): List<MusicPlayer>
+    /** The player chosen on this TV: kept for the next time and for the home screen's card. */
+    fun choose(player: MusicPlayer)
+    fun transfer(from: String, to: String)
+
+    /** [enqueue]: "replace", "next" or "add"; [radio]: more like it, on and on. */
+    fun play(player: String, item: MusicItem, enqueue: String, radio: Boolean, shuffle: Boolean?)
+    /** The whole album or playlist, beginning with [song], its [index]th. */
+    fun playFrom(player: String, from: MusicItem, song: Song, index: Int)
+    fun command(player: String, command: MusicCommand, playing: Boolean)
+
+    /** Null: nothing there. */
+    fun now(player: String): NowPlaying?
+
+    /** The system can show and jump about in what comes next. */
+    val hasQueue: Boolean get() = false
+    fun queue(player: String): List<Waiting> = emptyList()
+    fun jump(player: String, to: Waiting) {}
+
+    /** A cover or an artist's picture, also from the internet, about [width] pixels wide. */
+    fun bitmap(url: String, width: Int, readMs: Int = 10_000): Bitmap?
+
+    fun sorry(e: Exception?): String = (e as? MusicTrouble)?.message ?: "${system.title} did not answer."
+}
+
+/** The music systems, and which of them this TV's music screen steers. */
+enum class MusicSystem(val key: String, val title: String) {
+    ASSISTANT("ma", "Music Assistant"),
+    MAGNUS("magnus", "Magnus");
+
+    fun source(ctx: Context, cfg: Config): MusicSource? = when (this) {
+        ASSISTANT -> cfg.client()?.let { MaSource(ctx.applicationContext, it, cfg) }
+        MAGNUS -> MagnusServer.client(ctx)?.let { MagnusSource(ctx.applicationContext, it) }
+    }
+
+    companion object {
+        private const val PREF = "music_system"
+
+        /** Those that are set up here. (Music Assistant counts until it was looked for and not found.) */
+        fun available(ctx: Context, cfg: Config): List<MusicSystem> = listOfNotNull(
+            ASSISTANT.takeIf { cfg.haEnabled && Prefs.of(ctx).getBoolean("ma_present", true) },
+            MAGNUS.takeIf { MagnusServer.paired(ctx) },
+        )
+
+        /** The chosen one while it is there, else the one that is. */
+        fun current(ctx: Context, cfg: Config): MusicSystem? {
+            val there = available(ctx, cfg)
+            val chosen = Prefs.of(ctx).getString(PREF, null)
+            return there.firstOrNull { it.key == chosen } ?: there.firstOrNull()
+        }
+
+        fun choose(ctx: Context, system: MusicSystem) = Prefs.of(ctx).edit().putString(PREF, system.key).apply()
+    }
+}
