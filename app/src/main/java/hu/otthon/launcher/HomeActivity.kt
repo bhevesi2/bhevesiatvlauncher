@@ -55,6 +55,7 @@ import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.home.NowPlayingCard
+import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.kids.ProfilePicker
@@ -576,8 +577,8 @@ class HomeActivity : Activity() {
                 else ib(R.drawable.ic_gamepad, "Games", top, id) { open(GamesActivity::class.java) }
             HomeSlots.CAMERAS -> if (!cfg.haEnabled || cfg.cameras.isEmpty()) null
                 else ib(R.drawable.ic_camera, "Cameras", top, id) { open(CamerasActivity::class.java) }
-            // Music Assistant: hidden once the screen found that Home Assistant has none
-            HomeSlots.MUSIC -> if (!cfg.haEnabled || !Prefs.of(this).getBoolean("ma_present", true)) null
+            // Magnus or Music Assistant: hidden when there is neither
+            HomeSlots.MUSIC -> if (MusicSystem.current(this, cfg) == null) null
                 else ib(R.drawable.ic_music, "Music", top, id) { open(MaActivity::class.java) }
             HomeSlots.DASHBOARD -> if (!cfg.haEnabled) null
                 else ib(R.drawable.ic_dashboard, "Home Assistant dashboard", top, id) { topBar.openDashboard() }
@@ -631,7 +632,7 @@ class HomeActivity : Activity() {
         clock.visibility = if (digital) View.VISIBLE else View.GONE
         analog.visibility = if (digital) View.GONE else View.VISIBLE
         analog.set(ZonedDateTime.now())
-        if (!cfg.haEnabled || np.npShown == null) npCard.visibility = View.GONE
+        if (!np.shows()) npCard.visibility = View.GONE
 
         focusMem.focusHome(focusFav)
         topButtons.post { topBar.fitTop() }
@@ -729,10 +730,11 @@ class HomeActivity : Activity() {
         Bg.main.post { ambient.resume() }
         if (ha != null) {
             Bg.main.post(statusLoop)
-            Bg.main.post(npLoop)
             // the music library's stories, fetched in the background once a day
             MusicInfo.prefetch(this, ha)
         }
+        // what plays: from Home Assistant, or from Magnus, which needs none
+        if (ha != null || MusicSystem.current(this, cfg) != null) Bg.main.post(npLoop)
     }
 
     override fun onStop() {

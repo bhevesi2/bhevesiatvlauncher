@@ -14,6 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ha.EntityInfo
 import hu.otthon.launcher.storage.FileSource
@@ -223,6 +225,9 @@ class SeamTest {
      */
     @Test
     fun picturesFromFramesUntilTheTitleIsFound() {
+        // a TV with memory for it, whichever screens were tested before this
+        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        LowRam.init(ctx)
         val frames = hu.otthon.launcher.media.Frames
         val db = MediaLib.Db.of(ctx).writableDatabase
         db.delete("files", null, null)

@@ -99,6 +99,9 @@ class ColScroller(ctx: Context) : ScrollView(ctx) {
         return super.arrowScroll(direction)
     }
 
+    /** Only what goes out at the top fades: at the bottom the rows run on to the edge of the screen. */
+    override fun getBottomFadingEdgeStrength(): Float = 0f
+
     /** Jumps to the top without gliding. */
     fun reset() {
         glide.snap(0f)
@@ -135,7 +138,8 @@ fun ColScroller.rowsAtTop(content: android.view.ViewGroup, gap: Int, fade: Int) 
     }
     anchor = { f -> block(f)?.let { targetOf(it) } }
     fun pad() {
-        if (height == 0 || content.childCount == 0) return
+        // set but not laid out yet: the height is still the old one, and the two would chase each other for ever
+        if (height == 0 || content.childCount == 0 || content.isLayoutRequested) return
         val last = (content.childCount - 1 downTo 0).map { content.getChildAt(it) }.firstOrNull { it.hasFocusable() } ?: return
         val t = targetOf(last)
         val want = maxOf(0, t + height - paddingTop - paddingBottom - (content.height - content.paddingBottom))

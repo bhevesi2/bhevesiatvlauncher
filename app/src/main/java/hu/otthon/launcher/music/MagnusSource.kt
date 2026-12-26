@@ -1,0 +1,306 @@
+package hu.otthon.launcher.music
+
+import android.content.Context
+import android.graphics.Bitmap
+import hu.otthon.launcher.base.Pictures
+import hu.otthon.launcher.core.Magnus
+import hu.otthon.launcher.media.MusicInfo
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Magnus, the house's own music server, asked directly: its library, the streaming services and
+ * radio stations it knows, and every place where it plays (the streamer at the DAC, computers,
+ * phones, Chromecast and AirPlay).
+ */
+class MagnusSource(private val ctx: Context, private val server: MagnusClient) : MusicSource {
+    override val system = MusicSystem.MAGNUS
+    override val hasQueue = true
+
+    private companion object {
+        const val PAGE = 300
+        /** So many tracks at most for "play this artist". */
+        const val MOST = 500
+        const val STEP = 4
+    }
+
+    /** The places with a volume of their own (Chromecast, AirPlay): the others play at full level into the amplifier. */
+    @Volatile private var wireless: Set<String> = emptySet()
+
+    override fun connect(): MusicPlayer? {
+        val list = players()
+        val saved = MagnusServer.zone(ctx)
+        return list.firstOrNull { it.id == saved } ?: list.firstOrNull { it.state == "playing" } ?: list.firstOrNull()
+    }
+
+    // ---------- the library ----------
+
+    private fun JSONObject.all(key: String): List<JSONObject> {
+        val arr = optJSONArray(key) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    private fun art(album: Int, stamp: String): String? = if (album > 0) "/api/art/$album?v=$stamp" else null
+
+    private fun album(o: JSONObject): MusicItem {
+        val id = o.optInt("id")
+        val uri = "magnus:album/$id"
+        var by = o.optString("artist")
+        // an album filed under "Various Artists" whose songs are all one artist's: shown as theirs
+        if (MusicInfo.isVarious(by)) MusicInfo.albumArtist(ctx, uri)?.takeIf { it.isNotBlank() }?.let { by = it }
+        return MusicItem(uri, "album", o.optString("title"), by, art(id, o.optString("art")), JSONObject().put("album", id))
+    }
+
+    private fun artist(o: JSONObject) = MusicItem("magnus:artist/" + o.optString("name"), "artist", o.optString("name"), "",
+        art(o.optInt("album"), o.optString("art")), JSONObject().put("album", o.optInt("album")), standIn = true)
+
+    private fun playlist(o: JSONObject) = MusicItem("magnus:playlist/${o.optInt("id")}", "playlist", o.optString("name"), "",
+        art(o.optInt("album"), o.optString("art")), JSONObject().put("playlist", o.optInt("id")))
+
+    private fun station(o: JSONObject) = MusicItem("magnus:radio/" + o.optString("url"), "radio", o.optString("name"), o.optString("country"),
+        icon(o), JSONObject().put("station", o))
+
+    private fun icon(o: JSONObject): String? = o.optString("icon").takeIf { it.isNotBlank() }?.let { "/api/picture/$it" }
+
+    /** An album, a playlist or an artist of a streaming service. */
+    private fun offer(o: JSONObject) = MusicItem("magnus:service/" + o.optString("uri"), o.optString("kind"), o.optString("title"),
+        if (o.optString("kind") == "artist") "" else o.optString("artist"), icon(o),
+        JSONObject().put("service", JSONObject().put("uri", o.optString("uri")).put("kind", o.optString("kind"))), from = o.optString("service"))
+
+    private fun uriOf(track: JSONObject) = "magnus:track/" + track.optString("path")
+
+    private fun pictureOf(track: JSONObject): String? = icon(track) ?: art(track.optInt("album_id"), track.optString("art"))
+
+    private fun track(o: JSONObject) = MusicItem(uriOf(o), "track", o.optString("title"), o.optString("artist"), pictureOf(o), o, from = o.optString("service"))
+
+    override fun home(): List<MusicSection> {
+        val home = server.ask("home")
+        val most = server.ask("most", "days" to 365)
+        return listOf(
+            MusicSection("Recently played", home.all("lately").take(20).map(::album)),
+            MusicSection("Picked for today", home.all("picks").map(::album)),
+            MusicSection("Playlists", server.ask("playlists").all("playlists").take(20).map(::playlist)),
+            MusicSection("Radio", stations()),
+            MusicSection("Artists you play most", most.all("artists").map(::artist)),
+            MusicSection("Recently added albums", home.all("new").take(20).map(::album)),
+        )
+    }
+
+    /** The kept stations, then the ones heard lately. The internet part of the server may be off: then there are none. */
+    private fun stations(): List<MusicItem> = try {
+        val r = server.ask("radio")
+        (r.all("kept") + r.all("lately")).distinctBy { it.optString("url") }.map(::station)
+    } catch (e: MusicTrouble) { emptyList() }
+
+    override fun list(type: String, offset: Int): MusicSection = when (type) {
+        "album", "artist" -> {
+            val r = server.ask(type + "s", "offset" to offset, "limit" to PAGE)
+            val got = r.all(type + "s")
+            MusicSection("", got.map { if (type == "album") album(it) else artist(it) }, more = got.isNotEmpty() && offset + got.size < r.optInt("total"))
+        }
+        "playlist" -> MusicSection("", server.ask("playlists").all("playlists").map(::playlist))
+        else -> MusicSection("", stations())
+    }
+
+    /** The own library first; what the streaming services and the radio directory know follows, when they answer in time. */
+    override fun search(text: String): List<MusicSection> {
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val services = pool.submit(Callable { server.ask("services-search", "text" to text, readMs = 12_000) })
+            val radio = pool.submit(Callable { server.ask("radio-search", "text" to text, readMs = 12_000).all("stations").take(16) })
+            val own = server.ask("search", "text" to text)
+            val more = try { services.get(12, TimeUnit.SECONDS) } catch (e: Exception) { JSONObject() }
+            val stations = try { radio.get(6, TimeUnit.SECONDS) } catch (e: Exception) { emptyList() }
+            return listOf(
+                MusicSection("Artists", own.all("artists").map(::artist) + more.all("artists").map(::offer)),
+                MusicSection("Albums", own.all("albums").take(30).map(::album) + more.all("albums").map(::offer)),
+                MusicSection("Songs", own.all("tracks").take(30).map(::track) + more.all("tracks").map(::track)),
+                MusicSection("Playlists", more.all("playlists").map(::offer)),
+                MusicSection("Radio", stations.map(::station)),
+            )
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    override fun songs(item: MusicItem, player: String): Songs {
+        val d = item.data ?: return Songs(emptyList(), null, null)
+        val service = d.optJSONObject("service")
+        val r = when {
+            service != null -> server.ask("services-open", "uri" to service.optString("uri"), "kind" to service.optString("kind"), readMs = 50_000)
+            d.has("playlist") -> server.ask("playlist", "id" to d.optInt("playlist"))
+            else -> server.ask("album", "album" to d.optInt("album"))
+        }
+        val tracks = r.all("tracks")
+        return Songs(tracks.map { Song(uriOf(it), it.optString("title"), it.optString("artist"), it) }, tracks.firstOrNull()?.let(::pictureOf), null)
+    }
+
+    override fun albums(artist: MusicItem, player: String): List<MusicItem> {
+        val service = artist.data?.optJSONObject("service")
+            ?: return server.ask("albums", "artist" to artist.name, "order" to "year", "limit" to 1000).all("albums").map(::album)
+        return server.ask("services-artist", "uri" to service.optString("uri"), readMs = 50_000).all("albums").map(::offer)
+    }
+
+    // ---------- the players ----------
+
+    override fun players(): List<MusicPlayer> {
+        val zones = server.ask("zones").all("zones")
+        wireless = zones.filter { it.optString("kind").isNotEmpty() }.map { it.optString("id") }.toSet()
+        return zones.filter { it.optBoolean("on") && it.optBoolean("available") }
+            .map { MusicPlayer(it.optString("id"), it.optString("name").ifBlank { if (it.optString("id").isEmpty()) Magnus.STREAMER else it.optString("device") }, it.optString("state")) }
+    }
+
+    override fun choose(player: MusicPlayer) = MagnusServer.setZone(ctx, player.id, player.name)
+
+    override fun transfer(from: String, to: String) {
+        server.ask("zone-move", "from" to from, "to" to to)
+    }
+
+    // ---------- playing ----------
+
+    /** What the server's "play" and "add" want for [item]. */
+    private fun what(item: MusicItem): Array<Pair<String, Any?>> {
+        val d = item.data ?: JSONObject()
+        val path = d.optString("path")
+        return when {
+            d.has("station") -> arrayOf("station" to d.optJSONObject("station"))
+            d.has("service") && !d.has("path") -> arrayOf("service" to d.optJSONObject("service"))
+            path.startsWith("service:") -> arrayOf("service" to JSONObject().put("uri", path.removePrefix("service:")).put("kind", "track"))
+            path.isNotEmpty() -> arrayOf("paths" to JSONArray().put(path))
+            d.has("playlist") -> arrayOf("playlist" to d.optInt("playlist"))
+            item.type == "artist" -> arrayOf("paths" to JSONArray(pathsOf(item)))
+            else -> arrayOf("album" to d.optInt("album"))
+        }
+    }
+
+    /** An artist's own tracks: whole albums of theirs, and only their songs from the albums of others. */
+    private fun pathsOf(artist: MusicItem): List<String> {
+        val out = ArrayList<String>()
+        for (a in server.ask("albums", "artist" to artist.name, "order" to "year", "limit" to 200).all("albums")) {
+            val own = a.optString("artist").contains(artist.name, true)
+            server.ask("album", "album" to a.optInt("id")).all("tracks")
+                .filter { own || it.optString("artist").contains(artist.name, true) }.mapTo(out) { it.optString("path") }
+            if (out.size >= MOST) break
+        }
+        if (out.isEmpty()) throw MusicTrouble("There is nothing to play in it.")
+        return out.take(MOST)
+    }
+
+    override fun play(player: String, item: MusicItem, enqueue: String, radio: Boolean, shuffle: Boolean?) {
+        val service = item.data?.optJSONObject("service")
+        if (item.type == "artist" && service != null && !radio) return playOffered(player, service, enqueue)
+        val what: Array<Pair<String, Any?>> = if (radio) {
+            // music like an album: the one the song is on, or the first of the artist
+            val album = item.data?.let { if (it.has("album_id")) it.optInt("album_id") else it.optInt("album") } ?: 0
+            if (album <= 0) throw MusicTrouble("This works only with the music of your own library.")
+            arrayOf("similar" to album)
+        } else what(item)
+        if (enqueue == "replace") server.ask("play", *what, "shuffle" to (if (shuffle == true) "all" else false), "zone" to player, readMs = 60_000)
+        else server.ask("add", *what, "where" to (if (enqueue == "next") "next" else null), "zone" to player, readMs = 60_000)
+    }
+
+    /** What is heard most of an artist of a streaming service. The server takes such songs one by one. */
+    private fun playOffered(player: String, artist: JSONObject, enqueue: String) {
+        val tracks = server.ask("services-artist", "uri" to artist.optString("uri"), readMs = 50_000).all("tracks").map(::track)
+        if (tracks.isEmpty()) throw MusicTrouble("There is nothing to play in it.")
+        // "next" puts each one straight after what plays: the last one first keeps their order
+        if (enqueue == "next") tracks.reversed().forEach { play(player, it, "next", false, null) }
+        else tracks.forEachIndexed { i, t -> play(player, t, if (i == 0) enqueue else "add", false, null) }
+    }
+
+    override fun playFrom(player: String, from: MusicItem, song: Song, index: Int) {
+        server.ask("play", *what(from), "index" to index, "shuffle" to false, "zone" to player, readMs = 60_000)
+    }
+
+    override fun command(player: String, command: MusicCommand, playing: Boolean) {
+        when (command) {
+            MusicCommand.TOGGLE -> server.ask(if (playing) "pause" else "resume", "zone" to player)
+            MusicCommand.NEXT -> server.ask("next", "zone" to player)
+            MusicCommand.PREVIOUS -> server.ask("previous", "zone" to player)
+            MusicCommand.VOLUME_UP, MusicCommand.VOLUME_DOWN -> {
+                if (player !in wireless) return
+                val level = server.ask("volume", "zone" to player).optInt("volume")
+                val by = if (command == MusicCommand.VOLUME_UP) STEP else -STEP
+                server.ask("volume", "zone" to player, "level" to (level + by).coerceIn(0, 100))
+            }
+        }
+    }
+
+    // ---------- what plays ----------
+
+    private var queueOf = ""
+    private var queued: List<JSONObject> = emptyList()
+
+    /** The queue, read again only when the server says that it changed. */
+    @Synchronized
+    private fun waiting(player: String, version: Long): List<JSONObject> {
+        val key = "$player|$version"
+        if (queueOf != key) {
+            val r = server.ask("queue", "zone" to player)
+            queued = r.all("tracks")
+            queueOf = "$player|${r.optLong("queue_version", version)}"
+        }
+        return queued
+    }
+
+    private var waveOf = ""
+    private var wave = FloatArray(0)
+
+    @Synchronized
+    private fun waveOf(path: String): FloatArray {
+        if (path.startsWith("radio:") || path.startsWith("service:")) return FloatArray(0)
+        if (waveOf != path) {
+            wave = try { Magnus.wave(server.ask("wave", "path" to path).optString("wave")) } catch (e: MusicTrouble) { FloatArray(0) }
+            waveOf = path
+        }
+        return wave
+    }
+
+    override fun now(player: String): NowPlaying? = now(player, whole = true)
+
+    /** [whole] false: without the next song and the track's peaks, for the home screen's card. */
+    fun now(player: String, whole: Boolean): NowPlaying? {
+        val s = server.ask("state", "zone" to player)
+        val t = s.optJSONObject("track") ?: return null
+        val live = s.optBoolean("live")
+        // a station says what it plays; its own name takes the artist's place then
+        val said = if (live) s.optString("title") else ""
+        val id = t.optInt("album_id")
+        val next = if (whole) Magnus.next(s, waiting(player, s.optLong("queue_version"))) else null
+        return NowPlaying(
+            playing = s.optString("state") == "playing",
+            title = said.ifBlank { t.optString("title") },
+            artist = if (live) (if (said.isBlank()) "" else t.optString("title")) else t.optString("artist"),
+            album = if (live) "" else t.optString("album"),
+            uri = uriOf(t),
+            albumItem = if (id > 0 && !live) MusicItem("magnus:album/$id", "album", t.optString("album"), t.optString("artist"), pictureOf(t), JSONObject().put("album", id)) else null,
+            picture = pictureOf(t),
+            duration = if (live) 0.0 else t.optDouble("length", 0.0),
+            elapsed = s.optDouble("second", 0.0),
+            quality = Magnus.quality(t),
+            way = Magnus.way(s),
+            next = next?.let { n -> listOf(n.optString("title"), n.optString("artist")).filter { it.isNotBlank() }.joinToString(" · ") } ?: "",
+            wave = if (whole) waveOf(t.optString("path")) else FloatArray(0),
+            volume = player in wireless,
+            trouble = s.optString("error"),
+            active = s.optString("state") == "playing" || s.optString("state") == "paused",
+        )
+    }
+
+    override fun queue(player: String): List<Waiting> {
+        val s = server.ask("state", "zone" to player)
+        val at = s.optInt("index")
+        return waiting(player, s.optLong("queue_version")).drop(at + 1).take(100)
+            .map { Waiting(it.optLong("qid").toString(), it.optString("title"), it.optString("artist")) }
+    }
+
+    override fun jump(player: String, to: Waiting) {
+        server.ask("jump", "qid" to to.id.toLong(), "zone" to player)
+    }
+
+    override fun bitmap(url: String, width: Int, readMs: Int): Bitmap? =
+        if (url.startsWith("http")) Pictures.web(url, width, readMs) else server.picture(url, width, readMs)
+}

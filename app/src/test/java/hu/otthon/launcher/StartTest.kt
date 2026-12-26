@@ -244,7 +244,7 @@ class StartTest {
     fun settingsEveryPage() {
         val pages = listOf("home", "look", "kids", "smart", "media", "music", "photos", "games", "storage", "remote", "system", "about")
         val subs = listOf("buttons", "favorites", "status", "scenes", "nowplaying", "inputs", "reco", "clock",
-            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps", "storage", "music")
+            "ha", "dashboard", "today", "notify", "cameras", "qlights", "kidsapps", "storage", "music", "magnus")
         for (p in pages) {
             val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("page", p)).setup()
             idle()

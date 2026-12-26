@@ -1,6 +1,7 @@
 package hu.otthon.launcher.settings
 
 import android.content.Intent
+import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.AllAppsActivity
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
@@ -57,7 +58,8 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             HomeSlots.PHOTOS -> if (!hu.otthon.launcher.photos.Photos.ready(this)) "Shows once the photo server is connected (Settings › Photos)" else null
             HomeSlots.GAMES -> if (!Games.found(this)) "Shows once the Games folder has games" else null
             HomeSlots.CAMERAS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.cameras.isEmpty()) "Shows once cameras are chosen" else null
-            HomeSlots.MUSIC, HomeSlots.DASHBOARD, HomeSlots.TODAY -> if (!cfg.haEnabled) "Needs Home Assistant" else null
+            HomeSlots.MUSIC -> if (MusicSystem.current(this, cfg) == null) "Needs Magnus or Music Assistant" else null
+            HomeSlots.DASHBOARD, HomeSlots.TODAY -> if (!cfg.haEnabled) "Needs Home Assistant" else null
             HomeSlots.STATUS -> if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.isEmpty() && !(cfg.weatherChip && cfg.weather != null)) "Empty: the dashboard button shows instead" else null
             else -> null
         }
@@ -190,7 +192,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("Home Assistant values at the top right, such as a temperature.")
             go("scenes", "Quick actions", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.scenes.size == 1) "1 item" else "${cfg.scenes.size} items")
             note("Home Assistant scenes and switches in the bottom right corner.")
-            go("nowplaying", "Now playing card", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.nowPlaying != null) cfg.nowPlayingLabel else "None")
+            go("nowplaying", "Now playing card", if (cfg.haEnabled && cfg.nowPlaying != null) cfg.nowPlayingLabel else MusicSystem.current(this, cfg)?.title ?: if (!cfg.haEnabled) "Needs Home Assistant" else "None")
             note("A card below the clock while music plays, with play and pause.")
             val inputs = Inputs.all(this)
             go("inputs", "Inputs", if (inputs.isEmpty()) "None" else "${inputs.count { it.id !in cfg.inputsHidden }} / ${inputs.size}")

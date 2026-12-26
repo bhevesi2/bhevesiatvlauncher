@@ -1,0 +1,304 @@
+package hu.otthon.launcher
+
+import android.content.Intent
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config as Sdk
+import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.base.ConfigStore
+import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.music.MagnusServer
+import hu.otthon.launcher.music.MagnusSource
+import hu.otthon.launcher.music.MusicCommand
+import hu.otthon.launcher.music.MusicSystem
+import hu.otthon.launcher.music.MusicTrouble
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
+
+/**
+ * The music screen on both music systems, against small stand-ins for them: a Magnus server and a
+ * Home Assistant with Music Assistant.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Sdk(sdk = [28, 34], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class MusicTest {
+    private val ctx get() = RuntimeEnvironment.getApplication()
+    private val servers = ArrayList<ServerSocket>()
+
+    @After
+    fun close() = servers.forEach { it.close() }
+
+    /** Answers every request with code and text. */
+    private fun serve(answer: (path: String, body: String, headers: String) -> Pair<Int, String>): String {
+        val s = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { servers.add(it) }
+        thread(isDaemon = true) {
+            while (!s.isClosed) {
+                val c = try { s.accept() } catch (e: Exception) { return@thread }
+                thread(isDaemon = true) {
+                    try {
+                        c.use {
+                            val inp = c.getInputStream()
+                            val head = StringBuilder()
+                            while (!head.endsWith("\r\n\r\n")) { val b = inp.read(); if (b < 0) return@thread; head.append(b.toChar()) }
+                            val size = Regex("(?i)content-length: (\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                            val body = ByteArray(size)
+                            var at = 0
+                            while (at < size) { val n = inp.read(body, at, size - at); if (n < 0) break; at += n }
+                            val (code, text) = answer(head.split(" ")[1], String(body), head.toString())
+                            val out = text.toByteArray()
+                            c.getOutputStream().write("HTTP/1.1 $code X\r\nContent-Type: application/json\r\nContent-Length: ${out.size}\r\nConnection: close\r\n\r\n".toByteArray() + out)
+                        }
+                    } catch (e: Exception) { }
+                }
+            }
+        }
+        return "http://127.0.0.1:${s.localPort}"
+    }
+
+    /** What the screens ask on their own threads, asked here. */
+    private fun <T> away(work: () -> T): T {
+        val t = FutureTask(work)
+        thread { t.run() }
+        return try { t.get() } catch (e: ExecutionException) { throw e.cause!! }
+    }
+
+    private fun until(what: String, met: () -> Boolean) {
+        val end = System.nanoTime() + 15_000_000_000L
+        while (System.nanoTime() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (met()) return
+            Thread.sleep(20)
+        }
+        fail("did not happen: $what")
+    }
+
+    private fun texts(v: View): List<String> = when (v) {
+        is TextView -> if (v.visibility == View.VISIBLE) listOf(v.text.toString()) else emptyList()
+        is ViewGroup -> if (v.visibility != View.VISIBLE) emptyList() else (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    private fun MaActivity.says(text: String) = texts(window.decorView).any { text in it }
+
+    // ---------- the stand-ins ----------
+
+    private val asked = CopyOnWriteArrayList<JSONObject>()
+    @Volatile private var playing = true
+    @Volatile private var known = true
+
+    private fun magnus(): String = serve { path, body, headers ->
+        val track = """{"path": "nas/a/1.flac", "title": "So What", "artist": "Miles Davis", "album": "Kind of Blue", "album_id": 7, "length": 240.0, "kind": "FLAC", "detail": "96 kHz / 24 bit", "qid": 1}"""
+        val after = """{"path": "nas/a/2.flac", "title": "Blue in Green", "artist": "Miles Davis", "album_id": 7, "length": 200.0, "qid": 2}"""
+        val album = """{"id": 7, "title": "Kind of Blue", "artist": "Miles Davis", "art": "1"}"""
+        when {
+            path == "/api/hello" -> 200 to """{"ok": true, "magnus": 1, "name": "Magnus", "id": "m1", "port": 5580}"""
+            path == "/api/pair" -> 200 to if (JSONObject(body).optString("code") == "123456") """{"ok": true, "token": "key", "id": "m1", "name": "Magnus"}"""
+                else """{"ok": false, "message": "This is not the code on the core's web page."}"""
+            path != "/api/do" -> 404 to ""
+            !known || "Bearer key" !in headers -> 401 to """{"ok": false}"""
+            else -> {
+                val d = JSONObject(body).also { asked.add(it) }
+                200 to when (d.optString("op")) {
+                    "zones" -> """{"ok": true, "zones": [{"id": "", "name": "", "kind": "", "on": true, "available": true, "state": "playing"},
+                        {"id": "k", "name": "Kitchen", "kind": "cast", "on": true, "available": true, "state": "stopped"}, {"id": "x", "name": "Gone", "kind": "", "on": true, "available": false}]}"""
+                    "home" -> """{"ok": true, "lately": [$album], "picks": [$album], "new": [$album]}"""
+                    "albums" -> """{"ok": true, "albums": [$album], "total": 1}"""
+                    "album" -> """{"ok": true, "tracks": [$track, $after]}"""
+                    "queue" -> """{"ok": true, "tracks": [$track, $after], "queue_version": 3}"""
+                    "state" -> """{"ok": true, "state": "${if (playing) "playing" else "paused"}", "index": 0, "second": 12.0, "track": $track, "queue_version": 3, "path": {"exact": true, "work": ""}}"""
+                    "wave" -> """{"ok": true, "wave": "10ff8040"}"""
+                    "pause" -> { playing = false; """{"ok": true}""" }
+                    "resume" -> { playing = true; """{"ok": true}""" }
+                    "volume" -> """{"ok": true, "volume": 98}"""
+                    "radio" -> """{"ok": false, "message": "Information from the internet is switched off in the settings."}"""
+                    else -> """{"ok": true}"""
+                }
+            }
+        }
+    }
+
+    private fun homeAssistant(): String = serve { path, body, _ ->
+        val d = try { JSONObject(body) } catch (e: Exception) { JSONObject() }
+        d.put("asked", path)
+        asked.add(d)
+        val item = """{"media_type": "album", "uri": "library://album/1", "name": "Dark Side", "artists": [{"name": "Pink Floyd"}]}"""
+        when {
+            path == "/api/template" && "config_entry_id" in body -> 200 to "entry1"
+            path == "/api/template" && "namespace" in body -> 200 to """[["media_player.room", "Room", "playing", ""]]"""
+            path.startsWith("/api/states/") -> 200 to """{"state": "playing", "attributes": {}}"""
+            "get_library" in path -> 200 to """{"service_response": {"items": [$item]}}"""
+            "get_queue" in path -> 200 to """{"service_response": {"media_player.room": {"elapsed_time": 5, "current_item": {"duration": 200,
+                "stream_details": {"content_type": "flac", "sample_rate": 44100, "bit_depth": 16},
+                "media_item": {"name": "Time", "uri": "library://track/4", "artists": [{"name": "Pink Floyd"}], "album": {"name": "Dark Side", "uri": "library://album/1"}}},
+                "next_item": {"media_item": {"name": "Money", "artists": [{"name": "Pink Floyd"}]}}}}}"""
+            "browse_media" in path -> 200 to """{"service_response": {"media_player.room": {"children": [{"title": "Pink Floyd - Time", "media_content_id": "library://track/4"}]}}}"""
+            path.startsWith("/api/services/") -> 200 to "[]"
+            else -> 404 to ""
+        }
+    }
+
+    private fun connect(): MagnusSource {
+        val url = magnus()
+        away { MagnusServer.pair(ctx, MagnusServer.at(url), "123456", "Test TV") }
+        return MusicSystem.MAGNUS.source(ctx, Config.load(ctx)) as MagnusSource
+    }
+
+    // ---------- Magnus ----------
+
+    @Test
+    fun theCodeLetsThisTvIn() {
+        val url = magnus()
+        val there = away { MagnusServer.at(url) }
+        assertEquals("Magnus", there.name)
+        try { away { MagnusServer.pair(ctx, there, "000000", "Test TV") }; fail() } catch (e: MusicTrouble) { assertTrue("code" in e.message!!) }
+        assertFalse(MagnusServer.paired(ctx))
+        assertNull(MusicSystem.current(ctx, Config.load(ctx)))
+        away { MagnusServer.pair(ctx, there, "123456", "Test TV") }
+        assertTrue(MagnusServer.paired(ctx))
+        // works without Home Assistant
+        assertEquals(MusicSystem.MAGNUS, MusicSystem.current(ctx, Config.load(ctx)))
+        // the key is not among the settings that are copied and sent about
+        assertFalse(Prefs.of(ctx).all.values.any { it == "key" })
+    }
+
+    @Test
+    fun removedOnTheServer() {
+        val s = connect()
+        known = false
+        try { away { s.players() }; fail() } catch (e: MusicTrouble) { assertTrue("removed" in e.message!!) }
+        assertFalse(MagnusServer.paired(ctx))
+    }
+
+    @Test
+    fun commands() {
+        val s = connect()
+        assertEquals(listOf("Magnus Fluvius", "Kitchen"), away { s.players() }.map { it.name })
+        fun last(op: String) = asked.last { it.optString("op") == op }
+        away { s.command("k", MusicCommand.VOLUME_UP, true) }
+        assertEquals(100, last("volume").getInt("level"))
+        // the streamer has no volume of its own: nothing is asked of it
+        asked.clear()
+        away { s.command("", MusicCommand.VOLUME_UP, true) }
+        assertTrue(asked.isEmpty())
+        val album = away { s.list("album", 0) }.items.single()
+        away { s.playFrom("k", album, s.songs(album, "k").songs[1], 1) }
+        assertEquals(7, last("play").getInt("album"))
+        assertEquals(1, last("play").getInt("index"))
+        assertEquals("k", last("play").getString("zone"))
+        away { s.play("", album, "next", false, null) }
+        assertEquals("next", last("add").getString("where"))
+        val n = away { s.now("") }!!
+        assertEquals("FLAC · 96 kHz · 24 bit", n.quality)
+        assertEquals("Bit-perfect", n.way)
+        assertEquals("Blue in Green · Miles Davis", n.next)
+        assertEquals(4, n.wave.size)
+        // the internet part of the server is off: the rest of the home tab is there all the same
+        assertTrue(away { s.home() }.first { it.title == "Radio" }.items.isEmpty())
+    }
+
+    @Test
+    fun theScreenOnMagnus() {
+        // with everything a TV with enough memory gets
+        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        connect()
+        val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
+        val a = c.get()
+        until("the song is shown") { a.says("So What") && a.says("Bit-perfect") && a.says("FLAC · 96 kHz · 24 bit") }
+        // OK on the page stops the music
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        until("paused") { asked.any { it.optString("op") == "pause" } }
+        for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, KeyEvent.KEYCODE_BACK))
+        until("the library") { a.says("Picked for today") && a.says("Kind of Blue") }
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theCardOnTheHomeScreen() {
+        connect()
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        until("the card") { c.get().np.npMagnus?.title == "So What" && c.get().np.shows() }
+        c.get().np.togglePlay()
+        until("paused") { asked.any { it.optString("op") == "pause" } }
+        c.pause().stop().destroy()
+    }
+
+    // ---------- Music Assistant ----------
+
+    private fun withHome() {
+        val url = homeAssistant()
+        ConfigStore.edit(ctx) { it.put("ha_url", url).put("ha_token", "test") }
+    }
+
+    @Test
+    fun theScreenOnMusicAssistant() {
+        withHome()
+        val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
+        val a = c.get()
+        until("the song is shown") { a.says("Time") && a.says("FLAC · 44.1 kHz · 16 bit") }
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+        until("skipped") { asked.any { it.optString("asked").endsWith("media_player/media_next_track") && it.optString("entity_id") == "media_player.room" } }
+        for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, KeyEvent.KEYCODE_BACK))
+        until("the library") { a.says("Recently played") && a.says("Dark Side") }
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun songsOfMusicAssistant() {
+        withHome()
+        val s = MusicSystem.ASSISTANT.source(ctx, Config.load(ctx))!!
+        assertEquals("media_player.room", away { s.connect() }!!.id)
+        val album = away { s.home() }.first().items.single()
+        val song = away { s.songs(album, "media_player.room") }.songs.single()
+        assertEquals("Time" to "Pink Floyd", song.title to song.artist)
+        away { s.playFrom("media_player.room", album, song, 0) }
+        assertEquals("library://track/4", asked.last { it.has("start_item") }.getString("start_item"))
+    }
+
+    /** Home Assistant away for a moment: the way to the music screen stays. */
+    @Test
+    fun noAnswerIsNotNoMusicAssistant() {
+        ConfigStore.edit(ctx) { it.put("ha_url", "http://127.0.0.1:1").put("ha_token", "test") }
+        val c = Robolectric.buildActivity(MaActivity::class.java).setup()
+        until("it says so") { c.get().says("Music Assistant did not answer.") }
+        assertEquals(MusicSystem.ASSISTANT, MusicSystem.current(ctx, Config.load(ctx)))
+        c.pause().stop().destroy()
+    }
+
+    // ---------- both ----------
+
+    @Test
+    fun theChoiceIsKept() {
+        withHome()
+        assertEquals(MusicSystem.ASSISTANT, MusicSystem.current(ctx, Config.load(ctx)))
+        connect()
+        val cfg = Config.load(ctx)
+        // the one just connected is the one wanted
+        assertEquals(MusicSystem.MAGNUS, MusicSystem.current(ctx, cfg))
+        MusicSystem.choose(ctx, MusicSystem.ASSISTANT)
+        assertEquals(MusicSystem.ASSISTANT, MusicSystem.current(ctx, cfg))
+        MusicSystem.choose(ctx, MusicSystem.MAGNUS)
+        MagnusServer.forget(ctx)
+        // gone: the other one is left
+        assertEquals(MusicSystem.ASSISTANT, MusicSystem.current(ctx, cfg))
+    }
+}
