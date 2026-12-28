@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config as Sdk
+import org.robolectric.annotation.GraphicsMode
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.base.Prefs
@@ -28,6 +29,7 @@ import hu.otthon.launcher.music.MagnusSource
 import hu.otthon.launcher.music.MusicCommand
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.music.MusicTrouble
+import hu.otthon.launcher.music.NowPage
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -229,6 +231,39 @@ class MusicTest {
         until("paused") { asked.any { it.optString("op") == "pause" } }
         for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, KeyEvent.KEYCODE_BACK))
         until("the library") { a.says("Picked for today") && a.says("Kind of Blue") }
+        c.pause().stop().destroy()
+    }
+
+    /** The controls go after a while, and the cursor's light plate goes with them (it once stayed, an empty white square). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun nothingIsLeftOfTheControls() {
+        connect()
+        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
+        val a = c.get()
+        until("the song is shown") { a.says("So What") }
+        c.windowFocusChanged(true)
+        val root = a.window.decorView
+        fun page(v: View): NowPage? = v as? NowPage ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { page(g.getChildAt(it)) } }
+        val p = page(root)!!
+        p.play.requestFocus()
+        /** How light the corner of the play button is, beside its picture. */
+        fun light(): Float {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+            root.viewTreeObserver.dispatchOnPreDraw()
+            val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(b))
+            val at = IntArray(2).also { p.play.getLocationInWindow(it) }
+            return android.graphics.Color.luminance(b.getPixel(at[0] + p.play.width / 2, at[1] + p.play.height / 8))
+        }
+        assertTrue("the cursor is on the button", p.play.isFocused && light() > 0.6f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(9))
+        assertTrue(p.hushed)
+        assertTrue("nothing is left of it", light() < 0.2f)
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("and it comes back", !p.hushed && light() > 0.6f)
         c.pause().stop().destroy()
     }
 

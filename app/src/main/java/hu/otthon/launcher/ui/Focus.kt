@@ -182,6 +182,8 @@ class FocusGlide private constructor(private val host: View) {
     private var fromColor = 0
     private var nowColor = 0
     private var nowLights = true
+    /** How much of the target is there: controls that fade out as a group take the cursor with them. */
+    private var fade = 1f
     private val from = RectF()
     private val to = RectF()
     private val now = RectF()
@@ -343,6 +345,17 @@ class FocusGlide private constructor(private val host: View) {
         host.invalidate()
     }
 
+    /** What the groups around [v] leave of it, up to the host: the cursor is drawn outside of them. */
+    private fun fadeOf(v: View): Float {
+        var f = 1f
+        var p = v.parent as? View
+        while (p != null && p !== host) {
+            f *= p.alpha
+            p = p.parent as? View
+        }
+        return f
+    }
+
     /** Runs before every frame: follows the target while it scrolls, zooms or is glided to. */
     private fun track() {
         val v = target ?: return
@@ -367,6 +380,11 @@ class FocusGlide private constructor(private val host: View) {
         val bt = from.bottom + (to.bottom - from.bottom) * k
         val rad = fromRadius + (toRadius - fromRadius) * k
         var changed = false
+        val there = fadeOf(v)
+        if (there != fade) {
+            fade = there
+            changed = true
+        }
 
         // glow or light fill, blended while the cursor moves between the two kinds
         if (nowLights != s.lights) {
@@ -450,12 +468,12 @@ class FocusGlide private constructor(private val host: View) {
     private inner class Layer(private val base: Drawable?) : Drawable() {
         override fun draw(canvas: Canvas) {
             base?.draw(canvas)
-            if (!shown || now.isEmpty) return
+            if (!shown || now.isEmpty || fade <= 0f) return
             val mask = glowMask
             if (nowGlow > 0f && festive && nowLights) {
                 val save = canvas.save()
                 if (clipped) canvas.clipRect(clip.left - margin, clip.top - margin, clip.right + margin, clip.bottom + margin)
-                drawLights(canvas, nowGlow)
+                drawLights(canvas, nowGlow * fade)
                 canvas.restoreToCount(save)
                 // keep twinkling, at a pace that is kind to the TV
                 host.postInvalidateDelayed(if (LowRam.on) 120L else 40L)
@@ -465,14 +483,14 @@ class FocusGlide private constructor(private val host: View) {
                 if (clipped) canvas.clipRect(clip.left - margin, clip.top - margin, clip.right + margin, clip.bottom + margin)
                 glowRect.set(now)
                 glowRect.inset(-margin, -margin)
-                glowPaint.color = (nowColor and 0x00FFFFFF) or ((nowGlow * 0xE6).toInt() shl 24)
+                glowPaint.color = (nowColor and 0x00FFFFFF) or ((nowGlow * fade * 0xE6).toInt() shl 24)
                 canvas.drawBitmap(mask, null, glowRect, glowPaint)
                 canvas.restoreToCount(save)
             }
             if (nowGlow < 1f) {
                 val save = canvas.save()
                 if (clipped) canvas.clipRect(clip)
-                paint.alpha = ((1f - nowGlow) * 255).toInt()
+                paint.alpha = ((1f - nowGlow) * fade * 255).toInt()
                 canvas.drawRoundRect(now, nowRadius, nowRadius, paint)
                 canvas.restoreToCount(save)
             }
