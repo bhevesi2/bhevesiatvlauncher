@@ -239,7 +239,8 @@ class MusicTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun nothingIsLeftOfTheControls() {
         connect()
-        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        // without the photo's slow drift: that long animation makes the test's clock run ahead, past the controls
+        ConfigStore.edit(ctx) { it.put("performance", "low") }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
         val a = c.get()
@@ -249,6 +250,8 @@ class MusicTest {
         fun page(v: View): NowPage? = v as? NowPage ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { page(g.getChildAt(it)) } }
         val p = page(root)!!
         p.play.requestFocus()
+        // the photo behind it comes from the internet, or not: here always
+        p.photo("Miles Davis", "test", android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF805030.toInt()) })
         /** How light the corner of the play button is, beside its picture. */
         fun light(): Float {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
