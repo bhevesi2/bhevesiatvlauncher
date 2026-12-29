@@ -43,6 +43,9 @@ import java.util.Date
 class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Boolean, private val does: Does) : FrameLayout(ctx) {
     interface Does {
         fun command(command: MusicCommand)
+        /** To this second of the song. */
+        fun seek(second: Double)
+        fun favourite()
         fun album()
         fun queue()
         fun players()
@@ -77,6 +80,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private val next = ctx.label("", 14f, C.TEXT3)
     private val down = round(null, "Volume down") { does.command(MusicCommand.VOLUME_DOWN) }.apply { setImageDrawable(volumeIcon(false)) }
     private val up = round(null, "Volume up") { does.command(MusicCommand.VOLUME_UP) }.apply { setImageDrawable(volumeIcon(true)) }
+    private val heart = round(R.drawable.ic_heart, "Favourite") { does.favourite() }
     private val toAlbum = ctx.pill("Album", null) { does.album() }
     private val toQueue = ctx.pill("Queue", null) { does.queue() }
     private val toPlayer = ctx.pill("Choose a player", R.drawable.ic_speaker) { does.players() }
@@ -152,7 +156,8 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         put(round(R.drawable.ic_prev, "Previous") { does.command(MusicCommand.PREVIOUS) }, 40f)
         put(play, 52f)
         put(round(R.drawable.ic_next, "Next") { does.command(MusicCommand.NEXT) }, 40f)
-        put(down, 36f, 16f)
+        put(heart, 36f, 16f)
+        put(down, 36f)
         put(up, 36f)
         for ((i, p) in listOf(toPlayer, toQueue, toAlbum).withIndex()) {
             p.maxLines = 1
@@ -185,7 +190,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     // ---------- what is shown ----------
 
     /** [cover]: its picture, when it has come; [player]: where it plays; [queue]: there is one to look at. */
-    fun show(now: NowPlaying?, cover: Bitmap?, player: String, queue: Boolean) {
+    fun show(now: NowPlaying?, cover: Bitmap?, player: String, queue: Boolean, favourite: Boolean? = null) {
         val was = this.now
         this.now = now
         toPlayer.text = player.ifBlank { "Choose a player" }
@@ -193,6 +198,9 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         toAlbum.visibility = if (now?.albumItem != null) View.VISIBLE else View.GONE
         val loud = if (now == null || now.volume) View.VISIBLE else View.GONE
         // a control about to go must not take the focus with it
+        heart.setImageResource(if (favourite == true) R.drawable.ic_heart_on else R.drawable.ic_heart)
+        if (heart.isFocused && favourite == null) play.requestFocus()
+        heart.visibility = if (favourite != null && now != null) View.VISIBLE else View.GONE
         for (v in listOf(down, up, toQueue, toAlbum)) if (v.isFocused && (if (v === down || v === up) loud else v.visibility) != View.VISIBLE) play.requestFocus()
         down.visibility = loud
         up.visibility = loud
@@ -215,6 +223,8 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
             return
         }
         artist.maxLines = 1
+        if (was?.uri != now.uri) seekTo = -1.0
+        if (line.isFocused && now.duration <= 0) play.requestFocus()
         if (was != null && was.title != now.title && Motion.level != Motion.OFF) for ((i, v) in listOf(title, artist, album).withIndex()) {
             v.alpha = 0f
             v.animate().alpha(1f).setStartDelay(i * 60L).setDuration(420).start()
@@ -300,7 +310,8 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         content.translationY = context.dp((step / 5 % 3) * 3f - 3f).toFloat()
         val n = now ?: return
         if (n.duration <= 0) return
-        val at = n.position()
+        // moved by hand and not yet heard there: the place chosen
+        val at = if (seekTo >= 0) seekTo else n.position()
         elapsed.text = clock(at)
         total.text = clock(n.duration)
         line.at = (at / n.duration).toFloat()
@@ -310,6 +321,33 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         val t = s.toInt()
         return if (t >= 3600) "${t / 3600}:${(t / 60 % 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}"
         else "${t / 60}:${(t % 60).toString().padStart(2, '0')}"
+    }
+
+    // ---------- to another place in the song ----------
+
+    /** Where ◀ ▶ on the line have got to (seconds); the song jumps there when they stop. -1: nowhere. */
+    private var seekTo = -1.0
+    private val seekNow = Runnable {
+        if (seekTo >= 0) does.seek(seekTo)
+        // the player tells the new place in a moment
+        removeCallbacks(seekDone)
+        postDelayed(seekDone, 1500)
+    }
+    private val seekDone = Runnable { seekTo = -1.0 }
+
+    private fun seek(e: KeyEvent): Boolean {
+        val n = now ?: return false
+        val forward = when (e.keyCode) { KeyEvent.KEYCODE_DPAD_RIGHT -> true; KeyEvent.KEYCODE_DPAD_LEFT -> false; else -> return false }
+        if (!line.isFocused || n.duration <= 0) return false
+        if (e.action == KeyEvent.ACTION_DOWN) {
+            removeCallbacks(seekDone)
+            val step = if (e.repeatCount > 8) 30.0 else 10.0
+            seekTo = ((if (seekTo >= 0) seekTo else n.position()) + (if (forward) step else -step)).coerceIn(0.0, maxOf(0.0, n.duration - 2))
+            tick()
+        }
+        removeCallbacks(seekNow)
+        postDelayed(seekNow, 600)
+        return true
     }
 
     // ---------- the controls come and go ----------
@@ -345,12 +383,15 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         val arrow = e.keyCode in intArrayOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         val hidden = hushed
         if (e.action == KeyEvent.ACTION_DOWN && e.keyCode != KeyEvent.KEYCODE_BACK) wake()
-        return hidden && arrow
+        if (hidden && arrow) return true
+        return seek(e)
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(quiet)
+        removeCallbacks(seekNow)
+        removeCallbacks(seekDone)
     }
 }
 
@@ -394,6 +435,20 @@ private class PeakLine(ctx: Context) : View(ctx) {
             invalidate()
         }
 
+    init {
+        // ◀ ▶ on it move about in the song
+        isFocusable = true
+        contentDescription = "Place in the song"
+        setOnFocusChangeListener { _, _ -> invalidate() }
+    }
+
+    /** With the cursor on it, a knob stands at the place. */
+    private fun knob(c: Canvas, x: Float) {
+        if (!isFocused) return
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(x - thick, 0f, x + thick, height.toFloat(), thick, thick, p)
+    }
+
     fun set(w: FloatArray) {
         if (w === wave) return
         wave = w
@@ -415,6 +470,7 @@ private class PeakLine(ctx: Context) : View(ctx) {
             c.drawRoundRect(0f, mid - thick, width.toFloat(), mid + thick, thick, thick, p)
             p.color = color
             c.drawRoundRect(0f, mid - thick, maxOf(x, 2 * thick), mid + thick, thick, thick, p)
+            knob(c, x)
             return
         }
         for (i in bars.indices) {
@@ -423,6 +479,7 @@ private class PeakLine(ctx: Context) : View(ctx) {
             p.color = if (left < x) color else 0x4DFFFFFF
             c.drawRoundRect(left, mid - h, left + thick, mid + h, thick / 2, thick / 2, p)
         }
+        knob(c, x)
     }
 }
 

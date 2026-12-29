@@ -12,12 +12,17 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 
-/** A poster in the library: the picture, or the title on a coloured card until the picture comes. */
-class PosterCard(ctx: Context, val title: MediaLib.Title) : FrameLayout(ctx) {
+/**
+ * A poster in the library: the picture, or the title on a coloured card until the picture comes.
+ * [wide]: a scene of it instead (the row to continue from), with its title and what is left of it below.
+ */
+class PosterCard(ctx: Context, val title: MediaLib.Title, val wide: Boolean = false) : FrameLayout(ctx) {
+    /** The picture it shows. */
+    val picture: String? get() = if (wide) title.backdrop ?: title.poster else title.poster
     /** Its picture has been asked for (once is enough). */
     var asked = false
     private val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val name = ctx.label(title.title, 11f, C.TEXT, bold = true).apply {
+    private val name = ctx.label(title.title, 13f, C.TEXT, bold = true).apply {
         gravity = Gravity.CENTER
         setPadding(ctx.dp(8f), 0, ctx.dp(8f), 0)
     }
@@ -35,10 +40,23 @@ class PosterCard(ctx: Context, val title: MediaLib.Title) : FrameLayout(ctx) {
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         addView(name, LayoutParams(-1, -1))
         addView(image, LayoutParams(-1, -1))
+        if (wide) {
+            name.visibility = View.GONE
+            val words = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM
+                setPadding(ctx.dp(12f), 0, ctx.dp(12f), ctx.dp(11f))
+                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x66000000, 0x00000000))
+            }
+            words.addView(ctx.label(title.title, 14f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            if (title.left > 0) words.addView(ctx.label("${title.left} min left", 12f, 0xFFD9D7D2.toInt()),
+                android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(2f) })
+            addView(words, LayoutParams(-1, -1))
+        }
         // how far it is watched: a thin line at the bottom
         if (title.position > 0 && title.duration > 0 && !title.watched) {
             bar.background = rounded(0xFFFAC775.toInt(), 0f)
-            addView(bar, LayoutParams(0, ctx.dp(3f), Gravity.BOTTOM).apply { width = 0 })
+            addView(bar, LayoutParams(0, ctx.dp(4f), Gravity.BOTTOM).apply { width = 0 })
             post { (bar.layoutParams as LayoutParams).width = (width * title.position / title.duration).toInt(); bar.requestLayout() }
         }
         if (title.watched) addView(ctx.label("✓", 11f, 0xFF111111.toInt(), bold = true).apply {

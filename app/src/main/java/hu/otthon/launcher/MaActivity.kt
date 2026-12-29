@@ -24,6 +24,7 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
@@ -358,6 +359,7 @@ class MaActivity : PanelActivity() {
         }
         tabRow.addView(roundButton(null, "Search") { search() }.apply { setImageDrawable(searchIcon()) },
             LinearLayout.LayoutParams(dp(36f), dp(36f)).apply { leftMargin = dp(10f) })
+        if (source?.hasWish == true) tabRow.addView(roundButton(R.drawable.ic_wand, "Wish") { wish() }, LinearLayout.LayoutParams(dp(36f), dp(36f)).apply { leftMargin = dp(8f) })
         val (col, _) = page(null, tabRow)
         // the chosen album, artist or playlist, big: its name, what it is, its story
         val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1146,6 +1148,8 @@ class MaActivity : PanelActivity() {
         }
         val p = NowPage(this, java.text.SimpleDateFormat(if (cfg.clock24) "HH:mm" else "h:mm a", Lang.locale), deep, object : NowPage.Does {
             override fun command(command: MusicCommand) = send(command)
+            override fun seek(second: Double) { val t = target ?: return; val from = source ?: return; act { from.seek(t, second) } }
+            override fun favourite() = toggleFavourite()
             override fun album() { now?.albumItem?.let { openCollection(it) } }
             override fun queue() = showQueue()
             override fun players() = choosePlayer(null)
@@ -1156,12 +1160,70 @@ class MaActivity : PanelActivity() {
         refreshNow()
     }
 
+    /** The favourite songs' addresses; null: not read yet. */
+    private var favourites: Set<String>? = null
+    private var askingFavourites = false
+
+    private fun toggleFavourite() {
+        val from = source ?: return
+        val uri = now?.uri ?: return
+        val on = uri !in (favourites ?: return)
+        favourites = favourites!!.let { if (on) it + uri else it - uri }
+        showNow()
+        act {
+            try { from.favourite(uri, on) } catch (e: Exception) {
+                main.post { favourites = favourites?.let { if (on) it - uri else it + uri }; showNow() }
+                throw e
+            }
+        }
+    }
+
+    // ---------- a wish ----------
+
+    /** Music in one's own words: the system chooses, the first of the list starts all of it. */
+    private fun wish() {
+        val from = source ?: return
+        if (!ready) return
+        Popup.text(this, "What would you like to hear?", "", "For example: quiet piano for the evening") { text ->
+            if (text.isBlank()) return@text
+            while (under.isNotEmpty()) pop()
+            val g = ++gen
+            tab = -1
+            paintTabs()
+            showMessage("Choosing music… This may take a minute.")
+            // on a thread of its own: the looks at the player go on meanwhile
+            Bg.slow({
+                try { from.wish(text, if (Lang.hu) "hu" else "en") to null } catch (e: Exception) { null to from.sorry(e) }
+            }) { r ->
+                if (g != gen || isFinishing) return@slow
+                val got = r?.first
+                if (got == null || got.items.isEmpty()) { showMessage(r?.second ?: "Nothing found for this wish."); return@slow }
+                message.visibility = View.GONE
+                showRows(body, listOf(got))
+                val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val all = pill("Play all", R.drawable.ic_play) { target?.let { t -> start(got.title, "Playing") { from.playSongs(t, got.items, 0) } } }
+                head.addView(all)
+                head.addView(label("“$text”", 13f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(14f) })
+                body.addView(head, 0, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f); bottomMargin = dp(8f) })
+                scroll.scrollTo(0, 0)
+                all.requestFocus()
+            }
+        }
+    }
+
     /** Fills the Now playing page from what was read last. */
     private fun showNow() {
         val p = nowPage ?: return
         if (p.parent == null) return
         val n = now
-        p.show(n, npBitmap, targetName, source?.hasQueue == true)
+        val from = source
+        // a song of the own library, once the favourites are known
+        val liked = n?.uri?.takeIf { from?.hasFavourites == true && n.albumItem != null }?.let { uri -> favourites?.let { uri in it } }
+        p.show(n, npBitmap, targetName, from?.hasQueue == true, liked)
+        if (from?.hasFavourites == true && favourites == null && !askingFavourites) {
+            askingFavourites = true
+            away({ from.favourites() }) { got -> if (from === source) { favourites = got ?: emptySet(); showNow() } }
+        }
         // the artist's wide photo behind it, from the same place as the library's stories
         val who = n?.artist?.substringBefore(",")?.trim().orEmpty()
         if (n == null || who.isEmpty() || n.albumItem == null && n.duration <= 0 || MusicInfo.isVarious(who)) return

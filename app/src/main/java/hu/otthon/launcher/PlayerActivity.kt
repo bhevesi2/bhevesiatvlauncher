@@ -1076,6 +1076,7 @@ class PlayerActivity : Activity() {
         fun play(ctx: Context, queue: LongArray, index: Int, startAt: Long = -1L) {
             // the library's background work (pictures from frames) stops: the network and the decoder are the film's
             hu.otthon.launcher.media.Frames.playerStarts(ctx)
+            hu.otthon.launcher.music.FilmMusic.filmStarts(ctx)
             val it = queue.getOrNull(index)?.let { id -> try { MediaLib.item(ctx, id) } catch (e: Exception) { null } }
             if (it != null && forVlc(ctx, it.source, it.path)) { VlcPlayerActivity.open(ctx, queue, index, startAt); return }
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("queue", queue).putExtra("index", index).putExtra("start", startAt))

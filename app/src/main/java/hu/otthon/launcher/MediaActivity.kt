@@ -20,6 +20,15 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.core.Lang
+import hu.otthon.launcher.core.Film
+import hu.otthon.launcher.core.FilmFilter
+import hu.otthon.launcher.core.FilmList
+import hu.otthon.launcher.core.FilmSort
+import hu.otthon.launcher.media.FilmMenu
+import hu.otthon.launcher.media.WatchShare
+import hu.otthon.launcher.music.FilmMusic
+import hu.otthon.launcher.music.MagnusServer
+import hu.otthon.launcher.music.MusicTrouble
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
@@ -37,10 +46,12 @@ import hu.otthon.launcher.ui.rounded
 import hu.otthon.launcher.ui.rowsAtTop
 
 /**
- * The film and series library ("Filmtár"). The chosen title's backdrop fills the screen behind
- * its name, data and story; below, rows of posters: Continue watching, Recently added, Films,
- * Series and the larger genres. OK on a poster opens it: play, play from the start, mark as
- * watched; a series shows its seasons and episodes. ▲ from the first row reaches Search.
+ * The film and series library ("Filmtár"). It opens with one title offered large (the one begun
+ * last, else the newest not seen), its scene filling the screen; below, rows: Continue watching,
+ * Recently added, Films, Series, the collections and the larger genres. Among the posters the
+ * chosen title's scene, name, data and story are shown above them. OK on a poster opens it: play,
+ * mark as watched, its cast and titles like it; a series shows its seasons and episodes. At the
+ * top: a filter with the order, what to watch tonight, and Search; Back leaves these first.
  *
  * On the TVs with memory to spare the posters turn in space (the focused one comes forward, its
  * neighbours lean towards it) and the backdrop drifts slowly; on the others the same, flat.
@@ -59,6 +70,18 @@ class MediaActivity : Activity() {
     private lateinit var scroll: ColScroller
     private lateinit var status: TextView
     private lateinit var search: TextView
+    private lateinit var filterPill: TextView
+    private lateinit var goOn: TextView
+    /** The offer's part of the page: high while the cursor is on its buttons, low among the posters. */
+    private lateinit var hero: LinearLayout
+    private lateinit var heroLogo: ImageView
+    private lateinit var offerButtons: LinearLayout
+    private var offered: MediaLib.Title? = null
+    private var filter = FilmFilter()
+    /** The collection on the screen, by name. */
+    private var collectionName = ""
+    /** "What to watch tonight": the time there is (null: any), and the draw. */
+    private var tonight: Pair<Int?, Long>? = null
     private var details: View? = null
     private var detailsTitle: MediaLib.Title? = null
     private var titles: List<MediaLib.Title> = emptyList()
@@ -120,21 +143,35 @@ class MediaActivity : Activity() {
             }
             top.addView(files, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
         }
+        // the music that a film stopped: on again with one button
+        goOn = pill("Resume the music").apply { visibility = View.GONE }
+        goOn.setOnClickListener { resumeMusic() }
+        top.addView(goOn, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+        val what = pill("What to watch?")
+        what.setOnClickListener { askTonight() }
+        top.addView(what, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+        filterPill = pill("Filter")
+        filterPill.setOnClickListener { askFilter() }
+        top.addView(filterPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
         search = pill("Search")
         search.setOnClickListener { askSearch() }
         top.addView(search)
         page.addView(top, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(48f); rightMargin = dp(48f); topMargin = dp(24f) })
 
-        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        heroTitle = label("", 28f, C.TEXT, bold = true).apply { maxLines = 2 }
-        heroMeta = label("", 12f, C.TEXT2)
-        heroBadges = label("", 11f, 0xFFFAC775.toInt(), bold = true)
-        heroText = label("", 12f, 0xFFD9D7D2.toInt()).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
+        heroLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; visibility = View.GONE }
+        heroTitle = label("", 28f, C.TEXT, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        heroMeta = label("", 13f, C.TEXT2)
+        heroBadges = label("", 12f, 0xFFFAC775.toInt(), bold = true)
+        heroText = label("", 13f, 0xFFD9D7D2.toInt()).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END }
+        hero.addView(heroLogo, LinearLayout.LayoutParams(dp(300f), dp(92f)).apply { bottomMargin = dp(4f) })
         hero.addView(heroTitle)
         hero.addView(heroMeta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
         hero.addView(heroBadges, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
         hero.addView(heroText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
-        page.addView(hero, LinearLayout.LayoutParams(dp(560f), dp(170f)).apply { leftMargin = dp(48f); topMargin = dp(14f) })
+        offerButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        hero.addView(offerButtons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16f) })
+        page.addView(hero, LinearLayout.LayoutParams(dp(580f), dp(LOW)).apply { leftMargin = dp(48f); topMargin = dp(10f) })
 
         scroll = ColScroller(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false }
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(6f), 0, dp(40f)) }
@@ -157,6 +194,11 @@ class MediaActivity : Activity() {
         if (nowOnly != only) { if (nowOnly?.isEmpty() == true) finish() else recreate(); return }
         // back from the player: where it got to may have changed (an open title shows its next episode)
         if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan() }
+        val app = applicationContext
+        // where the films were left: to the other TVs, and from them
+        Bg.slow({ WatchShare.push(app); WatchShare.pull(app) }) { changed -> if (changed == true && !isFinishing) reload(keepFocus = true) }
+        goOn.visibility = View.GONE
+        if (!kids && FilmMusic.waiting(this)) Bg.run({ FilmMusic.check(app) }) { on -> goOn.visibility = if (on == true) View.VISIBLE else View.GONE }
     }
 
     override fun onPause() {
@@ -175,7 +217,16 @@ class MediaActivity : Activity() {
         if (level >= TRIM_MEMORY_UI_HIDDEN) MediaLib.trim()
     }
 
-    private fun pill(text: String) = label(text, 12f, C.TEXT).apply {
+    private fun resumeMusic() {
+        val app = applicationContext
+        goOn.visibility = View.GONE
+        search.requestFocus()
+        Bg.run({ try { FilmMusic.goOn(app); null } catch (e: MusicTrouble) { e.message } catch (e: java.io.IOException) { "The Magnus server does not answer." } }) { said ->
+            if (said != null && !isFinishing) FilmMenu.toast(this, said)
+        }
+    }
+
+    private fun pill(text: String) = label(text, 13f, C.TEXT).apply {
         setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
         background = rounded(C.GLASS, dp(18f).toFloat())
         isFocusable = true
@@ -201,11 +252,14 @@ class MediaActivity : Activity() {
 
     private fun reload(keepFocus: Boolean = false) {
         val app = applicationContext
-        val focusKey = if (keepFocus) (currentFocus as? PosterCard)?.title?.key else null
+        val card = if (keepFocus) currentFocus as? PosterCard else null
+        val focusKey = card?.title?.key
+        // the cursor on a button above the rows stays there
+        val stays = keepFocus && card == null && currentFocus != null && details == null && currentFocus !== root
         val folders = only
         Bg.run({ MediaLib.titles(app, only = folders) }) { list ->
             titles = list ?: emptyList()
-            build(focusKey)
+            build(focusKey, stays)
             // opened from the home screen's "New in the library" row: straight to that title
             intent?.getStringExtra("title")?.let { k ->
                 intent?.removeExtra("title")
@@ -218,17 +272,21 @@ class MediaActivity : Activity() {
 
     // ---------- the rows ----------
 
-    private fun build(focusKey: String?) {
+    private fun build(focusKey: String?, stays: Boolean = false) {
+        val button = if (stays) currentFocus else null
         rows.removeAllViews()
+        filterPill.text = if (filter.on || filter.sort != FilmSort.ADDED) Lang.tr("Filter") + " ●" else Lang.tr("Filter")
         if (MediaLib.sources(this).isEmpty()) {
             if (kids) return
             empty("No films yet", "Add where they are: Settings › Storage", "Open the settings") {
                 startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "media"))
             }
+            offer(null)
             return
         }
         if (titles.isEmpty()) {
             empty("No films found yet", if (MediaLib.scanning) "Looking through the folders…" else "Look through the folders again", "Look now") { maybeScan(force = true) }
+            offer(null)
             return
         }
         val q = query.trim().lowercase()
@@ -236,23 +294,170 @@ class MediaActivity : Activity() {
             val hits = titles.filter { t -> listOf(t.title, t.original, t.cast, t.genres).any { it.lowercase().contains(q) } }
             addRow(Lang.tr("Results for “$query”") + " · ${hits.size}", hits)
         }
-        val going = titles.filter { it.position > 0 && !it.watched }.sortedByDescending { it.played }
-        addRow(Lang.tr("Continue watching"), going)
-        addRow(Lang.tr("Recently added"), titles.take(20))
-        addRow(Lang.tr("Films"), titles.filter { !it.series }.sortedBy { it.title.lowercase() })
-        addRow(Lang.tr("Series"), titles.filter { it.series }.sortedBy { it.title.lowercase() })
-        val genres = titles.flatMap { it.genres.split(", ").filter { g -> g.isNotBlank() } }.groupingBy { it }.eachCount()
-            .entries.sortedByDescending { it.value }.take(6).map { it.key }
-        for (g in genres) addRow(g, titles.filter { it.genres.contains(g) })
+        val films = titles.map { it.film() }
+        val byKey = titles.associateBy { it.key }
+        fun of(list: List<Film>) = list.mapNotNull { byKey[it.key] }
+        tonight?.let { (minutes, seed) ->
+            val picks = of(FilmList.tonight(films, minutes, seed))
+            addRow(Lang.tr("For tonight") + (if (minutes != null) " · " + Lang.tr("up to $minutes min") else ""), picks)
+            if (picks.isEmpty()) rows.addView(label("Nothing unseen fits in this time.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(16f) })
+        }
+        if (filter.on || filter.sort != FilmSort.ADDED) {
+            val some = of(FilmList.apply(films, filter))
+            // one grid, line by line; the lines go as the rows do
+            val name = (if (filter.collection != null) collectionName else describe(filter)) + " · ${some.size}"
+            some.chunked(GRID).forEachIndexed { i, line -> addRow(if (i == 0) name else "", line, grid = true) }
+            if (some.isEmpty()) rows.addView(label("Nothing in the library fits this filter.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(16f) })
+            offer(null)
+        } else {
+            val going = titles.filter { it.going }.sortedByDescending { it.played }
+            addRow(Lang.tr("Continue watching"), going, wide = true)
+            addRow(Lang.tr("Recently added"), titles.take(20))
+            addRow(Lang.tr("Films"), of(FilmList.apply(films.filter { !it.series }, FilmFilter(sort = FilmSort.TITLE))))
+            addRow(Lang.tr("Series"), of(FilmList.apply(films.filter { it.series }, FilmFilter(sort = FilmSort.TITLE))))
+            addCollections(films, byKey)
+            for (g in FilmList.genres(films).take(6)) addRow(g, titles.filter { g in it.genreList })
+            offer(if (q.isEmpty() && tonight == null) going.firstOrNull() ?: titles.firstOrNull { !it.watched } ?: titles.first() else null)
+        }
         // the credits under the rows, where TMDB's data is used (without a key: nothing). Solid grey
         // and not too small: tiny see-through text over the drifting backdrop shimmered on the TV
         if (MediaLib.tmdbKey(this).isNotBlank()) {
             rows.addView(label("Film data and pictures: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. " +
-                "Where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA).", 10f, 0xFF8C8C8C.toInt()),
+                "Where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA).", 11f, 0xFF8C8C8C.toInt()),
                 LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(18f) })
         }
+        if (details != null) return
         val all = allCards()
-        (all.firstOrNull { it.title.key == focusKey } ?: all.firstOrNull())?.requestFocus()
+        val at = focusKey?.let { k -> all.firstOrNull { it.title.key == k } }
+        when {
+            at != null -> at.requestFocus()
+            button != null && button.isShown && button.isAttachedToWindow -> button.requestFocus()
+            offered != null -> offerButtons.getChildAt(0).requestFocus()
+            else -> (all.firstOrNull() ?: search).requestFocus()
+        }
+    }
+
+    // ---------- the offer at the top ----------
+
+    /** One title offered large above the rows, with buttons to play it and to look at it; null: none. */
+    private fun offer(t: MediaLib.Title?) {
+        offered = t
+        val had = offerButtons.hasFocus()
+        val open = offerButtons.getChildAt(1)?.isFocused == true
+        offerButtons.removeAllViews()
+        if (t == null) { high(false); offerButtons.visibility = View.GONE; return }
+        val play = pill(if (t.going) Lang.tr("Continue") + (if (t.left > 0) " · " + Lang.tr("${t.left} min left") else "") else Lang.tr("Play"))
+        play.setOnClickListener {
+            val app = applicationContext
+            val folders = only
+            Bg.run({ MediaLib.items(app, t, folders) }) { items ->
+                if (!items.isNullOrEmpty() && !isFinishing) PlayerActivity.play(this, items.map { it.id }.toLongArray(), nextOf(items))
+            }
+        }
+        val more = pill("About it")
+        more.setOnClickListener { openDetails(t) }
+        for ((i, p) in listOf(play, more).withIndex()) {
+            val paint = p.onFocusChangeListener
+            p.setOnFocusChangeListener { v, f -> paint.onFocusChange(v, f); if (f) { high(true); hero(t); scroll.reset() } }
+            offerButtons.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(12f) })
+        }
+        if (had) offerButtons.getChildAt(if (open) 1 else 0).requestFocus()
+    }
+
+    /** The offer takes most of the screen while its buttons have the cursor. Set at once: hundreds of posters move with it. */
+    private fun high(on: Boolean) {
+        offerButtons.visibility = if (on) View.VISIBLE else if (offered != null) View.INVISIBLE else View.GONE
+        val h = dp(if (on) HIGH else LOW)
+        if (hero.layoutParams.height == h) return
+        hero.layoutParams = hero.layoutParams.apply { height = h }
+        heroText.maxLines = if (on) 4 else 3
+        // among the posters there is no room for the buttons; they come back with ▲
+        offerButtons.layoutParams = (offerButtons.layoutParams as LinearLayout.LayoutParams).apply { height = if (on) -2 else 1; topMargin = if (on) dp(16f) else 0 }
+    }
+
+    // ---------- the filter, tonight, the collections ----------
+
+    private fun describe(f: FilmFilter): String {
+        val out = ArrayList<String>()
+        if (f.series != null) out.add(Lang.tr(if (f.series!!) "Series" else "Films"))
+        if (f.unwatched) out.add(Lang.tr("Not seen yet"))
+        f.genre?.let { out.add(it) }
+        f.decade?.let { out.add(Lang.tr("${it}s")) }
+        f.longest?.let { out.add(Lang.tr("up to $it min")) }
+        if (f.uhd) out.add("4K")
+        if (f.hdr) out.add("HDR")
+        out.add(Lang.tr(SORTS.first { it.first == f.sort }.second))
+        return out.joinToString("  ·  ")
+    }
+
+    private fun setFilter(f: FilmFilter, again: Boolean = true) {
+        filter = f
+        query = ""
+        search.text = Lang.tr("Search")
+        tonight = null
+        build(null)
+        scroll.reset()
+        if (again) askFilter()
+    }
+
+    /** The filter's list stays open over the results until Back. */
+    private fun askFilter() {
+        val f = filter
+        val films = titles.map { it.film() }
+        val any = Lang.tr("Any")
+        fun <T> pick(title: String, values: List<T>, now: T, name: (T) -> String, then: (T) -> FilmFilter) =
+            Popup.menu(this, Lang.tr(title), values.map(name), values.indexOf(now)) { i -> setFilter(then(values[i])) }
+        fun yes(b: Boolean) = Lang.tr(if (b) "Yes" else "Any")
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (filter.on || filter.sort != FilmSort.ADDED) {
+            items.add(Lang.tr("Show the results") to { allCards().firstOrNull()?.requestFocus(); Unit })
+            items.add(Lang.tr("Clear the filter") to { setFilter(FilmFilter(), again = false) })
+        }
+        items.add(Lang.tr("Order") + ": " + Lang.tr(SORTS.first { it.first == f.sort }.second) to { pick("Order", SORTS.map { it.first }, f.sort, { k -> Lang.tr(SORTS.first { it.first == k }.second) }) { f.copy(sort = it, collection = null) } })
+        items.add(Lang.tr("Kind") + ": " + (f.series?.let { Lang.tr(if (it) "Series" else "Films") } ?: any) to { pick("Kind", listOf(null, false, true), f.series, { b -> b?.let { Lang.tr(if (it) "Series" else "Films") } ?: any }) { f.copy(series = it, collection = null) } })
+        items.add(Lang.tr("Genre") + ": " + (f.genre ?: any) to { pick("Genre", listOf<String?>(null) + FilmList.genres(films), f.genre, { it ?: any }) { f.copy(genre = it, collection = null) } })
+        items.add(Lang.tr("Years") + ": " + (f.decade?.let { Lang.tr("${it}s") } ?: any) to { pick("Years", listOf<Int?>(null) + FilmList.decades(films), f.decade, { d -> d?.let { Lang.tr("${it}s") } ?: any }) { f.copy(decade = it, collection = null) } })
+        items.add(Lang.tr("Length") + ": " + (f.longest?.let { Lang.tr("up to $it min") } ?: any) to { pick("Length", listOf(null, 60, 90, 120, 150), f.longest, { m -> m?.let { Lang.tr("up to $it min") } ?: any }) { f.copy(longest = it, collection = null) } })
+        items.add(Lang.tr("Not seen yet") + ": " + yes(f.unwatched) to { setFilter(f.copy(unwatched = !f.unwatched, collection = null)) })
+        items.add("4K: " + yes(f.uhd) to { setFilter(f.copy(uhd = !f.uhd, collection = null)) })
+        items.add("HDR: " + yes(f.hdr) to { setFilter(f.copy(hdr = !f.hdr, collection = null)) })
+        Popup.menu(this, Lang.tr("Filter and order"), items.map { it.first }) { i -> items[i].second() }
+    }
+
+    /** How much time there is; the same again draws other titles. */
+    private fun askTonight() {
+        val times = listOf(null, 45, 90, 120, 150, 180)
+        Popup.menu(this, Lang.tr("How much time do you have?"), times.map { m -> if (m == null) Lang.tr("Any length") else Lang.tr("up to $m min") }) { i ->
+            tonight = times[i] to System.nanoTime()
+            filter = FilmFilter()
+            query = ""
+            search.text = Lang.tr("Search")
+            build(null)
+            scroll.reset()
+        }
+    }
+
+    /** The films that belong together, one card each: its films in the order they came out. */
+    private fun addCollections(films: List<Film>, byKey: Map<String, MediaLib.Title>) {
+        val all = FilmList.collections(films).mapNotNull { (id, list) ->
+            val first = list.minByOrNull { it.year ?: 9999 }?.let { byKey[it.key] } ?: return@mapNotNull null
+            // "Mad Max Collection", "Mad Max filmek": as TMDB calls it
+            first.copy(key = "c:$id", title = first.collectionName.ifBlank { first.title }, original = "", overview = list.sortedBy { it.year ?: 9999 }.joinToString("  ·  ") { it.title + (it.year?.let { y -> " ($y)" } ?: "") },
+                logo = null, runtime = 0, duration = 0, position = 0, watched = list.all { it.watched }, year = null, rating = 0.0, files = list.size)
+        }.sortedBy { it.title.lowercase() }
+        addRow(Lang.tr("Collections"), all)
+    }
+
+    private fun openCollection(t: MediaLib.Title) {
+        collectionName = t.title
+        setFilter(FilmFilter(collection = t.key.removePrefix("c:").toLong()), again = false)
+    }
+
+    /** Back: the filter, the search or tonight's choice goes first. True: there was one. */
+    private fun plain(): Boolean {
+        if (!filter.on && filter.sort == FilmSort.ADDED && query.isBlank() && tonight == null) return false
+        setFilter(FilmFilter(), again = false)
+        return true
     }
 
     private fun empty(title: String, text: String, button: String, action: () -> Unit) {
@@ -269,29 +474,45 @@ class MediaActivity : Activity() {
         heroText.text = ""
     }
 
-    private fun addRow(name: String, list: List<MediaLib.Title>) {
+    private fun addRow(name: String, list: List<MediaLib.Title>, wide: Boolean = false, grid: Boolean = false) = addRow(rows, name, list, wide, grid)
+
+    /** [into]: the page's rows, or a title's own page (then without the big title above changing with it). */
+    private fun addRow(into: LinearLayout, name: String, list: List<MediaLib.Title>, wide: Boolean = false, grid: Boolean = false) {
         if (list.isEmpty()) return
-        val head = label(name, 13f, C.TEXT, bold = true)
-        rows.addView(head, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(10f) })
+        val own = into !== rows
+        val side = if (own) 0 else dp(48f)
+        if (name.isNotEmpty()) into.addView(label(name, 15f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = side; topMargin = dp(10f) })
         val rs = RowScroller(this)
-        rs.setPadding(dp(48f), dp(12f), dp(48f), dp(16f))
+        rs.setPadding(side, dp(if (grid) 8f else 12f), dp(48f), dp(if (grid) 6f else 16f))
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
-        rs.addView(line, FrameLayout.LayoutParams(-2, dp(168f)))
+        val w = if (wide) 224f else 112f
+        val h = if (wide) 126f else 168f
+        rs.addView(line, FrameLayout.LayoutParams(-2, dp(h)))
         for ((i, t) in list.withIndex()) {
-            val card = PosterCard(this, t)
-            card.setOnClickListener { openDetails(t) }
+            val card = PosterCard(this, t, wide)
+            card.setOnClickListener { if (t.key.startsWith("c:")) openCollection(t) else openDetails(t) }
             card.setOnFocusChangeListener { v, f ->
-                Look.grow(v, f, if (deep) 1.14f else 1.1f)
+                Look.grow(v, f, if (wide) 1.06f else if (deep) 1.14f else 1.1f)
                 card.focused(f)
-                if (f) { postersNear(line, line.indexOfChild(v)); hero(t); if (deep) { lean(line, v); light(rs) } }
+                if (f) {
+                    postersNear(line, line.indexOfChild(v))
+                    if (!own) {
+                        high(false)
+                        hero(t)
+                        // a grid's next lines
+                        if (grid) for (k in 1..2) ((rows.getChildAt(rows.indexOfChild(rs) + k) as? RowScroller)?.getChildAt(0) as? LinearLayout)?.let { postersNear(it, 0) }
+                    }
+                    if (deep && !wide) lean(line, v)
+                    if (deep && !own) light(rs)
+                }
                 // the cursor left the row: it lies flat again
-                else if (deep) line.post { if (line.findFocus() == null && details == null) flatten(line) }
+                else if (deep && !wide) line.post { if (line.findFocus() == null && (own || details == null)) flatten(line) }
             }
-            line.addView(card, LinearLayout.LayoutParams(dp(112f), dp(168f)).apply { if (i > 0) leftMargin = dp(14f) })
+            line.addView(card, LinearLayout.LayoutParams(dp(w), dp(h)).apply { if (i > 0) leftMargin = dp(if (grid) 13f else 14f) })
         }
         // the posters a screen holds; the rest come as the cursor moves along the row
-        postersNear(line, 0)
-        rows.addView(rs, LinearLayout.LayoutParams(-1, -2))
+        if (!grid || into.childCount < 7) postersNear(line, 0)
+        into.addView(rs, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun allCards(): List<PosterCard> {
@@ -356,7 +577,8 @@ class MediaActivity : Activity() {
     private fun loadPoster(card: PosterCard) {
         if (card.asked) return
         card.asked = true
-        val p = card.title.poster ?: return
+        val p = card.picture ?: return
+        if (card.wide) { MediaLib.load(this, p, "w300", dp(224f)) { b -> if (b != null && !isFinishing) card.setPicture(b, true) }; return }
         // made as wide as the card shows it (a w342 poster is half again as wide as the card)
         val w = dp(112f * 1.15f)
         MediaLib.cached(p, posterSize, w)?.let { card.setPicture(it, false); return }
@@ -365,27 +587,22 @@ class MediaActivity : Activity() {
 
     // ---------- the chosen title, big ----------
 
-    private val heroLater = Runnable { }
     private var pendingHero: MediaLib.Title? = null
 
     private fun hero(t: MediaLib.Title) {
         if (heroKey == t.key) return
         heroKey = t.key
         heroTitle.text = t.title
-        val meta = ArrayList<String>()
-        t.year?.let { meta.add(it.toString()) }
-        if (t.rating > 0) meta.add("★ " + String.format("%.1f", t.rating))
-        if (t.genres.isNotBlank()) meta.add(t.genres.split(", ").take(3).joinToString(", "))
-        if (t.series) meta.add(Lang.tr("${t.files} episodes")) else if (t.runtime > 0) meta.add("${t.runtime / 60}h ${t.runtime % 60}m")
-        heroMeta.text = meta.joinToString("  ·  ")
+        logo(t, heroLogo, heroTitle) { heroKey == t.key }
+        heroMeta.text = metaOf(t)
         val badges = ArrayList<String>()
         if (t.uhd) badges.add("4K")
         if (t.dv) badges.add("Dolby Vision") else if (t.hdr) badges.add("HDR")
-        if (t.position > 0 && t.duration > 0 && !t.watched) badges.add(Lang.tr("${(t.position * 100 / t.duration)}% watched"))
+        if (t.left > 0) badges.add(Lang.tr("${t.left} min left"))
         if (t.watched) badges.add(Lang.tr("Watched"))
         heroBadges.text = badges.joinToString("  ·  ")
         heroText.text = t.overview
-        if (deep) for ((k, v) in listOf(heroTitle, heroMeta, heroBadges, heroText).withIndex()) {
+        if (deep) for ((k, v) in listOf(if (heroLogo.visibility == View.VISIBLE) heroLogo else heroTitle, heroMeta, heroBadges, heroText).withIndex()) {
             v.animate().cancel()
             v.alpha = 0f
             v.translationX = dp(18f).toFloat()
@@ -395,6 +612,32 @@ class MediaActivity : Activity() {
         pendingHero = t
         main.removeCallbacks(backdropLater)
         main.postDelayed(backdropLater, 260)
+    }
+
+    private fun metaOf(t: MediaLib.Title): String {
+        val meta = ArrayList<String>()
+        t.year?.let { meta.add(it.toString()) }
+        if (t.rating > 0) meta.add("★ " + String.format("%.1f", t.rating))
+        if (t.genres.isNotBlank()) meta.add(t.genreList.take(3).joinToString(", "))
+        if (t.key.startsWith("c:")) meta.add(Lang.tr("${t.files} films"))
+        else if (t.series) meta.add(Lang.tr("${t.files} episodes")) else if (t.runtime > 0) meta.add("${t.runtime / 60}h ${t.runtime % 60}m")
+        return meta.joinToString("  ·  ")
+    }
+
+    /** The title as it is drawn for the film, in place of the plain words once it has come. */
+    private fun logo(t: MediaLib.Title, image: ImageView, words: TextView, still: () -> Boolean) {
+        image.visibility = View.GONE
+        image.setImageDrawable(null)
+        words.visibility = View.VISIBLE
+        val p = t.logo ?: return
+        MediaLib.load(this, p, "w500", dp(300f)) { b ->
+            if (b == null || isFinishing || !still()) return@load
+            image.setImageBitmap(b)
+            image.alpha = 1f
+            image.translationX = 0f
+            image.visibility = View.VISIBLE
+            words.visibility = View.GONE
+        }
     }
 
     private val backdropLater = Runnable {
@@ -424,6 +667,8 @@ class MediaActivity : Activity() {
         Popup.text(this, "Search", query, "Title, actor or genre") { v ->
             query = v
             search.text = if (v.isBlank()) Lang.tr("Search") else "“$v”"
+            filter = FilmFilter()
+            tonight = null
             build(null)
             scroll.scrollTo(0, 0)
         }
@@ -431,30 +676,42 @@ class MediaActivity : Activity() {
 
     // ---------- details ----------
 
+    /** What the cursor was on when a title's page was opened from the library: it goes back there. */
+    private var openedFrom: View? = null
+
     private fun openDetails(t: MediaLib.Title) {
+        if (details == null) openedFrom = currentFocus
         val app = applicationContext
         val folders = only
         Bg.run({ MediaLib.items(app, t, folders) }) { items -> if (items != null && items.isNotEmpty()) showDetails(t, items) }
     }
 
+    /** The first not watched (a film: its file; a series: the next episode). */
+    private fun nextOf(items: List<MediaLib.Item>) = items.indexOfFirst { it.position > 0 && !it.watched }.takeIf { it >= 0 } ?: items.indexOfFirst { !it.watched }.takeIf { it >= 0 } ?: 0
+
     private fun showDetails(t: MediaLib.Title, items: List<MediaLib.Item>) {
-        closeDetails()
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(48f), dp(36f), dp(48f), dp(24f))
+        val again = detailsTitle?.key == t.key
+        closeDetails(focus = false)
+        val panel = ColScroller(this).apply {
+            setPadding(dp(48f), 0, 0, 0)
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF70B0C10.toInt(), 0xE60B0C10.toInt(), 0x990B0C10.toInt()))
             isClickable = true
         }
-        panel.addView(label(t.title, 26f, C.TEXT, bold = true))
-        if (t.original.isNotBlank() && t.original != t.title) panel.addView(label(t.original, 12f, C.TEXT2))
-        panel.addView(label(heroMeta.text.toString(), 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
-        panel.addView(label(t.overview, 12f, 0xFFD9D7D2.toInt()).apply { maxLines = 5 }, LinearLayout.LayoutParams(dp(640f), -2).apply { topMargin = dp(10f) })
-        if (t.cast.isNotBlank()) panel.addView(label(Lang.tr("Cast: ") + t.cast, 11f, C.TEXT2).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(640f), -2).apply { topMargin = dp(8f) })
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(36f), 0, dp(36f)) }
+        panel.addView(col, FrameLayout.LayoutParams(-1, -2))
+        val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START }
+        val name = label(t.title, 28f, C.TEXT, bold = true)
+        col.addView(logo, LinearLayout.LayoutParams(dp(300f), dp(100f)))
+        col.addView(name)
+        logo(t, logo, name) { detailsTitle?.key == t.key }
+        if (t.original.isNotBlank() && t.original != t.title) col.addView(label(t.original, 13f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
+        col.addView(label(metaOf(t), 13f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
+        if (t.overview.isNotBlank()) col.addView(label(t.overview, 14f, 0xFFD9D7D2.toInt()).apply { maxLines = 6; ellipsize = android.text.TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) },
+            LinearLayout.LayoutParams(dp(660f), -2).apply { topMargin = dp(10f) })
 
         val ids = items.map { it.id }.toLongArray()
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        // the first not watched (a film: its file; a series: the next episode)
-        val next = items.indexOfFirst { it.position > 0 && !it.watched }.takeIf { it >= 0 } ?: items.indexOfFirst { !it.watched }.takeIf { it >= 0 } ?: 0
+        val next = nextOf(items)
         val nextItem = items[next]
         val play = pill(when {
             nextItem.position > 0 && !nextItem.watched -> Lang.tr("Continue") + " · " + clock(nextItem.position)
@@ -463,20 +720,23 @@ class MediaActivity : Activity() {
         })
         play.setOnClickListener { PlayerActivity.play(this, ids, next) }
         buttons.addView(play)
-        if (nextItem.position > 0) {
-            val again = pill("From the start")
-            again.setOnClickListener { PlayerActivity.play(this, ids, next, 0L) }
-            buttons.addView(again, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
+        fun button(text: String, act: () -> Unit) = pill(text).also {
+            it.setOnClickListener { act() }
+            buttons.addView(it, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
         }
+        if (nextItem.position > 0) button("From the start") { PlayerActivity.play(this, ids, next, 0L) }
         val all = items.all { it.watched }
-        val mark = pill(if (all) "Mark as not watched" else "Mark as watched")
-        mark.setOnClickListener {
-            MediaLib.setWatched(this, items, !all)
-            closeDetails()
-            reload(keepFocus = true)
+        if (!kids) {
+            button(if (all) "Mark as not watched" else "Mark as watched") {
+                MediaLib.setWatched(this, items, !all)
+                val app = applicationContext
+                Bg.slow({ WatchShare.push(app) }) { }
+                closeDetails()
+                reload(keepFocus = true)
+            }
+            if (MagnusServer.paired(this)) button("Soundtrack") { soundtrack(t) }
         }
-        if (!kids) buttons.addView(mark, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
-        panel.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18f) })
+        col.addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18f) })
 
         if (t.series) {
             val seasons = items.mapNotNull { it.season }.distinct().sorted()
@@ -503,21 +763,96 @@ class MediaActivity : Activity() {
                 }
                 tabs.addView(tab, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
             }
-            panel.addView(tabs, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18f) })
-            val sc = ColScroller(this).apply { isVerticalScrollBarEnabled = false }
-            sc.addView(list)
-            panel.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10f) })
+            val tabRow = RowScroller(this).apply { addView(tabs) }
+            col.addView(tabRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18f) })
+            col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f); rightMargin = dp(48f) })
             showSeason(nextItem.season ?: seasons.firstOrNull() ?: 1)
         }
+        addCast(col, t)
+        val byKey = titles.associateBy { it.key }
+        addRow(col, Lang.tr("Like this in the library"), FilmList.similar(t.film(), titles.map { it.film() }).mapNotNull { byKey[it.key] })
+
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         details = panel
         detailsTitle = t
+        // the scene behind it is this title's (it may have been opened from another one's page)
+        if (heroKey != t.key) hero(t)
         // the cursor stays in the panel: the posters behind it cannot be reached
         page.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        panel.alpha = 0f
-        panel.translationX = -dp(30f).toFloat()
-        panel.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).start()
+        if (!again) {
+            panel.alpha = 0f
+            panel.translationX = -dp(30f).toFloat()
+            panel.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator(2f)).start()
+        }
         play.requestFocus()
+    }
+
+    /** Who plays in it, with their faces; OK on one shows what else there is with them. */
+    private fun addCast(col: LinearLayout, t: MediaLib.Title) {
+        if (t.people.isEmpty()) {
+            if (t.cast.isNotBlank()) col.addView(label(Lang.tr("Cast: ") + t.cast, 13f, C.TEXT2).apply { maxLines = 2 }, LinearLayout.LayoutParams(dp(660f), -2).apply { topMargin = dp(16f) })
+            return
+        }
+        col.addView(label("Cast", 15f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(22f) })
+        val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        for (p in t.people) {
+            val one = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isFocusable = true
+                isClickable = true
+                setPadding(dp(6f), dp(8f), dp(6f), dp(8f))
+                setOnFocusChangeListener { v, f -> v.background = if (f) rounded(0x33FFFFFF, dp(12f).toFloat()) else null }
+                setOnClickListener { closeDetails(); lookFor(p.name) }
+            }
+            val face = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = rounded(0xFF2A2D38.toInt(), dp(38f).toFloat())
+                clipToOutline = true
+                if (p.photo == null) { setImageResource(R.drawable.ic_person); setColorFilter(0x66FFFFFF); val pad = dp(20f); setPadding(pad, pad, pad, pad) }
+            }
+            p.photo?.let { path -> MediaLib.load(this, path, "w185", dp(76f)) { b -> if (b != null && !isFinishing) face.setImageBitmap(b) } }
+            one.addView(face, LinearLayout.LayoutParams(dp(76f), dp(76f)))
+            fun words(s: String, size: Float, color: Int, bold: Boolean) = label(s, size, color, bold = bold).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+            one.addView(words(p.name, 12f, C.TEXT, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7f) })
+            if (p.part.isNotBlank()) one.addView(words(p.part, 11f, C.TEXT2, false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f) })
+            line.addView(one, LinearLayout.LayoutParams(dp(104f), -2).apply { rightMargin = dp(6f) })
+        }
+        col.addView(RowScroller(this).apply { setPadding(0, dp(6f), dp(48f), dp(6f)); addView(line) }, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun lookFor(text: String) {
+        query = text
+        search.text = "“$text”"
+        filter = FilmFilter()
+        tonight = null
+        build(null)
+        scroll.reset()
+    }
+
+    /** The film's music: its title goes to a Magnus app of the owner's choice, which opens its search with it. */
+    private fun soundtrack(t: MediaLib.Title) {
+        val app = applicationContext
+        fun <T> ask(work: () -> T, then: (T) -> Unit) = Bg.slow({
+            try { work() to null } catch (e: MusicTrouble) { null to e.message } catch (e: java.io.IOException) { null to "The Magnus server does not answer." }
+        }) { r ->
+            if (isFinishing) return@slow
+            val got = r?.first
+            if (got != null) then(got) else FilmMenu.toast(this, r?.second ?: "The Magnus server does not answer.")
+        }
+        ask({ FilmMusic.devices(app) }) { list ->
+            if (list.isEmpty()) { FilmMenu.toast(this, "Open the newest Magnus app once on your phone or computer, then it can be chosen here."); return@ask }
+            val last = FilmMusic.device(this)
+            // the one used last comes first
+            val sorted = list.sortedByDescending { it.id == last }
+            Popup.menu(this, Lang.tr("Look for the soundtrack on"), sorted.map { it.name + (if (it.online) "" else " · " + Lang.tr("not open now")) }) { i ->
+                val d = sorted[i]
+                FilmMusic.setDevice(this, d.id)
+                ask({ FilmMusic.show(app, d.id, FilmMusic.words(t.title, t.original)) }) { shown ->
+                    FilmMenu.toast(this, if (shown) Lang.tr("The search is open on: ") + d.name else Lang.tr("It will be there when Magnus is opened on: ") + d.name)
+                }
+            }
+        }
     }
 
     private fun episodeRow(e: MediaLib.Item, onPlay: () -> Unit): View {
@@ -538,24 +873,28 @@ class MediaActivity : Activity() {
             MediaLib.load(app, p, "w300", dp(128f)) { b -> if (b != null) still.setImageBitmap(b) }
         }
         val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        text.addView(label("${e.episode}. " + (e.name ?: Lang.tr("Episode ${e.episode}")), 12f, C.TEXT, bold = true).apply { maxLines = 1 })
+        text.addView(label("${e.episode}. " + (e.name ?: Lang.tr("Episode ${e.episode}")), 14f, C.TEXT, bold = true).apply { maxLines = 1 })
         val state = when {
             e.watched -> Lang.tr("Watched")
             e.position > 0 && e.duration > 0 -> Lang.tr("${e.position * 100 / e.duration}% watched")
             else -> ""
         }
-        text.addView(label(listOf(state, e.overview ?: "").filter { it.isNotBlank() }.joinToString(" · "), 10f, C.TEXT2).apply { maxLines = 2 })
+        text.addView(label(listOf(state, e.overview ?: "").filter { it.isNotBlank() }.joinToString(" · "), 12f, C.TEXT2).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f) })
         row.addView(text, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(14f) })
         return row
     }
 
-    private fun closeDetails(): Boolean {
+    private fun closeDetails(focus: Boolean = true): Boolean {
         val d = details ?: return false
         details = null
         detailsTitle = null
         root.removeView(d)
         page.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-        allCards().firstOrNull { it.title.key == heroKey }?.requestFocus()
+        if (focus) {
+            val from = openedFrom
+            (from?.takeIf { it.isAttachedToWindow && it.isShown } ?: allCards().firstOrNull { it.title.key == (from as? PosterCard)?.title?.key }
+                ?: allCards().firstOrNull { it.title.key == heroKey } ?: offerButtons.getChildAt(0)?.takeIf { it.isShown } ?: search).requestFocus()
+        }
         return true
     }
 
@@ -569,11 +908,19 @@ class MediaActivity : Activity() {
             if (e.action == KeyEvent.ACTION_UP) closeDetails()
             return true
         }
+        if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP && !e.isCanceled && plain()) return true
         if (e.keyCode == KeyEvent.KEYCODE_SEARCH && e.action == KeyEvent.ACTION_UP) { askSearch(); return true }
         return super.dispatchKeyEvent(e)
     }
 
     companion object {
+        /** The offer's height with the cursor on its buttons, and among the posters. */
+        private const val HIGH = 300f
+        private const val LOW = 172f
+        /** Posters in a line of the filter's results. */
+        private const val GRID = 7
+        private val SORTS = listOf(FilmSort.ADDED to "Newest here first", FilmSort.TITLE to "By title", FilmSort.RATING to "Best rated first", FilmSort.YEAR to "Newest film first", FilmSort.LENGTH to "Shortest first")
+
         fun open(ctx: Context) = ctx.startActivity(Intent(ctx, MediaActivity::class.java))
 
         /** The 3D effects switch (Settings › Library); on unless turned off. */

@@ -233,6 +233,8 @@ class MaSource(private val ctx: Context, private val ha: HaApi, private val cfg:
         MusicCommand.VOLUME_DOWN -> "volume_down"
     }, player)
 
+    override fun seek(player: String, second: Double) = ha.call("media_player", "media_seek", JSONObject().put("entity_id", player).put("seek_position", second))
+
     /** The player's state, and its queue for the song, the quality and what comes next. */
     override fun now(player: String): NowPlaying? {
         val s = try { ha.state(player) } catch (e: Exception) { null }

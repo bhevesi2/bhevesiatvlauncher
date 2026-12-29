@@ -27,6 +27,7 @@ object OpenSubtitles {
     fun key(ctx: Context) = Secrets.get(ctx, "opensubtitles_key")
     fun user(ctx: Context) = Secrets.get(ctx, "opensubtitles_user")
     fun ready(ctx: Context) = key(ctx).isNotBlank() && user(ctx).isNotBlank() && Secrets.get(ctx, "opensubtitles_password").isNotBlank()
+    fun hasPassword(ctx: Context) = Secrets.get(ctx, "opensubtitles_password").isNotBlank()
     fun setKey(ctx: Context, v: String) = Secrets.put(ctx, "opensubtitles_key", v.trim())
     fun setUser(ctx: Context, v: String) = Secrets.put(ctx, "opensubtitles_user", v.trim())
     fun setPassword(ctx: Context, v: String) = Secrets.put(ctx, "opensubtitles_password", v)

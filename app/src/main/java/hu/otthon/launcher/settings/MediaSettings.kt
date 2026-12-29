@@ -22,6 +22,11 @@ import hu.otthon.launcher.MediaActivity
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.Frames
 import hu.otthon.launcher.media.Levelling
+import hu.otthon.launcher.media.FilmSound
+import hu.otthon.launcher.media.FilmPreviews
+import hu.otthon.launcher.media.WatchShare
+import hu.otthon.launcher.media.OpenSubtitles
+import hu.otthon.launcher.music.FilmMusic
 import hu.otthon.launcher.media.SoundOut
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.MusicInfo
@@ -112,8 +117,38 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     "Always passed on" to "As it is, for the TV or the amplifier to unpack"),
                     SoundOut.NAMES.indexOfFirst { it.first == out }) { i -> SoundOut.setMode(this, SoundOut.NAMES[i].first) }
             }.forward()
+            row("Surround in stereo", Lang.tr(FilmSound.name(FilmSound.mode(this)))) {
+                choose("Surround in stereo", listOf(
+                    "Natural" to "Every channel in its usual measure",
+                    "Clearer dialogue" to "The voices a little louder than the effects and the music",
+                    "Even clearer dialogue" to "The voices well above the rest, less of the rear and the bass",
+                    "Left to the TV" to "The TV mixes the channels itself"),
+                    FilmSound.NAMES.indexOfFirst { it.first == FilmSound.mode(this) }) { i -> FilmSound.setMode(this, FilmSound.NAMES[i].first) }
+            }.forward()
+            note("How 5.1 and 7.1 sound reaches two speakers when it is decoded on the TV.")
             note("Decoded on the TV: plays on every output, without Atmos height. Passed on: an HDMI amplifier decodes it, Atmos too.")
             note("Volume levelling measures each film in the background and always decodes the sound on the TV.")
+            section("While watching")
+            toggle("Preview pictures when skipping", FilmPreviews.on(this)) { on -> FilmPreviews.setOn(this, on); if (on) FrameJob.soon(this) }
+            note("Made in the background and kept on the Network Storage, for the films likely to be watched next.")
+            toggle("Continue on any TV", WatchShare.on(this)) { on -> WatchShare.setOn(this, on) }
+            note("Where a film was left and what has been seen, shared through the Network Storage.")
+            if (MagnusServer.paired(this)) {
+                row("Pause the music for films", if (FilmMusic.on(this)) FilmMusic.zoneName(this) else "Off") { pauseMusic() }.forward()
+                note("The Magnus player that waits while a film plays on this TV.")
+            }
+            section("Subtitles from OpenSubtitles")
+            row("Key", if (OpenSubtitles.key(this).isBlank()) "Not set" else "Set (…" + OpenSubtitles.key(this).takeLast(4) + ")") {
+                Popup.text(this, "OpenSubtitles key", "", "From opensubtitles.com › Consumers") { v -> if (v.isNotBlank()) { OpenSubtitles.setKey(this, v); checkSubtitles() } }
+            }
+            row("User name", OpenSubtitles.user(this).ifBlank { "Not set" }) {
+                Popup.text(this, "User name", OpenSubtitles.user(this)) { v -> OpenSubtitles.setUser(this, v); checkSubtitles() }
+            }
+            row("Password", if (OpenSubtitles.hasPassword(this)) "Set" else "Not set") {
+                Popup.text(this, "Password", "", secret = true) { v -> if (v.isNotBlank()) { OpenSubtitles.setPassword(this, v); checkSubtitles() } }
+            }
+            note("Your own free account. Subtitles are downloaded from the player: ▲ › Subtitles.")
+            section("Own covers")
             if (Frames.on(this)) row("Make own covers now", if (Frames.running) Lang.tr("Making them…") else Lang.tr("Not waiting for the background run")) {
                 if (Frames.running) return@row
                 toast("Making the pictures from frames…")
@@ -123,6 +158,30 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("For titles TMDB, TVmaze and Wikipedia don't know: a cover from a frame of the film.")
     }
     }
+}
+
+/** The settings that need an answer from elsewhere first. */
+private fun SettingsActivity.pauseMusic() {
+    val app = applicationContext
+    val cfg = Config.load(this)
+    Bg.run({ MusicSystem.MAGNUS.source(app, cfg)?.players() }) { list ->
+        if (isFinishing) return@run
+        if (list == null) { toast("The Magnus server does not answer."); return@run }
+        val now = if (FilmMusic.on(this)) list.indexOfFirst { it.id == FilmMusic.zone(this) } + 1 else 0
+        Popup.menu(this, "Pause the music for films", listOf(Lang.tr("Off")) + list.map { it.name }, now) { i ->
+            FilmMusic.setZone(this, if (i == 0) null else list[i - 1])
+            refresh(0)
+        }
+    }
+}
+
+/** The key and the account tried as soon as all of them are there. */
+private fun SettingsActivity.checkSubtitles() {
+    refresh(0)
+    if (!OpenSubtitles.ready(this)) return
+    val app = applicationContext
+    toast("Checking the account…")
+    Bg.slow({ OpenSubtitles.check(app) ?: "The account works" }) { r -> if (!isFinishing) toast(r ?: "OpenSubtitles does not answer.") }
 }
 
 /** Music: which system the music screen steers, the Magnus server, and this TV as a Music Assistant player. */
