@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.view.View
 import hu.otthon.launcher.base.LowRam
@@ -102,7 +103,7 @@ internal abstract class StationsView(ctx: Context, protected val logos: Logos) :
     /** Loading, or why there is nothing. */
     var note = ""
 
-    protected val serif: Typeface = Typeface.create("serif", Typeface.BOLD)
+    protected val print: Typeface = Typeface.create("sans-print-condensed", Typeface.BOLD)
 
     /** The station the cursor is at. */
     abstract val station: Station?
@@ -120,7 +121,7 @@ internal abstract class StationsView(ctx: Context, protected val logos: Logos) :
         }
         p.color = alpha(inks[Math.floorMod(name.hashCode(), inks.size)], alpha)
         c.drawRoundRect(box, size * .16f, size * .16f, p)
-        write(c, Radio.initials(name), x + size / 2, y + size * .64f, size * .4f, CREAM, alpha, serif, Paint.Align.CENTER)
+        write(c, Radio.initials(name), x + size / 2, y + size * .64f, size * .4f, CREAM, alpha, print, Paint.Align.CENTER)
     }
 
     protected fun write(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, alpha: Float = 1f, face: Typeface = strong, align: Paint.Align = Paint.Align.LEFT, wide: Float = 0f) {
@@ -161,8 +162,8 @@ internal abstract class StationsView(ctx: Context, protected val logos: Logos) :
     override fun tell() {}
 
     protected companion object {
-        const val CREAM = 0xFFFFE9BC.toInt()
-        const val AMBER = 0xFFFFC45E.toInt()
+        const val CREAM = 0xFFFFEBC4.toInt()
+        const val AMBER = 0xFFFFBE55.toInt()
         val HEART = android.graphics.Path().apply {
             moveTo(12f, 21f)
             cubicTo(5f, 15.4f, 2f, 12.4f, 2f, 8.4f)
@@ -181,9 +182,9 @@ internal fun landOf(s: Station): String = if (s.code.length == 2) landOf(s.code)
 internal fun landOf(code: String): String = java.util.Locale("", code).getDisplayCountry(hu.otthon.launcher.core.Lang.locale)
 
 /**
- * The radio as an old set: a lit scale runs under a fixed needle, the magic eye closes on a
- * station, and below are keys of ivory for the favourites. Left and right turn to the next
- * station, OK plays it, down leads to the keys.
+ * The radio as a receiver of the late seventies: a front of brushed aluminium, a scale of black
+ * glass lit from behind, a tuning meter, and below keys of metal for the favourites. Left and
+ * right turn to the next station, OK plays it, down leads to the keys.
  */
 internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : StationsView(ctx, logos) {
     var strip = Strip.EMPTY
@@ -211,14 +212,19 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     private val edge = android.graphics.Path()
     private var logo = 1f
     private var high = 1f
-    private var grain: Bitmap? = null
-    private var wood: Shader? = null
-    private var lamp: Shader? = null
+    private val meter = RectF()
+    private val display = RectF()
+    private var metal: Shader? = null
+    private var shine: Shader? = null
+    private var lamps: Shader? = null
+    private var glow: Shader? = null
     private var shade: Shader? = null
-    private var green: Shader? = null
-    private var brass: Shader? = null
-    private var ivory: Shader? = null
-    private var gold: Shader? = null
+    private var dial: Shader? = null
+    private var keyMetal: Shader? = null
+    private var screw: Shader? = null
+    private var rim: Shader? = null
+    private var turned: Shader? = null
+    private val grain = BitmapShader(GRAIN, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
 
     override val station: Station? get() = if (key >= 0) keys.getOrNull(key) else strip.spots.getOrNull(here)?.station
 
@@ -288,38 +294,37 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         if (width == 0) return
         val low = if (keys.isEmpty()) 40 * d else 116 * d
         set.set(44 * d, 76 * d, width - 44 * d, height - low)
-        glass.set(set.left + 14 * d, set.top + 14 * d, set.right - 14 * d, set.bottom - 104 * d)
+        glass.set(set.left + 20 * d, set.top + 18 * d, set.right - 20 * d, set.bottom - 106 * d)
+        val mid = (glass.bottom + set.bottom) / 2
+        meter.set(glass.left, mid - 39 * d, glass.left + 112 * d, mid + 39 * d)
+        display.set(meter.right + 106 * d, meter.top, set.right - 118 * d, meter.bottom)
         edge.rewind()
-        edge.addRoundRect(glass, 9 * d, 9 * d, android.graphics.Path.Direction.CW)
+        edge.addRoundRect(glass, 4 * d, 4 * d, android.graphics.Path.Direction.CW)
         high = (glass.height() * .665f - 14 * d) / 3
         logo = minOf(high - 9 * d, 46 * d)
-        val r = java.util.Random(7)
-        val g = Bitmap.createBitmap(maxOf(1, set.width().toInt()), 1, Bitmap.Config.ARGB_8888)
-        var x = 0
-        while (x < g.width) {
-            val w = ((1 + 4 * r.nextFloat()) * d).toInt().coerceAtLeast(1)
-            val dark = r.nextFloat()
-            val c = if (dark > .4f) Color.argb((dark * 38).toInt(), 0, 0, 0) else Color.argb((dark * 40).toInt(), 255, 220, 170)
-            for (i in x until minOf(x + w, g.width)) g.setPixel(i, 0, c)
-            x += w
-        }
-        grain = g
         fun down(a: Float, b: Float, vararg c: Int) = LinearGradient(0f, a, 0f, b, c, null, Shader.TileMode.CLAMP)
-        wood = down(set.top, set.bottom, 0xFF7A4524.toInt(), 0xFF4A2713.toInt())
-        lamp = RadialGradient(glass.centerX(), glass.top + glass.height() * .55f, glass.width() * .56f,
-            intArrayOf(0x6EFFB04A, 0x42D67826, 0x0D502208), floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
+        metal = down(set.top, set.bottom, 0xFFE2E4E5.toInt(), 0xFFC3C7CA.toInt(), 0xFFABB0B4.toInt())
+        // the grain lies along, so the light stands across it
+        shine = LinearGradient(set.left, 0f, set.right, 0f, intArrayOf(0x26000000, 0x40FFFFFF, 0x00FFFFFF, 0x1A000000, 0x4DFFFFFF, 0x2E000000),
+            floatArrayOf(0f, .16f, .34f, .58f, .78f, 1f), Shader.TileMode.CLAMP)
+        // lamps behind the whole length of the scale, and a little more light in the middle
+        lamps = LinearGradient(0f, glass.top, 0f, glass.bottom, intArrayOf(0x009A4E10, 0x479A4E10, 0x80E08A24.toInt(), 0x4D6A340C), floatArrayOf(0f, .3f, .72f, 1f), Shader.TileMode.CLAMP)
+        glow = RadialGradient(glass.centerX(), glass.top + glass.height() * .68f, glass.width() * .36f, 0x3DFFC765, 0x00FFC765, Shader.TileMode.CLAMP)
         shade = LinearGradient(0f, glass.top, 0f, glass.bottom, intArrayOf(0x80000000.toInt(), 0, 0, 0x73000000), floatArrayOf(0f, .12f, .9f, 1f), Shader.TileMode.CLAMP)
-        green = RadialGradient(0f, 0f, 31 * d, intArrayOf(0xFF0C5A35.toInt(), 0xFF25D884.toInt(), 0xFF7DFFC0.toInt()), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
-        brass = LinearGradient(-30 * d, -30 * d, 30 * d, 30 * d, 0xFFF3DDB4.toInt(), 0xFFB98A48.toInt(), Shader.TileMode.CLAMP)
-        ivory = down(0f, 58 * d, 0xFFFBF3E2.toInt(), 0xFFE2D3B6.toInt())
-        gold = down(0f, 58 * d, 0xFFFFD98A.toInt(), 0xFFF0B552.toInt())
+        dial = RadialGradient(meter.centerX(), meter.top + meter.height() * .95f, meter.width() * .72f,
+            intArrayOf(0xFFFFF0C2.toInt(), 0xFFF7C76C.toInt(), 0xFFB06A1E.toInt()), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        keyMetal = down(0f, 58 * d, 0xFFE2E4E5.toInt(), 0xFFC3C7CA.toInt(), 0xFFABB0B4.toInt())
+        screw = LinearGradient(-4 * d, -4 * d, 4 * d, 4 * d, 0xFFF2F3F4.toInt(), 0xFF8D9398.toInt(), Shader.TileMode.CLAMP)
+        rim = LinearGradient(-KNOB * d, -KNOB * d, KNOB * d, KNOB * d, 0xFFD5D8DA.toInt(), 0xFF6C7276.toInt(), Shader.TileMode.CLAMP)
+        val light = intArrayOf(0xFFF6F7F7.toInt(), 0xFFA6ABAF.toInt(), 0xFFDDE0E1.toInt(), 0xFF979DA1.toInt())
+        turned = SweepGradient(0f, 0f, light + light + light[0], null)
         measureNames()
     }
 
     private fun measureNames() {
         if (width == 0) return
         text.textSize = 15 * d
-        text.typeface = serif
+        text.typeface = print
         names = Array(strip.spots.size) { fit(strip.spots[it].name, 128 * d) }
         wide = FloatArray(names.size) { logo + 7 * d + text.measureText(names[it]) }
         heights = strip.heights(3, logo / d, 10f) { wide[it] / d }
@@ -336,21 +341,21 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val tuned = if (s == null) 0f else (1 - abs(s.x - at) / 34).coerceIn(0f, 1f)
         var moves = at != goal
 
-        // the cabinet
+        // the front
         p.color = 0x66000000
-        box.set(set.left + 2 * d, set.top + 6 * d, set.right - 2 * d, set.bottom + 7 * d)
-        c.drawRoundRect(box, 18 * d, 18 * d, p)
+        box.set(set.left + 2 * d, set.top + 5 * d, set.right - 2 * d, set.bottom + 6 * d)
+        c.drawRoundRect(box, 7 * d, 7 * d, p)
         p.color = Color.WHITE
-        p.shader = wood
-        c.drawRoundRect(set, 16 * d, 16 * d, p)
+        for (s1 in listOf(metal, grain, shine)) { p.shader = s1; c.drawRoundRect(set, 6 * d, 6 * d, p) }
         p.shader = null
-        box.set(set.left + 5 * d, set.top + 2 * d, set.right - 5 * d, set.bottom - 2 * d)
-        grain?.let { c.drawBitmap(it, null, box, p) }
+        p.color = 0xD9FFFFFF.toInt()
+        c.drawRect(set.left + 5 * d, set.top, set.right - 5 * d, set.top + 1.5f * d, p)
+        p.color = 0x59000000
+        c.drawRect(set.left + 5 * d, set.bottom - 1.5f * d, set.right - 5 * d, set.bottom, p)
+        for (i in 0 until 4) screw(c, if (i % 2 == 0) set.left + 10 * d else set.right - 10 * d, if (i < 2) set.top + 10 * d else set.bottom - 10 * d, .5f + i * 1.1f)
+        sunk(c, glass)
         glass(c, tuned)
-        val focused = isFocused && key < 0
-        line.color = if (focused) Color.WHITE else 0xFFC79A52.toInt()
-        line.strokeWidth = 3 * d
-        c.drawRoundRect(glass, 9 * d, 9 * d, line)
+        if (isFocused && key < 0) chosen(c, glass.left - 3 * d, glass.top - 3 * d, glass.right + 3 * d, glass.bottom + 3 * d)
 
         under(c, tuned)
         if (keys.isNotEmpty()) moves = keysRow(c, h, dt) || moves
@@ -373,17 +378,19 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val mid = glass.centerX()
         c.save()
         c.clipPath(edge)
-        p.color = 0xFF120B06.toInt()
+        p.color = 0xFF0A0604.toInt()
         c.drawRect(glass, p)
         p.color = Color.WHITE
-        p.shader = lamp
+        p.shader = lamps
+        c.drawRect(glass, p)
+        p.shader = glow
         c.drawRect(glass, p)
         p.shader = null
-        light(c, mid, top + glass.height() * .5f, 190 * d, 0xFFFFB04A.toInt(), .2f * tuned)
+        light(c, mid, top + glass.height() * .6f, 200 * d, 0xFFFFC765.toInt(), .17f * tuned)
         // the needle, under the writing
         val foot = glass.bottom - 30 * d
-        for (i in 3 downTo 1) { p.color = 0x1AFF5A2A; c.drawRect(mid - (1.5f + 3 * i) * d, top + 6 * d, mid + (1.5f + 3 * i) * d, foot, p) }
-        p.color = 0xFFFF5A2A.toInt()
+        for (i in 3 downTo 1) { p.color = 0x1AFF4A26; c.drawRect(mid - (1.5f + 3 * i) * d, top + 6 * d, mid + (1.5f + 3 * i) * d, foot, p) }
+        p.color = 0xFFFF4A26.toInt()
         c.drawRect(mid - 1.5f * d, top + 6 * d, mid + 1.5f * d, foot, p)
 
         val y = top + glass.height() * .665f
@@ -398,7 +405,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
             fun bx(v: Float) = left + 24 * d + (v - a) / span * (glass.width() - 48 * d)
             p.color = 0xB3FFE9BC.toInt()
             for (s in all) c.drawRect(bx(s.x) - d, glass.bottom - 14 * d, bx(s.x) + d, glass.bottom - 6 * d, p)
-            p.color = 0xFFFF5A2A.toInt()
+            p.color = 0xFFFF4A26.toInt()
             val b = bx(at)
             c.drawRect(b - 1.5f * d, glass.bottom - 18 * d, b + 1.5f * d, glass.bottom - 3 * d, p)
         }
@@ -415,13 +422,14 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     /** Words of the scale; the needle passes behind them. */
     private fun scale(c: Canvas, s: String, x: Float, y: Float, size: Float, alpha: Float, wide: Float = 0f) {
         text.textSize = size
-        text.typeface = serif
+        text.typeface = print
         text.textAlign = Paint.Align.CENTER
         val t = if (wide > 0) fit(s, wide) else s
         if (abs(x - glass.centerX()) < text.measureText(t) / 2 + 6 * d) {
             text.style = Paint.Style.STROKE
             text.strokeWidth = 6 * d
-            text.color = 0xFF2B1709.toInt()
+            text.strokeJoin = Paint.Join.ROUND
+            text.color = 0xFF1C1006.toInt()
             c.drawText(t, x, y, text)
         }
         text.style = Paint.Style.FILL
@@ -496,81 +504,152 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         p.color = if (on) 0xFFFFF3D2.toInt() else alpha(CREAM, a)
         c.drawCircle(x, y, (if (on) 5.5f else 3.5f) * d, p)
         if (on) {
-            p.color = 0xFF2B1709.toInt()
+            p.color = 0xFF1C1006.toInt()
             box.set(left - 6 * d, top - 5 * d, left + all + 8 * d, foot + 5 * d)
             c.drawRoundRect(box, 9 * d, 9 * d, p)
         }
         plaque(c, s.name, s.icon, left, top, side, a)
-        if (!bare) write(c, names[i], left + side + 7 * d, top + side / 2 + 5 * d, 15 * d, if (on) 0xFFFFFAF0.toInt() else CREAM, a, serif)
+        if (!bare) write(c, names[i], left + side + 7 * d, top + side / 2 + 5 * d, 15 * d, if (on) 0xFFFFFAF0.toInt() else CREAM, a, print)
     }
 
-    /** Below the glass: the magic eye, the station in large letters, the knob. */
+    /** Below the glass: the tuning meter, the logo, the display with the station's name, the knob. */
     private fun under(c: Canvas, tuned: Float) {
-        val cy = (glass.bottom + set.bottom) / 2
-        eye(c, set.left + 56 * d, cy, tuned)
-        knob(c, set.right - 60 * d, cy)
+        meter(c, tuned)
+        knob(c, set.right - 62 * d, meter.centerY() - 1.5f * d)
+        sunk(c, display)
         val spot = strip.spots.getOrNull(here)
         val s = station
-        val name = if (key >= 0) s?.name else spot?.name
-        name ?: return
-        val x = set.left + 106 * d
-        plaque(c, name, if (key >= 0) s?.icon ?: "" else spot?.icon ?: "", x, cy - 38 * d, 76 * d)
-        val tx = x + 92 * d
-        val room = set.right - 112 * d - tx
+        val name = (if (key >= 0) s?.name else spot?.name) ?: return
+        plaque(c, name, if (key >= 0) s?.icon ?: "" else spot?.icon ?: "", meter.right + 14 * d, meter.top, meter.height())
+        val x = display.left + 16 * d
+        val room = display.width() - 32 * d
         val kept = s != null && s.url in kept
-        write(c, name, tx, cy - 10 * d, 27 * d, 0xFFFFF6E3.toInt(), wide = room - 30 * d)
-        if (kept) heart(c, tx + minOf(text.measureText(name), room - 30 * d) + 10 * d, cy - 28 * d, 18 * d, AMBER)
+        val now = if (s == null) "" else if (live == s.url) song.ifEmpty { tr("Now playing") } else if (opening == s.url) tr("Opening…") else ""
+        // without the third line the two others stand in the middle
+        val y = display.top + if (now.isEmpty()) 9 * d else 0f
+        write(c, name, x, y + 31 * d, 26 * d, AMBER, face = print, wide = room - 30 * d)
+        if (kept) heart(c, x + minOf(text.measureText(name), room - 30 * d) + 10 * d, y + 14 * d, 17 * d, 0xFFFF6A45.toInt())
         val same = spot != null && spot.key == s?.url
         val place = if (key >= 0 && !same) where(s, 0.0, "") else where(s, spot?.mhz ?: 0.0, spot?.place ?: "")
         write(c, (if (s == null) listOf(place, tr("Its stream on the internet is not known.")) else listOf(place, about(s))).filter { it.isNotEmpty() }.joinToString("  ·  "),
-            tx, cy + 12 * d, 14 * d, 0xFFF3DCB8.toInt(), wide = room)
-        val now = if (s == null) "" else if (live == s.url) song.ifEmpty { tr("Now playing") } else if (opening == s.url) tr("Opening…") else ""
-        write(c, now, tx, cy + 33 * d, 15 * d, 0xFFFFD98A.toInt(), wide = room)
+            x, y + 50 * d, 13.5f * d, 0xFFE6CFA4.toInt(), wide = room)
+        write(c, now, x, y + 69 * d, 14 * d, 0xFFFFF3DC.toInt(), wide = room)
     }
 
-    /** Its shadow closes the better the station is found. */
-    private fun eye(c: Canvas, x: Float, y: Float, tuned: Float) {
-        val r = 31 * d
-        val sound = if (live != null && live == strip.spots.getOrNull(here)?.station?.url && tuned > .9f) 4 * sin(time * 5.9f) * sin(time * 2.4f) else 0f
-        val open = ((1 - tuned) * 62 + 7 + sound).coerceIn(0f, 80f)
-        p.color = 0xFF4B3012.toInt(); c.drawCircle(x, y, r + 6 * d, p)
-        p.color = 0xFFC79A52.toInt(); c.drawCircle(x, y, r + 4 * d, p)
-        p.color = 0xFF08120C.toInt(); c.drawCircle(x, y, r, p)
-        c.save()
-        c.translate(x, y)
-        p.shader = green
-        box.set(-r * .95f, -r * .95f, r * .95f, r * .95f)
-        c.drawArc(box, open, 180 - 2 * open, true, p)
-        c.drawArc(box, 180 + open, 180 - 2 * open, true, p)
-        p.shader = null
-        c.restore()
-        p.color = 0xFF06090A.toInt(); c.drawCircle(x, y, r * .33f, p)
+    /** A window of black glass let into the metal. */
+    private fun sunk(c: Canvas, r: RectF) {
+        val e = 3 * d
+        box.set(r.left - e, r.top - e + 1.5f * d, r.right + e, r.bottom + e + 1.5f * d)
+        p.color = 0xB3FFFFFF.toInt(); c.drawRoundRect(box, 6 * d, 6 * d, p)
+        box.offset(0f, -1.5f * d)
+        p.color = 0xFF5E6468.toInt(); c.drawRoundRect(box, 6 * d, 6 * d, p)
+        box.inset(1.5f * d, 1.5f * d)
+        p.color = 0xFF0E0A07.toInt(); c.drawRoundRect(box, 5 * d, 5 * d, p)
     }
 
-    private fun knob(c: Canvas, x: Float, y: Float) {
-        val r = 38 * d
-        p.color = 0x59000000; c.drawCircle(x, y + 4 * d, r, p)
-        p.color = 0xFF2A1810.toInt(); c.drawCircle(x, y, r, p)
-        line.color = 0xFF6A4630.toInt()
-        line.strokeWidth = 2.4f * d
-        for (i in 0 until 30) {
-            val a = (i * 12 + turn) * PI.toFloat() / 180
-            c.drawLine(x + cos(a) * r * .76f, y + sin(a) * r * .76f, x + cos(a) * r * .94f, y + sin(a) * r * .94f, line)
-        }
+    /** Where the cursor is: amber, for white is lost on the metal. */
+    private fun chosen(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        line.color = 0xFFFFA62B.toInt()
+        line.strokeWidth = 3.5f * d
+        box.set(l, t, r, b)
+        c.drawRoundRect(box, 6 * d, 6 * d, line)
+    }
+
+    private fun screw(c: Canvas, x: Float, y: Float, a: Float) {
         c.save()
         c.translate(x, y)
+        p.color = 0xFF6B7176.toInt(); c.drawCircle(0f, 0f, 5 * d, p)
         p.color = Color.WHITE
-        p.shader = brass
-        c.drawCircle(0f, 0f, r * .7f, p)
+        p.shader = screw
+        c.drawCircle(0f, 0f, 4 * d, p)
         p.shader = null
+        line.color = 0xFF3B4145.toInt()
+        line.strokeWidth = 1.3f * d
+        val dx = cos(a) * 3.1f * d
+        val dy = sin(a) * 3.1f * d
+        c.drawLine(-dx, -dy, dx, dy, line)
         c.restore()
-        val a = (turn - 90) * PI.toFloat() / 180
-        line.color = 0xFF5E3513.toInt()
-        line.strokeWidth = 4.5f * d
-        c.drawLine(x + cos(a) * r * .34f, y + sin(a) * r * .34f, x + cos(a) * r * .6f, y + sin(a) * r * .6f, line)
     }
 
-    /** The favourites as keys of ivory; the one that plays stays down. */
+    /** Its needle stands in the middle on a station, and leans to the side where the station is; then the lamp is lit too. */
+    private fun meter(c: Canvas, tuned: Float) {
+        sunk(c, meter)
+        c.save()
+        c.clipRect(meter)
+        p.color = Color.WHITE
+        p.shader = dial
+        c.drawRect(meter, p)
+        p.shader = null
+        val w = meter.width()
+        val h = meter.height()
+        val x = meter.centerX()
+        val y = meter.top + h * 1.12f
+        val r = h * .84f
+        fun ray(k: Float, from: Float, to: Float, shift: Float = 0f) {
+            val a = (k * 42 - 90) * PI.toFloat() / 180
+            c.drawLine(x + cos(a) * from + shift, y + sin(a) * from + shift / 2, x + cos(a) * to + shift, y + sin(a) * to + shift / 2, line)
+        }
+        for (i in -5..5) {
+            line.color = if (i == 0) 0xFFB3260C.toInt() else 0xFF2A1606.toInt()
+            line.strokeWidth = (if (i == 0) 2.4f else 1.3f) * d
+            ray(i / 5f, r, r + (if (i % 5 == 0) 7.5f else 4.5f) * d)
+        }
+        line.color = 0xFF2A1606.toInt()
+        line.strokeWidth = 1.2f * d
+        box.set(x - r, y - r, x + r, y + r)
+        c.drawArc(box, -132f, 84f, false, line)
+        // while the station is heard the needle trembles a little
+        val sound = if (live != null && live == strip.spots.getOrNull(here)?.station?.url && tuned > .9f) .025f * sin(time * 5.9f) * sin(time * 2.4f) else 0f
+        val off = (strip.spots.getOrNull(here)?.let { (it.x - at) / 44 } ?: 1f).coerceIn(-1f, 1f) + sound
+        line.strokeWidth = 1.7f * d
+        line.color = 0x40000000
+        ray(off, h * .1f, r + 3 * d, 2 * d)
+        line.color = 0xFF101416.toInt()
+        ray(off, h * .1f, r + 3 * d)
+        val top = meter.top + h * .74f
+        p.color = 0xFF14100C.toInt()
+        c.drawRect(meter.left, top, meter.right, meter.bottom, p)
+        write(c, tr("Tuning"), x, top + 14.5f * d, 12 * d, CREAM, align = Paint.Align.CENTER, wide = w - 8 * d)
+        val lx = meter.right - 10 * d
+        val ly = meter.top + 10 * d
+        if (tuned > .9f) light(c, lx, ly, 9 * d, 0xFFFF4A26.toInt(), .8f)
+        p.color = if (tuned > .9f) 0xFFFF5A36.toInt() else 0xFF5A1D13.toInt()
+        c.drawCircle(lx, ly, 3 * d, p)
+        c.restore()
+    }
+
+    /** Turned from solid aluminium: the light on it stands still, its edge and its mark go round. */
+    private fun knob(c: Canvas, x: Float, y: Float) {
+        val r = KNOB * d
+        c.save()
+        c.translate(x, y)
+        p.color = 0x21000000
+        for (i in 1..3) c.drawCircle(0f, 2 * d, r + i * d, p)
+        p.color = Color.WHITE
+        p.shader = rim
+        c.drawCircle(0f, 0f, r, p)
+        p.shader = null
+        line.color = 0xFF3A4044.toInt()
+        line.strokeWidth = 1.3f * d
+        for (i in 0 until 60) {
+            val a = (i * 6 + turn) * PI.toFloat() / 180
+            c.drawLine(cos(a) * r * .9f, sin(a) * r * .9f, cos(a) * r * .985f, sin(a) * r * .985f, line)
+        }
+        p.shader = turned
+        c.drawCircle(0f, 0f, r * .87f, p)
+        p.shader = null
+        // left by the lathe
+        line.strokeWidth = d
+        for (i in 1..8) { line.color = if (i % 2 == 0) 0x1AFFFFFF else 0x1A000000; c.drawCircle(0f, 0f, r * (.1f + i * .088f), line) }
+        line.color = 0xFF70767A.toInt()
+        c.drawCircle(0f, 0f, r * .87f, line)
+        val a = (turn - 90) * PI.toFloat() / 180
+        p.color = 0xFF5C6266.toInt(); c.drawCircle(cos(a) * r * .64f, sin(a) * r * .64f, r * .11f, p)
+        p.color = 0xFF1C2023.toInt(); c.drawCircle(cos(a) * r * .64f, sin(a) * r * .64f, r * .088f, p)
+        c.restore()
+    }
+
+    /** The favourites as keys of metal; the one that plays stays down and its lamp is lit. */
     private fun keysRow(c: Canvas, h: Float, dt: Float): Boolean {
         val gap = 6 * d
         val wide = (set.width() - 5 * gap) / 6
@@ -590,27 +669,48 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
             val on = isFocused && i == key
             c.save()
             c.translate(x, y + if (down) 4 * d else 0f)
-            p.color = 0xFFA28F6C.toInt()
+            p.color = 0xFF50565A.toInt()
             box.set(0f, 6 * d, wide, if (down) 60 * d else 64 * d)
-            c.drawRoundRect(box, 8 * d, 8 * d, p)
+            c.drawRoundRect(box, 5 * d, 5 * d, p)
             p.color = Color.WHITE
-            p.shader = if (down) gold else ivory
             box.set(0f, 0f, wide, 58 * d)
-            c.drawRoundRect(box, 7 * d, 7 * d, p)
+            for (s1 in listOf(keyMetal, grain)) { p.shader = s1; c.drawRoundRect(box, 4 * d, 4 * d, p) }
             p.shader = null
+            if (down) { p.color = 0x1A000000; c.drawRoundRect(box, 4 * d, 4 * d, p) }
             plaque(c, s.name, s.icon, 8 * d, 9 * d, 40 * d)
             val mhz = if (strip.air) strip.spots.getOrNull(strip.find(s.url))?.mhz ?: 0.0 else 0.0
-            write(c, s.name, 56 * d, 27 * d, 13 * d, 0xFF2A1B0E.toInt(), wide = wide - 62 * d)
-            write(c, if (mhz > 0) "${Radio.mhz(mhz)} MHz" else s.city.ifEmpty { landOf(s) }.ifEmpty { tr("Internet radio") }, 56 * d, 44 * d, 11 * d, 0xFF5D4A33.toInt(), wide = wide - 62 * d)
-            if (on) {
-                line.color = Color.WHITE
-                line.strokeWidth = 3 * d
-                box.set(-1 * d, -1 * d, wide + d, 65 * d)
-                c.drawRoundRect(box, 9 * d, 9 * d, line)
-            }
+            write(c, s.name, 56 * d, 29 * d, 13 * d, 0xFF15191C.toInt(), wide = wide - 62 * d)
+            write(c, if (mhz > 0) "${Radio.mhz(mhz)} MHz" else s.city.ifEmpty { landOf(s) }.ifEmpty { tr("Internet radio") }, 56 * d, 46 * d, 11 * d, 0xFF1D2225.toInt(), wide = wide - 62 * d)
+            if (down) light(c, wide - 17 * d, 9 * d, 14 * d, 0xFFFF4A26.toInt(), .8f)
+            p.color = if (down) 0xFFFF6A45.toInt() else 0xFF4A1A12.toInt()
+            box.set(wide - 26 * d, 7 * d, wide - 8 * d, 11 * d)
+            c.drawRoundRect(box, 2 * d, 2 * d, p)
+            if (on) chosen(c, -.5f * d, -.5f * d, wide + .5f * d, 64.5f * d)
             c.restore()
         }
         c.restore()
         return first != goal
+    }
+
+    private companion object {
+        /** Half the knob's width, in dp. */
+        const val KNOB = 44f
+
+        /** The fine lines a brush leaves in aluminium, made once and laid over the metal again and again. */
+        val GRAIN: Bitmap by lazy {
+            val r = java.util.Random(7)
+            Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888).also { b ->
+                val c = Canvas(b)
+                val p = Paint()
+                for (i in 0 until 2200) {
+                    val y = r.nextInt(256).toFloat()
+                    val x = r.nextFloat() * 512
+                    val long = 40 + 260 * r.nextFloat()
+                    p.color = Color.argb(((.03f + .09f * r.nextFloat()) * 255).toInt(), if (i % 2 == 0) 255 else 0, if (i % 2 == 0) 255 else 0, if (i % 2 == 0) 255 else 0)
+                    // what runs out on the right comes in on the left
+                    for (at in floatArrayOf(x, x - 512)) c.drawRect(at, y, at + long, y + 1, p)
+                }
+            }
+        }
     }
 }
