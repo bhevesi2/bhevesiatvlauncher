@@ -59,6 +59,7 @@ object SharedLibrary {
             o.optJSONArray("titles")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { t -> titles["${t.optLong("tmdb")}|${t.optInt("series")}"] = t } }
             val shows = HashMap<Long, MutableList<JSONObject>>()
             o.optJSONArray("episodes")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { e -> shows.getOrPut(e.optLong("show")) { ArrayList() }.add(e) } }
+            takeExtras(db, o.optJSONArray("extras"))
             val ids = sources.map { it.id }
             val q = ids.joinToString(",") { "?" }
             val todo = ArrayList<Pair<Long, String>>()
@@ -108,6 +109,23 @@ object SharedLibrary {
         return taken
     }
 
+    /** The drawn titles, casts and collections this TV has not got. */
+    private fun takeExtras(db: SQLiteDatabase, a: JSONArray?) {
+        if (a == null) return
+        db.beginTransaction()
+        try {
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { x ->
+                db.insertWithOnConflict("extras", null, ContentValues().apply {
+                    put("tmdb", x.optLong("tmdb")); put("series", x.optInt("series")); put("logo", x.optString("logo").ifBlank { null })
+                    put("people", x.optString("people")); put("collection", x.optLong("collection")); put("collection_name", x.optString("collection_name"))
+                }, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     // ---------- writing ----------
 
     /** Writes what this TV knows from TMDB to each share (merged with what is there). Why not, or null when written. */
@@ -151,15 +169,21 @@ object SharedLibrary {
                         .put("name", c.getString(3) ?: "").put("overview", c.getString(4) ?: "").put("still", c.getString(5) ?: ""))
                 }
             }
+            val extras = JSONArray()
+            db.rawQuery("SELECT tmdb, series, logo, people, collection, collection_name FROM extras", null).use { c ->
+                while (c.moveToNext()) if ("${c.getLong(0)}|${c.getInt(1)}" in wanted) extras.put(JSONObject().put("tmdb", c.getLong(0)).put("series", c.getInt(1))
+                    .put("logo", c.getString(2) ?: "").put("people", c.getString(3) ?: "").put("collection", c.getLong(4)).put("collection_name", c.getString(5) ?: ""))
+            }
             try {
                 MediaLib.openShare(ctx, sources[0]).use { s ->
                     // what another TV wrote stays, ours goes over it
                     val old = try { read(s) } catch (e: Exception) { null }
-                    val merged = merge(old, files, titles, episodes)
+                    val merged = merge(old, files, titles, episodes, extras)
                     val text = merged.toString()
                     if (old != null && old.optJSONObject("files")?.toString() == merged.optJSONObject("files")?.toString() &&
                         old.optJSONArray("titles")?.length() == merged.optJSONArray("titles")?.length() &&
-                        old.optJSONArray("episodes")?.length() == merged.optJSONArray("episodes")?.length()) return@use
+                        old.optJSONArray("episodes")?.length() == merged.optJSONArray("episodes")?.length() &&
+                        old.optJSONArray("extras")?.length() == merged.optJSONArray("extras")?.length()) return@use
                     if (!s.share.folderExists(DIR)) s.share.mkdir(DIR)
                     s.share.openFile(FILE, EnumSet.of(AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OVERWRITE_IF, null).use { f ->
                         f.outputStream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -175,7 +199,7 @@ object SharedLibrary {
     }
 
     /** [old] (another TV's) with ours over it: files and titles by key, episodes by show/season/number. */
-    private fun merge(old: JSONObject?, files: JSONObject, titles: JSONArray, episodes: JSONArray): JSONObject {
+    private fun merge(old: JSONObject?, files: JSONObject, titles: JSONArray, episodes: JSONArray, extras: JSONArray): JSONObject {
         val f = JSONObject()
         old?.optJSONObject("files")?.let { o -> for (k in o.keys()) f.put(k, o.get(k)) }
         for (k in files.keys()) f.put(k, files.get(k))
@@ -185,7 +209,9 @@ object SharedLibrary {
         val e = LinkedHashMap<String, JSONObject>()
         fun addE(a: JSONArray?) { if (a != null) for (i in 0 until a.length()) a.optJSONObject(i)?.let { e["${it.optLong("show")}|${it.optInt("season")}|${it.optInt("episode")}"] = it } }
         addE(old?.optJSONArray("episodes")); addE(episodes)
+        val x = LinkedHashMap<String, JSONObject>()
+        for (a in listOf(old?.optJSONArray("extras"), extras)) if (a != null) for (i in 0 until a.length()) a.optJSONObject(i)?.let { x["${it.optLong("tmdb")}|${it.optInt("series")}"] = it }
         return JSONObject().put("version", 1).put("written", System.currentTimeMillis())
-            .put("files", f).put("titles", JSONArray(t.values.toList())).put("episodes", JSONArray(e.values.toList()))
+            .put("files", f).put("titles", JSONArray(t.values.toList())).put("episodes", JSONArray(e.values.toList())).put("extras", JSONArray(x.values.toList()))
     }
 }
