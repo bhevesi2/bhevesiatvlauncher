@@ -407,6 +407,7 @@ object Lang {
         "Nothing more is known about this station." to "Erről az adóról nincs több adat.",
         "Wikipedia, CC BY-SA" to "Wikipédia, CC BY-SA",
         "On the air" to "Az éterben",
+        "Tuning" to "Hangolás",
         "Left and right: tune" to "Balra és jobbra: hangolás",
         "Left and right: my stations" to "Balra és jobbra: saját rádióim",
         "down: my stations" to "le: saját rádióim",

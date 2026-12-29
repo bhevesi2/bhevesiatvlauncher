@@ -26,7 +26,7 @@ import hu.otthon.launcher.ui.rounded
 
 /**
  * The radio: what is on the air in a town by its frequency, and the stations of the internet by
- * their place on the earth, on the scale of an old set ([RadioView]) or as a list ([StationList]).
+ * their place on the earth, on the scale of a receiver ([RadioView]) or as a list ([StationList]).
  * Only the listener's choices (scale or list, which band) are kept on the TV; the stations, their
  * logos and the favourites come from the server every time.
  */
@@ -105,7 +105,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     init {
         // what is under the page must not take the focus
         isClickable = true
-        setBackgroundColor(0xFF1C1512.toInt())
+        setBackgroundColor(0xFF1A1B1E.toInt())
         addView(stage, LayoutParams(-1, -1))
         val head = LinearLayout(screen).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(screen.dp(44f), screen.dp(26f), screen.dp(44f), 0) }
         fun put(v: View, left: Float) = head.addView(v, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = screen.dp(left) })
