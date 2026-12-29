@@ -91,6 +91,8 @@ class DosActivity : PanelActivity() {
         web.isFocusableInTouchMode = false
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        // everything comes from the app and the game: no copies in the browser's cache
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false

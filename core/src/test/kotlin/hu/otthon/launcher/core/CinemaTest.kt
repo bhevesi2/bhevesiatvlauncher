@@ -109,7 +109,7 @@ class CinemaTest {
 
     @Test
     fun previewsGoToAFileAndBack() {
-        val p = Previews(60_000, 4, listOf(byteArrayOf(1, 2), ByteArray(0), byteArrayOf(3)))
+        val p = Previews(60_000, 4, listOf(byteArrayOf(1, 2), ByteArray(0), byteArrayOf(3)), spread = false)
         val q = Previews.read(p.write())!!
         assertEquals(60_000L, q.stepMs)
         assertFalse(q.whole)
@@ -120,6 +120,22 @@ class CinemaTest {
         assertEquals(2, q.near(200_000))
         val b = p.write()
         for (n in 0 until b.size) assertNull(Previews.read(b.copyOf(n)))
+    }
+
+    @Test
+    fun aQuarterOfThePreviewsCoversTheFilm() {
+        for (count in listOf(3, 4, 5, 22, 101, 150)) {
+            assertEquals((0 until count).toList(), Previews.order(count).sorted())
+            val rough = Previews.order(count).take(Previews.rough(count)).map { byteArrayOf(it.toByte()) }
+            val p = Previews.read(Previews(60_000, count, rough).write())!!
+            assertTrue(p.spread)
+            assertFalse(p.whole)
+            for (k in 0 until count) {
+                val near = p.near(k * 60_000L) ?: fail("$count: nothing near $k") as Int
+                assertTrue(Math.abs(near - k) <= if (k == count - 1) 3 else 2)
+                assertEquals("the picture of its own place", near.toByte(), p.picture(near)!![0])
+            }
+        }
     }
 
     @Test

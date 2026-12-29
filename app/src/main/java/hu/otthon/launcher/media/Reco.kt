@@ -312,7 +312,7 @@ object Reco {
     }
 
     /**
-     * A programme's picture, made about [width] pixels wide: from memory, from the TV's storage,
+     * A programme's picture, made about [width] pixels wide: from memory, from the Network Storage,
      * or downloaded (and kept). [keep] false: not kept in memory (a big picture for the background,
      * which would push the cards' pictures out). Background thread only.
      */
@@ -328,7 +328,7 @@ object Reco {
         }
         if (b == null) b = RecoDisk.read(ctx, uri, bucket)
         if (b != null) {
-            if (!changed && RecoDisk.dueForCheck(ctx, uri)) recheck(ctx, uri, bucket, pkg)
+            if (!changed && RecoDisk.dueForCheck(uri)) recheck(ctx, uri, bucket, pkg)
         } else {
             b = try { RecoDisk.fetch(ctx, uri, bucket, pkg, ask = false) } catch (e: Exception) { null } ?: return null
         }
@@ -348,7 +348,7 @@ object Reco {
     }
 
     /**
-     * Fetches the pictures of [rows] onto the TV's storage ahead of time (not into memory), so
+     * Fetches the pictures of [rows] ahead of time (onto the Network Storage), so
      * the cards show them at once. Only the first rows and cards, the ones seen first.
      */
     fun prefetch(ctx: Context, rows: List<Row>) {

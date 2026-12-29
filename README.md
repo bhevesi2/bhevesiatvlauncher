@@ -213,6 +213,19 @@ launcher's preferences (`folders`) and move with the settings ([Carry]).
 Hold OK on a favourite › Move works as on Google TV home: the tile lifts and shows ◀ ▶, the arrows
 move it along the row, OK (or Back) puts it down and keeps the order.
 
+## What is kept where
+
+The TV's own storage is small flash memory that wears out with writing. On it stay only the app,
+its settings and sign-ins, the list of the films (`media.db`), a few small lists needed to start,
+and the games copied to the TV with their saves; they are written only when something changed.
+Everything the launcher downloads or makes goes to the NAS, into the hidden `.meta` folder of the
+first film share that can be written (`media/NasStore.kt`): film pictures, pictures made from
+frames, preview pictures, stories of artists, the recommendations' pictures, game covers, subtitles
+that did not fit beside their film, the player's log. Keys and passwords never go there. While the
+NAS is away, or its user may not write, nothing is kept: things stay in memory and are fetched
+again. What earlier versions left on the TV is moved to the NAS and deleted (`media/OldFiles.kt`).
+Settings › Storage shows how much is on the TV and where the rest is kept.
+
 ## Film library ("Filmtár")
 
 The film button on the home screen (once a source is set) opens a library of the films and
@@ -225,7 +238,7 @@ permission: `appops set hu.otthon.launcher MANAGE_EXTERNAL_STORAGE allow`), the 
 The files are read from their names (title and year, or series and SxxEyy; a series' folder gives
 the title of bare SxxEyy files), then looked up on TMDB (Hungarian title and story, falling back to
 English, poster, backdrop, cast, genres, episode names and pictures). Kept in `media.db`; the
-pictures in the TV's cache. The folders are looked through again every six hours when the library
+pictures on the NAS (see "What is kept where"). The folders are looked through again every six hours when the library
 is opened (or from Settings).
 
 The library: the chosen title's backdrop behind its data; rows of posters (Continue watching,
@@ -264,8 +277,12 @@ next one: OK starts it, Back hides it. ▲ opens Sound, Subtitles, Picture and C
 
 - **Surround in stereo** (Settings › Library): the launcher mixes 5.1/7.1 to two channels itself
   (`core/Downmix.kt`), with clearer dialogue if wanted; "Left to the TV" is the way it was before.
-- **Preview pictures** while seeking are made beforehand, when the TV has nothing to do, and kept in
-  `\\NAS\share\.meta\previews`; one TV makes them for all (`FilmPreviews`).
+- **Preview pictures** while seeking are made beforehand, while nothing plays, and kept in
+  `\\NAS\share\.meta\previews`; one TV makes them for all (`FilmPreviews`). The films played last
+  come first (a minute after the player closes), and every film first gets a quarter of its
+  pictures, over its whole length, which the player already shows. Settings › Films tells how many
+  films are done and what the work waits for, and can start it at once. A film the TV cannot read
+  is tried three times, and again after an update of the launcher.
 - **Where a film was left off** is shared between the TVs: each writes its own
   `\\NAS\share\.meta\watch-<id>.json`, and the latest entry counts (`WatchShare`, `core/WatchLog.kt`).
   The NAS user must be allowed to write.
@@ -325,8 +342,8 @@ storage at once.
 
 Keys in `config.json`, group `photos`: `url`, `whose`, `seconds`, `effect` (`kenburns`/`fade`),
 `order` (`shuffle`/`newest`/`oldest`), `videos`, `caption`, `saver` (`all`, `today`,
-`album:<id>`), `home_row`, `kids_albums`. The pictures are kept in the app's cache (at most
-400 MB, 200 MB on the smaller TVs), the longest unused going first.
+`album:<id>`), `home_row`, `kids_albums`. The pictures stay in memory only: the photo server is
+asked again after a restart.
 
 ## Music library
 
@@ -335,13 +352,13 @@ artist's or playlist's picture fills the screen behind its name, kind, year, gen
 covers below in rows that turn in space (the same 3D effects switch, Settings › Library). The story
 and the pictures come from TheAudioDB (its free shared key: biographies, artist photos and wide
 pictures) and Wikipedia (English first, Hungarian only where there is no English; a page is taken only
-if its title is the name and its text is about music). Kept on the TV in `files/musicinfo`;
+if its title is the name and its text is about music). Kept on the NAS in `.meta\music`;
 nothing found is asked again after a week. The launcher goes through the whole library in the background once a day (Settings › Library › Music stories shows how far it got; OK starts it now). An album or artist page shows the story beside the
 songs or albums, over the picture.
 
 Albums Music Assistant files under "Various Artists" whose songs are mostly (70%) by one artist
 are shown as that artist's (worked out in the background and when the album is opened; kept in
-`files/musicinfo/album_artists.json`). An album added to the library from a service whose songs
+`.meta\music\album_artists.json`). An album added to the library from a service whose songs
 are no longer there (Qobuz) is looked up in the services Music Assistant has now (YouTube
 Music…): its songs are listed and played from there.
 
@@ -442,9 +459,8 @@ asks for the first time (Allow). OK opens a programme, Hold OK moves its row up 
 is something below. Settings › Home screen › Recommendations switches them off, chooses the apps
 and Continue watching, and resets the row order.
 
-The pictures are shrunk to the size they are shown at and kept on the TV (`cache/reco`, at most
-30 MB, the least recently used going first, anything unused for a week going): after the first
-time they come from storage, also after a restart. Once a day a kept picture is checked with its
+The pictures are shrunk to the size they are shown at and kept on the NAS (`.meta\reco`, anything
+not fetched anew for a month going): after the first time they come from there, also after a restart. Once a day a kept picture is checked with its
 server (`If-None-Match` / `If-Modified-Since`, nothing downloaded when unchanged), and at once
 when its programme's title or description changed. The launcher listens to the listings provider:
 the rows are read again only after an app published something (gathered for 30 s; while the TV

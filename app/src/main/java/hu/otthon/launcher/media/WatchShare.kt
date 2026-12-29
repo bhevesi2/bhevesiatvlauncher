@@ -17,7 +17,7 @@ object WatchShare {
     fun on(ctx: Context) = Prefs.of(ctx).getBoolean("watch_share", true)
     fun setOn(ctx: Context, on: Boolean) = Prefs.of(ctx).edit().putBoolean("watch_share", on).commit()
 
-    private fun id(ctx: Context): String {
+    internal fun id(ctx: Context): String {
         val p = Prefs.of(ctx)
         p.getString("watch_id", null)?.let { return it }
         val made = java.util.UUID.randomUUID().toString().take(8)
@@ -29,13 +29,32 @@ object WatchShare {
     private val written = HashMap<String, String>()
     @Volatile private var pulledAt = 0L
 
+    /** The film that plays now in this process and where it is: not in the TV's own list until it is paused or left. */
+    private class Live(val id: Long, val watch: Watch)
+    @Volatile private var live: Live? = null
+
+    /**
+     * Where the film that plays has got to, told to the Network Storage only: the TV's flash is
+     * not written to minute after minute for it. The TV's own list hears of it at a pause and on
+     * leaving; were the power to go before that, [pull] takes it back from there.
+     */
+    fun playing(ctx: Context, id: Long, position: Long, duration: Long): Boolean {
+        val watched = MediaLib.isWatched(position, duration)
+        live = Live(id, Watch(if (watched) 0 else position, duration, watched, System.currentTimeMillis()))
+        return push(ctx)
+    }
+
     /** This TV's own words to the Network Storage. False: a share could not be written. */
     @Synchronized
     fun push(ctx: Context): Boolean {
         if (!on(ctx)) return true
         var good = true
         for ((share, sources) in Nas.byShare(ctx)) {
-            val mine = local(ctx, sources).mapNotNull { (path, l) -> if (l.second.at > 0) path to l.second else null }.toMap()
+            val now = live
+            val mine = local(ctx, sources).mapNotNull { (path, l) ->
+                val w = if (now != null && now.id in l.first && now.watch.at > l.second.at) now.watch.copy(watched = now.watch.watched || l.second.watched) else l.second
+                if (w.at > 0) path to w else null
+            }.toMap()
             if (mine.isEmpty()) continue
             val text = WatchLog.write(mine.toSortedMap())
             if (written[share] == text) continue
@@ -53,20 +72,19 @@ object WatchShare {
         return good
     }
 
-    /** What the other TVs know better. True: something changed here. Asked again after [every] ms at the soonest. */
+    /** What the other TVs know better (or this one told before the power went). True: something changed here. Asked again after [every] ms at the soonest. */
     @Synchronized
     fun pull(ctx: Context, every: Long = 15_000): Boolean {
         if (!on(ctx)) return false
         val now = System.currentTimeMillis()
         if (now - pulledAt in 0 until every) return false
         pulledAt = now
-        val own = "watch-${id(ctx)}.json"
         var changed = false
         for ((_, sources) in Nas.byShare(ctx)) {
             val others = try {
                 MediaLib.openShare(ctx, sources[0]).use { s ->
                     if (!s.share.folderExists(Nas.META)) emptyList()
-                    else s.share.list(Nas.META).map { it.fileName }.filter { it.startsWith("watch-") && it.endsWith(".json") && it != own }
+                    else s.share.list(Nas.META).map { it.fileName }.filter { it.startsWith("watch-") && it.endsWith(".json") }
                         .mapNotNull { n -> try { Nas.read(s, "${Nas.META}\\$n")?.let { WatchLog.read(String(it)) } } catch (e: Exception) { null } }
                 }
             } catch (e: Exception) { continue }

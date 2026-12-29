@@ -73,7 +73,7 @@ object Storage {
                     o.put("host", host).put("share", share).put("path", path0).put("user", user)
                     if (password != null) o.put("password", password)
                 }
-                Prefs.of(ctx).edit().putLong("nas_list_at", 0L).apply()
+                NasWallpapers.again()
             }
         }
         return true

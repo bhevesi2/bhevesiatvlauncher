@@ -188,12 +188,12 @@ class GamesActivity : PanelActivity() {
         return box
     }
 
-    private fun decode(f: File, w: Int): Bitmap? = try {
+    private fun decode(f: ByteArray, w: Int): Bitmap? = try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, o)
+        BitmapFactory.decodeByteArray(f, 0, f.size, o)
         var sample = 1
         while (o.outWidth / (sample * 2) >= w) sample *= 2
-        BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
+        BitmapFactory.decodeByteArray(f, 0, f.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
     } catch (e: Exception) { null }
 
     /** Built in, the fast way (RetroArch) for the heavy games, or the game's own engine (Prehistorik 2). */

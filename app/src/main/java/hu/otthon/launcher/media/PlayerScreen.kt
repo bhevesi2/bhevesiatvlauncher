@@ -60,6 +60,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
     private val line = ProgressLine(act)
     private val badgesText = act.label("", 12f, 0xFFFAC775.toInt(), bold = true)
     private val detailsText = act.label("", 12f, C.TEXT2)
+    private val noPictures = act.label("", 12f, C.TEXT2).apply { visibility = View.GONE }
     private val details = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
     private val bar = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
@@ -123,6 +124,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         bar.addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9f) })
         details.addView(badgesText)
         details.addView(detailsText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
+        details.addView(noPictures, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
         details.addView(act.label("OK pause · ◀ ▶ skip · ▲ settings · ▼ details · Back leave", 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
         bar.addView(details, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
         root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -169,6 +171,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         chapters = emptyList()
         pictures = null
         pictureShown = -1
+        noPictures(null)
         line.marks = emptyList()
         line.set(0f, 0f)
         timeText.text = ""
@@ -180,7 +183,10 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
     }
 
     fun chapters(list: List<Chapter>) { chapters = list; marks() }
-    fun previews(p: Previews?) { pictures = p; pictureShown = -1 }
+    fun previews(p: Previews?) { pictures = p; pictureShown = -1; hint() }
+    /** In the details: why no small pictures come while skipping. */
+    private fun hint() { noPictures.visibility = if (pictures == null && noPictures.text.isNotEmpty()) View.VISIBLE else View.GONE }
+    fun noPictures(why: String?) { noPictures.text = why?.let { Lang.tr(it) }.orEmpty(); hint() }
     private fun marks() { line.marks = if (duration > 0 && chapters.size > 1) chapters.map { it.at.toFloat() / duration } else emptyList() }
 
     /** Where it is; [target]: where the presses of ◀ ▶ have got to (-1: none). */
@@ -205,7 +211,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         if (target < 0 || (at == null && name.isBlank())) { bubble.visibility = View.INVISIBLE; return }
         if (at == null) { shot.visibility = View.GONE; pictureShown = -1 }
         else if (at != pictureShown) {
-            val b = pictures!!.pictures[at]
+            val b = pictures!!.picture(at)!!
             val shown = try { BitmapFactory.decodeByteArray(b, 0, b.size) } catch (e: Exception) { null }
             pictureShown = at
             shot.setImageBitmap(shown)
@@ -388,7 +394,8 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
                 // the film's own start comes first on the network
                 Thread.sleep(1_500)
                 FilmFiles.chapters(app, src, it.path) to FilmPreviews.load(app, src, it.path)
-            }) { r -> if (still() && r != null) { screen.chapters(r.first); chapters(r.first); screen.previews(r.second) } }
+            }) { r -> if (still() && r != null) { screen.chapters(r.first); chapters(r.first); screen.previews(r.second)
+                screen.noPictures(if (r.second == null && FilmPreviews.on(app)) "No preview pictures of this film yet" else null) } }
         }
 
         fun name(e: MediaLib.Item): String = (if (e.season != null) "S${e.season}E${e.episode}" else "") + (e.name?.ifBlank { null }?.let { " · $it" } ?: "")

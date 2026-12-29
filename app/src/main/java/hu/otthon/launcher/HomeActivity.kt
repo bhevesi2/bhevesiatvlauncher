@@ -726,6 +726,7 @@ class HomeActivity : Activity() {
         recos.loadReco()
         // the library's work in the background (pictures from frames): asked for once, kept by the system
         FrameJob.schedule(this)
+        hu.otthon.launcher.media.OldFiles.soon(this)
         // after the focus is put back: the background follows it
         Bg.main.post { ambient.resume() }
         if (ha != null) {

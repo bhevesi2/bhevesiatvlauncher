@@ -12,7 +12,6 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.share.DiskShare
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.text.Normalizer
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
@@ -57,7 +56,6 @@ object NasWallpapers {
     data class Pic(val path: String, val size: Long, val mtime: Long, val phase: String?, val xmas: Boolean)
 
     private const val LIST = "nas_list"
-    private const val LIST_AT = "nas_list_at"
     private const val LIST_ERROR = "nas_list_error"
     private const val MAX = 600
     private val EXT = setOf("jpg", "jpeg", "png", "webp")
@@ -164,9 +162,15 @@ object NasWallpapers {
         }
     }
 
+    /** When the folder was looked at last, by this process (not kept: the TV need not be written to every half hour for it). */
+    @Volatile private var listAt = 0L
+
+    /** The folder was changed: looked at again at the next chance. */
+    fun again() { listAt = 0L }
+
     /** True when the folder is due for another look: every half hour, 5 minutes after a failed one. */
     fun stale(ctx: Context, maxAgeMs: Long = 30 * 60_000L) =
-        System.currentTimeMillis() - Prefs.of(ctx).getLong(LIST_AT, 0L) >= maxAgeMs
+        System.currentTimeMillis() - listAt >= maxAgeMs
 
     /** Reads the folder again when it is [stale]. Call off the main thread. */
     fun refreshIfStale(ctx: Context, cfg: Config): Boolean = if (stale(ctx)) refresh(ctx, cfg) else false
@@ -206,49 +210,29 @@ object NasWallpapers {
         }
         val prefs = Prefs.of(ctx).edit()
         if (error != null) {
-            prefs.putString(LIST_ERROR, error).putLong(LIST_AT, System.currentTimeMillis() - 25 * 60_000L).apply()
+            listAt = System.currentTimeMillis() - 25 * 60_000L
+            prefs.putString(LIST_ERROR, error).apply()
             return false
         }
         val arr = JSONArray()
         for (p in found) arr.put(JSONObject().put("p", p.path).put("s", p.size).put("m", p.mtime).put("ph", p.phase ?: "").put("x", p.xmas))
-        prefs.putString(LIST, arr.toString()).putLong(LIST_AT, System.currentTimeMillis()).remove(LIST_ERROR).apply()
+        listAt = System.currentTimeMillis()
+        prefs.putString(LIST, arr.toString()).remove(LIST_ERROR).apply()
         memo = found
-        tidy(ctx, found)
         return true
     }
 
-    // ---------- the pictures on the TV ----------
+    // ---------- the pictures ----------
 
-    private fun dir(ctx: Context) = File(ctx.getExternalFilesDir(null), "nas").apply { mkdirs() }
-
-    private fun local(ctx: Context, p: Pic) =
-        File(dir(ctx), p.path.replace('\\', '_').replace('/', '_') + "." + p.mtime + "." + p.size)
-
-    /** Pictures that left the folder (or changed) leave the TV too. */
-    private fun tidy(ctx: Context, list: List<Pic>) {
-        val keep = list.map { local(ctx, it).name }.toSet()
-        dir(ctx).listFiles()?.forEach { if (it.name !in keep) it.delete() }
-    }
-
-    /** The picture on the TV, downloaded first if it is not there yet. Call off the main thread. */
-    fun file(ctx: Context, cfg: Config, p: Pic): File? {
-        val f = local(ctx, p)
-        if (f.exists() && f.length() == p.size) return f
+    /** The picture's file, read from the share when it is shown (the TV keeps none); null when it cannot be. Call off the main thread. */
+    fun bytes(cfg: Config, p: Pic): ByteArray? {
         val src = cfg.nas ?: return null
-        val part = File(f.path + ".part")
         return try {
             withShare(src) { share ->
-                val remote = share.openFile(p.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
-                try {
-                    remote.inputStream.use { input -> part.outputStream().use { input.copyTo(it, 256 * 1024) } }
-                } finally {
-                    remote.close()
-                }
+                share.openFile(p.path, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { f -> f.inputStream.use { it.readBytes() } }
             }
-            if (part.renameTo(f)) f else null
         } catch (e: Exception) {
-            android.util.Log.w("OtthonNas", "could not download ${p.path}", e)
-            part.delete()
+            android.util.Log.w("OtthonNas", "could not read ${p.path}", e)
             null
         }
     }

@@ -24,8 +24,8 @@ object Sidecars {
         else -> null
     }
 
-    /** The folder on the TV for a film's downloaded subtitles that could not be put beside it. */
-    fun own(ctx: Context, src: MediaLib.Source, path: String) = File(File(ctx.filesDir, "subtitles"), Nas.hash(src.id + "|" + path.lowercase()))
+    /** The folder on the Network Storage for a film's downloaded subtitles that could not be put beside it. */
+    internal fun own(src: MediaLib.Source, path: String) = NasStore.SUBTITLES + "\\" + Nas.hash(src.id + "|" + path.lowercase())
 
     /** The subtitle files that start with the name of [path]. Background thread. */
     fun find(ctx: Context, src: MediaLib.Source, path: String): List<Sidecar> {
@@ -39,12 +39,16 @@ object Sidecars {
         val beside = names.filter { n -> n.lowercase().startsWith(base) }.mapNotNull { n ->
             mime(n)?.let { Sidecar(n, it, LibraryDataSource.uriOf(src, if (dir.isEmpty()) n else "$dir$sep$n")) }
         }
-        return beside + own(ctx, src, path).listFiles().orEmpty().mapNotNull { f -> mime(f.name)?.let { Sidecar(f.name, it, Uri.fromFile(f)) } }
+        val apart = own(src, path)
+        val more = NasStore.list(ctx, apart).orEmpty()
+        val at = if (more.isEmpty()) null else NasStore.source(ctx)
+        return beside + more.mapNotNull { f -> if (at == null) null else mime(f.name)?.let { Sidecar(f.name, it, LibraryDataSource.uriOf(at, "${Nas.META}\\$apart\\${f.name}")) } }
     }
 
     /**
      * Keeps a downloaded subtitle: beside the film as Film.hu.srt (never over a file that is
-     * there: Film.2.hu.srt…), or on this TV where the folder cannot be written. Returns its name.
+     * there: Film.2.hu.srt…), or in the launcher's own folder on the Network Storage where the film's
+     * cannot be written. Returns its name; an exception when it cannot be kept.
      */
     fun keep(ctx: Context, src: MediaLib.Source, path: String, language: String, ext: String, bytes: ByteArray): String {
         val sep = if (src.kind == "usb") '/' else '\\'
@@ -62,11 +66,11 @@ object Sidecars {
                 return name.substringAfterLast(sep)
             }
         } catch (e: Exception) {
-            android.util.Log.w("OtthonMedia", "subtitle kept on the TV: $e")
+            android.util.Log.w("OtthonMedia", "the subtitle cannot be put beside the film: $e")
         }
-        val dir = own(ctx, src, path).apply { mkdirs() }
-        val f = names().map { File(dir, it.substringAfterLast(sep)) }.first { !it.exists() }
-        f.writeBytes(bytes)
-        return f.name
+        val there = NasStore.list(ctx, own(src, path)).orEmpty().map { it.name }
+        val name = names().map { it.substringAfterLast(sep) }.first { it !in there }
+        if (!NasStore.write(ctx, own(src, path), name, bytes)) throw java.io.IOException("The Network Storage cannot be written")
+        return name
     }
 }
