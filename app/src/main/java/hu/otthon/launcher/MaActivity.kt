@@ -25,11 +25,14 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.core.Lang
+import hu.otthon.launcher.core.LibraryMap
+import hu.otthon.launcher.core.MapAlbum
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.media.NameCover
+import hu.otthon.launcher.music.DiscoverPage
 import hu.otthon.launcher.music.MusicCommand
 import hu.otthon.launcher.music.MusicItem
 import hu.otthon.launcher.music.MusicPlayer
@@ -66,6 +69,7 @@ import hu.otthon.launcher.media.searchIcon
  *    and genre and story, Play / Shuffle / Radio, and the songs. OK on a song plays the album from
  *    that song; holding OK gives more choices.
  *  - An artist opens on a page with the photo, the biography and the artist's albums.
+ *  - Discover (with Magnus) shows the whole library in one picture: see [DiscoverPage].
  *  - Now playing is a page of its own, made to be read from the sofa: see [NowPage].
  * Back goes back a page; from the library it closes the screen.
  */
@@ -116,6 +120,9 @@ class MaActivity : PanelActivity() {
     private val songRows = ArrayList<Pair<String, TextView>>()
 
     private var nowPage: NowPage? = null
+    private var discover: DiscoverPage? = null
+    /** The whole library, read once while the screen is open. */
+    private var libraryMap: LibraryMap? = null
 
     // what plays, as last read
     private var now: NowPlaying? = null
@@ -346,6 +353,8 @@ class MaActivity : PanelActivity() {
             }
             tabs.add(p)
             tabRow.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(6f) })
+            // not a tab: it opens a page of its own
+            if (i == 0 && source?.hasMap == true) tabRow.addView(pill("Discover", null) { openDiscover() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6f) })
         }
         tabRow.addView(roundButton(null, "Search") { search() }.apply { setImageDrawable(searchIcon()) },
             LinearLayout.LayoutParams(dp(36f), dp(36f)).apply { leftMargin = dp(10f) })
@@ -1083,6 +1092,49 @@ class MaActivity : PanelActivity() {
         }
     }
 
+    // ---------- the whole library as a picture ----------
+
+    private fun openDiscover() {
+        val from = source ?: return
+        if (!ready) return
+        val page = DiscoverPage(this, corner(true), object : DiscoverPage.Does {
+            override fun picture(album: MapAlbum, width: Int, done: (Bitmap?) -> Unit) {
+                val url = from.itemOf(album).image ?: return done(null)
+                // not kept here: the page keeps them, cut to its own size
+                away({ from.bitmap(url, width) }, done)
+            }
+            override fun songs(album: MapAlbum, done: (List<Song>?) -> Unit) = away({ from.songs(from.itemOf(album), target ?: "").songs }, done)
+            override fun open(album: MapAlbum) = openCollection(from.itemOf(album))
+            override fun menu(album: MapAlbum) = this@MaActivity.menu(from.itemOf(album))
+            override fun play(album: MapAlbum) = play(from.itemOf(album), "replace", false, shuffle = false)
+            override fun playFrom(album: MapAlbum, song: Song, index: Int) = this@MaActivity.playFrom(from.itemOf(album), song, index)
+        })
+        discover = page
+        page.now(now)
+        val known = libraryMap
+        if (known != null) page.show(known)
+        push(page, page.start)
+        if (known != null) return
+        exec.execute {
+            var why: Exception? = null
+            val map = try { from.map() } catch (e: Exception) { why = e; null }
+            main.post {
+                if (isFinishing) return@post
+                if (map != null) { libraryMap = map; page.show(map) } else page.say(from.sorry(why))
+            }
+        }
+    }
+
+    /** Asks on another thread and answers here; null: it did not work out. */
+    private fun <T> away(work: () -> T?, done: (T?) -> Unit) {
+        try {
+            exec.execute {
+                val r = try { work() } catch (e: Throwable) { null }
+                main.post { if (!isFinishing) done(r) }
+            }
+        } catch (e: Exception) { }
+    }
+
     // ---------- Now playing ----------
 
     private fun openNow() {
@@ -1319,6 +1371,7 @@ class MaActivity : PanelActivity() {
     private fun afterRefresh() {
         nowChips.forEach { it.update() }
         songRows.forEach { (uri, mark) -> markSong(uri, mark) }
+        discover?.takeIf { it.parent != null }?.now(now)
         showNow()
     }
 
@@ -1379,6 +1432,7 @@ class MaActivity : PanelActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val top = pages.getChildAt(pages.childCount - 1)
         if (top is NowPage && top.key(event)) return true
+        if (top is DiscoverPage && top.key(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { send(MusicCommand.TOGGLE); return true }
@@ -1388,7 +1442,7 @@ class MaActivity : PanelActivity() {
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
-                if (!pop()) {
+                if (!(top is DiscoverPage && top.back()) && !pop()) {
                     finish()
                     overridePendingTransition(0, 0)
                 }
