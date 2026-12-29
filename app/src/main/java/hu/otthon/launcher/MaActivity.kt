@@ -28,12 +28,15 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
+import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.media.NameCover
 import hu.otthon.launcher.music.DiscoverPage
+import hu.otthon.launcher.music.RadioDesk
+import hu.otthon.launcher.music.RadioPage
 import hu.otthon.launcher.music.MusicCommand
 import hu.otthon.launcher.music.MusicItem
 import hu.otthon.launcher.music.MusicPlayer
@@ -71,6 +74,7 @@ import hu.otthon.launcher.media.searchIcon
  *    that song; holding OK gives more choices.
  *  - An artist opens on a page with the photo, the biography and the artist's albums.
  *  - Discover (with Magnus) shows the whole library in one picture: see [DiscoverPage].
+ *  - Radio is with Magnus a page of its own, an old set with a scale to tune: see [RadioPage].
  *  - Now playing is a page of its own, made to be read from the sofa: see [NowPage].
  * Back goes back a page; from the library it closes the screen.
  */
@@ -122,6 +126,7 @@ class MaActivity : PanelActivity() {
 
     private var nowPage: NowPage? = null
     private var discover: DiscoverPage? = null
+    private var radio: RadioPage? = null
     /** The whole library, read once while the screen is open. */
     private var libraryMap: LibraryMap? = null
 
@@ -346,7 +351,8 @@ class MaActivity : PanelActivity() {
     private fun buildLibrary(): View {
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
         TABS.forEachIndexed { i, t ->
-            val p = pill(t, null) { showTab(i) }
+            // the radio with a scale is a page of its own
+            val p = pill(t, null) { if (TYPES[i] == "radio" && source?.radio != null) openRadio() else showTab(i) }
             val painted = p.onFocusChangeListener
             p.setOnFocusChangeListener { v, f ->
                 painted?.onFocusChange(v, f)
@@ -1127,6 +1133,31 @@ class MaActivity : PanelActivity() {
         }
     }
 
+    // ---------- the radio ----------
+
+    private fun openRadio() {
+        val from = source ?: return
+        val desk = from.radio ?: return
+        if (!ready) return
+        val page = RadioPage(this, corner(false), object : RadioPage.Does {
+            override fun logo(icon: String, width: Int, done: (Bitmap?) -> Unit) = away({ from.bitmap("/api/picture/$icon", width) }, done)
+            override fun <T> ask(work: (RadioDesk) -> T, done: (T?, String) -> Unit) {
+                exec.execute {
+                    var why: Exception? = null
+                    val r = try { work(desk) } catch (e: Exception) { why = e; null }
+                    main.post { if (!isFinishing) done(r, if (why != null) from.sorry(why) else "") }
+                }
+            }
+            override fun play(station: Station) = play(desk.item(station), "replace", false)
+            override fun elsewhere(station: Station) = choosePlayer { play(desk.item(station), "replace", false) }
+            override fun stop() { val t = target ?: return; act { desk.stop(t) } }
+        })
+        radio = page
+        page.now(now)
+        push(page, page.start)
+        page.load()
+    }
+
     /** Asks on another thread and answers here; null: it did not work out. */
     private fun <T> away(work: () -> T?, done: (T?) -> Unit) {
         try {
@@ -1434,6 +1465,7 @@ class MaActivity : PanelActivity() {
         nowChips.forEach { it.update() }
         songRows.forEach { (uri, mark) -> markSong(uri, mark) }
         discover?.takeIf { it.parent != null }?.now(now)
+        radio?.takeIf { it.parent != null }?.now(now)
         showNow()
     }
 
@@ -1495,6 +1527,7 @@ class MaActivity : PanelActivity() {
         val top = pages.getChildAt(pages.childCount - 1)
         if (top is NowPage && top.key(event)) return true
         if (top is DiscoverPage && top.key(event)) return true
+        if (top is RadioPage && top.key(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { send(MusicCommand.TOGGLE); return true }
@@ -1504,7 +1537,7 @@ class MaActivity : PanelActivity() {
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP) {
-                if (!(top is DiscoverPage && top.back()) && !pop()) {
+                if (!(top is DiscoverPage && top.back()) && !(top is RadioPage && top.back()) && !pop()) {
                     finish()
                     overridePendingTransition(0, 0)
                 }

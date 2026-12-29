@@ -6,6 +6,9 @@ import hu.otthon.launcher.base.Pictures
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.Magnus
 import hu.otthon.launcher.core.MapAlbum
+import hu.otthon.launcher.core.Station
+import hu.otthon.launcher.core.Tower
+import hu.otthon.launcher.core.Wave
 import hu.otthon.launcher.media.MusicInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +30,8 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         /** So many tracks at most for "play this artist". */
         const val MOST = 500
         const val STEP = 4
+        /** So many stations come at a time. */
+        const val STATIONS = 60
     }
 
     /** The places with a volume of their own (Chromecast, AirPlay): the others play at full level into the amplifier. */
@@ -106,6 +111,45 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         }
         "playlist" -> MusicSection("", server.ask("playlists").all("playlists").map(::playlist))
         else -> MusicSection("", stations())
+    }
+
+    // ---------- the radio ----------
+
+    override val radio = object : RadioDesk {
+        private fun read(o: JSONObject) = Station(
+            o.optString("url"), o.optString("name"), o.optString("icon"), o.optString("detail"), o.optString("country"), o.optString("code"), o.optString("city"),
+            genre = o.optString("genre").ifBlank { o.optString("tags").substringBefore(',').trim() },
+            lon = o.optDouble("lon").takeIf { it in -180.0..180.0 },
+            guess = o.optBoolean("guess"),
+            fm = o.all("fm").map { it.optDouble("mhz", 0.0) to it.optString("place") }.filter { it.first > 0 },
+            data = o,
+        )
+        private fun Station.json() = data as? JSONObject ?: JSONObject().put("url", url).put("name", name)
+        private fun JSONObject.stations(key: String) = all(key).map(::read).filter { it.url.isNotEmpty() }
+
+        override fun air(town: String): Tower {
+            val r = server.ask("radio-dial", "place" to town, readMs = 40_000)
+            val towns = r.optJSONArray("places")
+            return Tower(r.optString("place"), (0 until (towns?.length() ?: 0)).map { towns!!.optString(it) }, r.all("stations").map { w ->
+                val s = w.optJSONObject("station")?.let(::read)?.takeIf { it.url.isNotEmpty() }
+                Wave(w.optDouble("mhz", 0.0), w.optString("name").ifBlank { s?.name ?: "" }, w.optString("icon").ifBlank { s?.icon ?: "" }, s)
+            }.filter { it.mhz in 60.0..110.0 })
+        }
+
+        override fun kept() = server.ask("radio").stations("kept")
+        override fun keep(station: Station, on: Boolean) = server.ask("radio-keep", "station" to station.json(), "on" to on).stations("kept")
+
+        override fun search(text: String, country: String, kind: String, from: Int): RadioDesk.Found {
+            val r = server.ask("radio-search", "text" to text, "country" to country, "tag" to kind, "offset" to from, readMs = 40_000)
+            val got = r.stations("stations")
+            return RadioDesk.Found(got, from + STATIONS, r.optBoolean("more") && got.isNotEmpty())
+        }
+
+        override fun countries() = server.ask("radio-countries", readMs = 40_000).all("countries").map { it.optString("code") }.filter { it.length == 2 }
+        override fun about(station: Station, language: String) =
+            server.ask("radio-about", "station" to station.json(), "lang" to language, readMs = 40_000).optJSONObject("about")?.optString("text").orEmpty()
+        override fun item(station: Station) = station(station.json())
+        override fun stop(player: String) { server.ask("stop", "zone" to player) }
     }
 
     // ---------- the whole library as a picture ----------

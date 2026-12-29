@@ -33,6 +33,7 @@ import hu.otthon.launcher.music.MusicCommand
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.music.MusicTrouble
 import hu.otthon.launcher.music.NowPage
+import hu.otthon.launcher.music.RadioView
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -113,6 +114,10 @@ class MusicTest {
     /** The server knows "sky" (from 1.15 on), and tells the years there. */
     @Volatile private var sky = true
     @Volatile private var years = true
+    /** The server knows the frequencies (from 1.18 on). */
+    @Volatile private var airs = true
+    /** The server's part for the internet is on. */
+    @Volatile private var internet = false
     /** The server passes a search on to its apps (from the version after 1.18). */
     @Volatile private var shows = true
 
@@ -151,7 +156,15 @@ class MusicTest {
                     "pause" -> { playing = false; """{"ok": true}""" }
                     "resume" -> { playing = true; """{"ok": true}""" }
                     "volume" -> """{"ok": true, "volume": 98}"""
-                    "radio" -> """{"ok": false, "message": "Information from the internet is switched off in the settings."}"""
+                    "radio", "radio-dial", "radio-search", "radio-keep" -> if (!internet) """{"ok": false, "message": "Information from the internet is switched off in the settings."}""" else {
+                        fun station(name: String, more: String = "") = """{"url": "http://r/$name", "name": "$name", "country": "Hungary", "code": "HU", "city": "Budapest", "lon": 19.04, "genre": "jazz", "detail": "MP3 128 kbps", "icon": "", "fm": [{"mhz": 90.9, "place": "Budapest"}]$more}"""
+                        when (d.optString("op")) {
+                            "radio-dial" -> if (!airs) """{"ok": false, "message": "unknown command"}""" else
+                                """{"ok": true, "place": "${d.optString("place").ifEmpty { "Budapest" }}", "places": ["Budapest", "Szeged"], "stations": [{"mhz": 107.8, "name": "Kossuth", "station": ${station("Kossuth")}}, {"mhz": 90.9, "name": "Jazzy", "station": ${station("Jazzy")}}, {"mhz": 95.3, "name": "Silent", "station": null}]}"""
+                            "radio-search" -> if (d.optInt("offset") > 0 || d.optString("text") == "none") """{"ok": true, "stations": [], "more": false}""" else """{"ok": true, "stations": [${station("Tilos")}, ${station("Jazzy")}], "more": true}"""
+                            else -> """{"ok": true, "kept": [${station("Jazzy")}], "lately": []}"""
+                        }
+                    }
                     else -> """{"ok": true}"""
                 }
             }
@@ -406,6 +419,83 @@ class MusicTest {
         press(KeyEvent.KEYCODE_BACK)
         assertNull("back in the library", page())
         c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theStationsOfTheRadio() {
+        internet = true
+        val r = connect().radio
+        val t = away { r.air("Szeged") }
+        assertEquals("Szeged", t.place)
+        assertEquals("Szeged", last("radio-dial").optString("place"))
+        assertEquals(3, t.waves.size)
+        assertNull(t.waves.first { it.name == "Silent" }.station)
+        val s = away { r.search("", "HU", "jazz", 0) }
+        assertEquals(60, s.next)
+        assertEquals("jazz", last("radio-search").optString("tag"))
+        assertFalse(away { r.search("", "HU", "", 60) }.more)
+        away { r.keep(s.stations[0], true) }
+        assertEquals("http://r/Tilos", last("radio-keep").getJSONObject("station").optString("url"))
+    }
+
+    @Test
+    fun tuningTheRadio() {
+        internet = true
+        val (c, a) = radio()
+        until("the scale") { dial(a)?.strip?.spots?.size == 3 }
+        assertEquals(listOf("Jazzy", "Silent", "Kossuth"), dial(a)!!.strip.spots.map { it.name })
+        // beyond the last one there is nothing
+        repeat(4) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals("Kossuth", station(a))
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("it plays") { asked.any { it.optString("op") == "play" } }
+        assertEquals("http://r/Kossuth", last("play").getJSONObject("station").optString("url"))
+        // a station without a stream is passed by, not played
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertNull(station(a))
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, asked.count { it.optString("op") == "play" })
+        // down to the keys of the favourites, back to the scale
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Jazzy", station(a))
+        assertTrue(dial(a)!!.back())
+        assertFalse(dial(a)!!.back())
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theRadioOfAnOlderServer() {
+        internet = true
+        airs = false
+        val (c, a) = radio()
+        until("the country's stations") { dial(a)?.strip?.spots?.size == 2 }
+        assertFalse(dial(a)!!.strip.air)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theRadioWithoutTheInternet() {
+        val (c, a) = radio()
+        until("the reason") { "switched off" in (dial(a)?.note ?: "") }
+        c.pause().stop().destroy()
+    }
+
+    private fun every(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { every(v.getChildAt(it)) } else emptyList()
+    private fun dial(a: MaActivity) = every(a.window.decorView).firstNotNullOfOrNull { it as? RadioView }
+    private fun station(a: MaActivity) = dial(a)?.station?.name
+    private fun press(a: MaActivity, code: Int) {
+        dial(a)!!.requestFocus()
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+    private fun radio(): Pair<org.robolectric.android.controller.ActivityController<MaActivity>, MaActivity> {
+        connect()
+        val c = Robolectric.buildActivity(MaActivity::class.java, Intent()).setup()
+        val a = c.get()
+        until("the library") { a.says("Kind of Blue") }
+        every(a.window.decorView).first { v -> v is TextView && v.text == "Radio" && v.isClickable }.performClick()
+        until("the page") { dial(a) != null }
+        return c to a
     }
 
     @Test

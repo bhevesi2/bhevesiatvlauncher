@@ -6,6 +6,8 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
+import hu.otthon.launcher.core.Station
+import hu.otthon.launcher.core.Tower
 import org.json.JSONObject
 
 /** One thing in the music library. [type]: album, artist, playlist, radio or track; [data]: what its source needs to play it. */
@@ -82,6 +84,25 @@ enum class MusicCommand { TOGGLE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN }
 /** Something to tell the listener, in these words (translated where they are shown). */
 class MusicTrouble(message: String) : Exception(message)
 
+/** The stations a music system knows, for the radio's page ([RadioPage]). Background threads only. */
+interface RadioDesk {
+    /** What is on the air in [town]; empty: in the town chosen last. */
+    fun air(town: String): Tower
+    /** The listener's favourite stations. */
+    fun kept(): List<Station>
+    fun keep(station: Station, on: Boolean): List<Station>
+
+    class Found(val stations: List<Station>, /** Where the next part begins. */ val next: Int, val more: Boolean)
+    /** The directory's stations, the most heard first. [country]: "HU", empty: everywhere. */
+    fun search(text: String, country: String, kind: String, from: Int): Found
+    /** Two-letter codes of the countries, the one with the most stations first. */
+    fun countries(): List<String>
+    /** Some sentences about a station, empty when nothing is known. */
+    fun about(station: Station, language: String): String
+    fun item(station: Station): MusicItem
+    fun stop(player: String)
+}
+
 /**
  * A music system the music screen can steer: Music Assistant (through Home Assistant) or Magnus.
  * The screen is the same for both. Every call but the plain values runs on a background thread
@@ -103,6 +124,9 @@ interface MusicSource {
     val hasMap: Boolean get() = false
     fun map(): LibraryMap = LibraryMap(emptyList(), emptyList())
     fun itemOf(album: MapAlbum): MusicItem = MusicItem("", "album", album.title, album.artist, null)
+
+    /** The system's radio with its scale; null: its stations are only covers in the library. */
+    val radio: RadioDesk? get() = null
 
     fun search(text: String): List<MusicSection>
     fun songs(item: MusicItem, player: String): Songs

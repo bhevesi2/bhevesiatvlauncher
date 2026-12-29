@@ -13,7 +13,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextPaint
-import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.View
 import hu.otthon.launcher.base.LowRam
@@ -86,12 +85,20 @@ internal class Covers(private val ctx: Context, val does: DiscoverPage.Does) {
     }
 }
 
+/** A picture of the whole library that the remote moves about in. */
+internal abstract class MapView(ctx: Context, protected val covers: Covers) : RemoteView(ctx) {
+    /** The album the cursor is at. */
+    abstract val album: MapAlbum?
+    abstract fun goTo(id: Int)
+    override fun hold() { album?.let { covers.does.menu(it) } }
+}
+
 /**
- * A picture of the whole library that the remote moves about in. It draws itself: at the display's
- * full pace while something moves, slowly while only the water runs or the stars twinkle, and on a
- * slow TV or with animations off only when there is something new.
+ * A picture that the remote moves about in. It draws itself: at the display's full pace while
+ * something moves, slowly while only the water runs or the stars twinkle, and on a slow TV or
+ * with animations off only when there is something new.
  */
-internal abstract class MapView(ctx: Context, protected val covers: Covers) : View(ctx) {
+internal abstract class RemoteView(ctx: Context) : View(ctx) {
     protected val d = resources.displayMetrics.density
     protected var time = 0f
         private set
@@ -111,14 +118,11 @@ internal abstract class MapView(ctx: Context, protected val covers: Covers) : Vi
     var said: (String, String, String) -> Unit = { _, _, _ -> }
     protected var playing: NowPlaying? = null
 
-    /** The album the cursor is at. */
-    abstract val album: MapAlbum?
-    abstract fun goTo(id: Int)
     abstract fun tell()
     /** False: there is nothing on that side. [fast]: the button is held for long. */
     protected abstract fun move(way: Way, fast: Boolean): Boolean
     protected abstract fun ok()
-    protected open fun hold() { album?.let { covers.does.menu(it) } }
+    protected open fun hold() {}
     open fun back(): Boolean = false
     /** Draws; true: something still moves. [dt]: seconds since the last picture. */
     protected abstract fun paint(c: Canvas, w: Float, h: Float, dt: Float): Boolean
@@ -205,7 +209,9 @@ internal abstract class MapView(ctx: Context, protected val covers: Covers) : Vi
     /** The share of the way to go in this picture, for a motion that settles softly. */
     protected fun ease(dt: Float, pace: Float): Float = if (calm) 1f else 1f - Math.exp(-(dt * pace).toDouble()).toFloat()
 
-    protected fun fit(s: String, width: Float): String = TextUtils.ellipsize(s, text, width, TextUtils.TruncateAt.END).toString()
+    /** As much of [s] as [width] has room for, in the size and face just set. */
+    protected fun fit(s: String, width: Float): String =
+        if (text.measureText(s) <= width) s else s.take(text.breakText(s, true, maxOf(0f, width - text.measureText("…")), null)).trimEnd() + "…"
 
     /** Words in the middle over a place, with a dark edge so that they read on anything. */
     protected fun words(c: Canvas, s: String, x: Float, y: Float, size: Float, alpha: Float, wide: Float, edge: Int = 0xFF070817.toInt(), inside: Boolean = true): Float {
