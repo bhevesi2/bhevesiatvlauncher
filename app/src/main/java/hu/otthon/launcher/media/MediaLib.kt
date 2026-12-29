@@ -478,6 +478,10 @@ object MediaLib {
     internal fun changed(db: SQLiteDatabase, id: Long, at: Long = System.currentTimeMillis()) =
         db.execSQL("INSERT OR REPLACE INTO changed (id, at) VALUES (?, ?)", arrayOf<Any>(id, at))
 
+    /** The TMDB number of a file's film or series, 0 when it is not known (those of other databases are below nought). */
+    fun tmdbOf(ctx: Context, id: Long): Long = Db.of(ctx).readableDatabase.rawQuery("SELECT COALESCE(tmdb, 0) FROM files WHERE id = ?", arrayOf(id.toString()))
+        .use { c -> if (c.moveToFirst()) c.getLong(0).coerceAtLeast(0L) else 0L }
+
     /** The title a file belongs to, as the library shows it. Background thread. */
     fun titleOf(ctx: Context, id: Long): Title? = try {
         val (series, tmdb, name) = Db.of(ctx).readableDatabase.rawQuery("SELECT series, COALESCE(tmdb, 0), title FROM files WHERE id = ?", arrayOf(id.toString())).use { c ->

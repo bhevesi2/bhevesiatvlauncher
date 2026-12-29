@@ -13,7 +13,7 @@ import org.videolan.libvlc.util.VLCVideoLayout
  * through [LocalStream]; the picture goes into a [VLCVideoLayout]. Only the player's process uses
  * it, and only when a film needs it (the engine is loaded then, not before).
  */
-class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: List<String> = emptyList(), private val events: (Event) -> Unit) : java.io.Closeable {
+class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: List<String> = emptyList(), looks: List<String> = emptyList(), private val events: (Event) -> Unit) : java.io.Closeable {
     /** What the screen needs to know, on the main thread. */
     sealed class Event {
         object Playing : Event()
@@ -25,14 +25,16 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: Lis
     }
 
     private val app = ctx.applicationContext
-    private val vlc = LibVLC(app, arrayListOf(
+    private val options = arrayListOf(
         "--http-reconnect",
         "--audio-time-stretch",
         // the TVs' own decoders for what they can (H.264, HEVC…), VLC's for the rest
         "--codec=mediacodec_ndk,mediacodec_jni,all",
         "--subsdec-encoding=Windows-1250",
         "-v"
-    ) + audio)
+    ) + audio
+    // the subtitles' looks are not worth a film that does not start: without them, if the engine does not take one
+    private val vlc = try { LibVLC(app, options + looks) } catch (e: RuntimeException) { LibVLC(app, options) }
     private val player = MediaPlayer(vlc)
     val stream = LocalStream(app)
 
@@ -51,7 +53,7 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: Lis
     }
 
     /** Plays [file] (a library address) from [at] ms, with the subtitle files beside it. */
-    fun play(file: Uri, name: String, at: Long, subtitles: List<Pair<Uri, String>>) {
+    fun play(file: Uri, name: String, at: Long, subtitles: List<Pair<Uri, String>>, wanted: String? = null) {
         val m = Media(vlc, Uri.parse(stream.url(file, name)))
         m.setHWDecoderEnabled(true, false)
         m.addOption(":network-caching=3000")
@@ -62,7 +64,7 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: Lis
         player.setMedia(m)
         m.release()
         // 0: a subtitle file (IMedia.Slave.Type.Subtitle)
-        for ((uri, subName) in subtitles) player.addSlave(0, Uri.parse(stream.url(uri, subName)), false)
+        for ((uri, subName) in subtitles) player.addSlave(0, Uri.parse(stream.url(uri, subName)), subName == wanted)
         player.play()
     }
 
@@ -111,6 +113,12 @@ class VlcEngine(ctx: Context, val layout: VLCVideoLayout, private val audio: Lis
     fun subtitleTracks(): List<Track> {
         val now = player.getSpuTrack()
         return (player.getSpuTracks() ?: emptyArray()).filter { it.id >= 0 }.map { t -> Track(t.name, t.id == now) { player.setSpuTrack(t.id) } }
+    }
+
+    /** The sound and the subtitles later (or earlier, below nought) than the film says, in ms. */
+    fun delays(sound: Long, subtitles: Long) {
+        player.setAudioDelay(sound * 1000)
+        player.setSpuDelay(subtitles * 1000)
     }
 
     fun subtitlesOff() { player.setSpuTrack(-1) }

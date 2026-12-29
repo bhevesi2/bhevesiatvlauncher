@@ -3,15 +3,11 @@ package hu.otthon.launcher
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.media3.common.C as M3
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -36,7 +32,6 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import hu.otthon.launcher.base.Bg
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.media.FilmCache
 import hu.otthon.launcher.media.FrameRate
@@ -46,17 +41,24 @@ import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.Mp4vExtractors
 import hu.otthon.launcher.media.PlayerLog
+import hu.otthon.launcher.media.PlayerScreen
+import hu.otthon.launcher.media.FilmMenu
+import hu.otthon.launcher.media.FilmSubtitles
+import hu.otthon.launcher.media.FilmSound
+import hu.otthon.launcher.media.DownmixProcessor
+import hu.otthon.launcher.media.DelayProcessor
+import hu.otthon.launcher.media.ShiftedSubtitles
+import hu.otthon.launcher.media.SubtitleShift
+import hu.otthon.launcher.media.WatchShare
+import hu.otthon.launcher.core.Chapter
+import hu.otthon.launcher.core.Chapters
+import hu.otthon.launcher.core.Downmix
 import hu.otthon.launcher.media.PlayerSession
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
-import hu.otthon.launcher.media.ProgressLine
 import hu.otthon.launcher.media.SharePool
 import hu.otthon.launcher.media.Sidecars
 import hu.otthon.launcher.core.Streaming
-import hu.otthon.launcher.media.Spinner
-import hu.otthon.launcher.ui.dp
-import hu.otthon.launcher.ui.label
-import hu.otthon.launcher.ui.rounded
 
 /**
  * The library's player, in a process of its own (":player"): if a film is too much for the TV,
@@ -64,8 +66,10 @@ import hu.otthon.launcher.ui.rounded
  * decoders come with Media3; sound that the TV cannot decode goes to the amplifier as it is.
  *
  * ◀ ▶ skip back 10 s / forward 30 s (held: faster; the presses add up and the film jumps once,
- * when they stop), OK pauses, ▲ sound and subtitles, ▼ shows where it is, Back leaves (where it got
- * to is kept, near the end counts as watched). After an episode the next one starts.
+ * when they stop), OK pauses, ▲ sound, subtitles, chapters and picture, ▼ shows where it is (again:
+ * the details), Back leaves (where it got to is kept, near the end counts as watched). At an
+ * episode's credits a card offers the next one; it starts by itself when the file has run out.
+ * What is drawn over the film is [PlayerScreen]'s, shared with the VLC player.
  *
  * While the film loads, a ring in the middle shows it, with how fast the NAS is read and how much
  * is ready. A network error is tried again (three times) from where it stopped. Where the TV has a
@@ -78,14 +82,12 @@ import hu.otthon.launcher.ui.rounded
 class PlayerActivity : Activity() {
     private lateinit var player: ExoPlayer
     private lateinit var view: PlayerView
-    private lateinit var bar: LinearLayout
-    private lateinit var titleText: TextView
-    private lateinit var timeText: TextView
-    private lateinit var badges: TextView
-    private lateinit var progress: ProgressLine
-    private lateinit var loading: LinearLayout
-    private lateinit var loadingText: TextView
-    private lateinit var bufferText: TextView
+    /** Everything drawn over the film. */
+    internal lateinit var screen: PlayerScreen
+    private var chapters: List<Chapter> = emptyList()
+    private var mix: DownmixProcessor? = null
+    private var delayed: DelayProcessor? = null
+    private var subtitles: ShiftedSubtitles? = null
     private var queue = longArrayOf()
     /** Decoders not to use (they got stuck on this film), and how many times it started again so. */
     private var avoid = ArrayList<String>()
@@ -139,36 +141,8 @@ class PlayerActivity : Activity() {
             setShutterBackgroundColor(0xFF000000.toInt())
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
-        bar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(48f), dp(28f), dp(48f), dp(28f))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
-        }
-        titleText = label("", 16f, C.TEXT, bold = true)
-        badges = label("", 11f, 0xFFFAC775.toInt(), bold = true)
-        progress = ProgressLine(this)
-        timeText = label("", 11f, C.TEXT2)
-        bar.addView(titleText)
-        bar.addView(badges, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
-        bar.addView(progress, LinearLayout.LayoutParams(-1, dp(6f)).apply { topMargin = dp(12f) })
-        bar.addView(timeText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
-        bufferText = label("", 10f, C.TEXT2)
-        bar.addView(bufferText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f) })
-        bar.addView(label("OK pause · ◀ ▶ skip · ▲ sound and subtitles · Back leave", 10f, C.TEXT2),
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
-        root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        // loading: a turning ring in the middle, with the speed and what is ready
-        loading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22f), dp(18f), dp(22f), dp(16f))
-            background = rounded(0x99000000.toInt(), dp(16f).toFloat())
-            visibility = View.INVISIBLE
-        }
-        loading.addView(Spinner(this), LinearLayout.LayoutParams(dp(44f), dp(44f)))
-        loadingText = label("", 11f, C.TEXT).apply { gravity = Gravity.CENTER }
-        loading.addView(loadingText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f) })
-        root.addView(loading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        screen = PlayerScreen(this, root) { ::player.isInitialized && player.isPlaying }
+        view.subtitleView?.let { FilmSubtitles.dress(it) }
         setContentView(root)
 
         Mp4vExtractors.report = { m -> PlayerLog.w(applicationContext, m) }
@@ -188,16 +162,29 @@ class PlayerActivity : Activity() {
         // what the TV has no decoder for (TrueHD, DTS on most TVs), by the player's own (FFmpeg)
         val out = if (lv != null) SoundOut.Choice(false, "decoded here (volume levelling)") else SoundOut.choose(this)
         PlayerLog.w(this, "sound ${out.why}")
+        // decoded here: surround folded into two channels as chosen (unless an amplifier takes it whole), and the sound's delay
+        val fold = if (!out.passOn && !SoundOut.manyChannels(this) && FilmSound.mode(this) != Downmix.TV) DownmixProcessor(FilmSound.mode(this)) else null
+        mix = fold
+        val late = if (!out.passOn) DelayProcessor(FilmSound.delay(this)) else null
+        delayed = late
+        val path = listOfNotNull(lv, fold, late).toTypedArray<androidx.media3.common.audio.AudioProcessor>()
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 // with a context the sink asks the TV what it takes, and the capabilities given are
                 // not used: decoded here, it is built without one (plain sound only)
                 (if (out.passOn) DefaultAudioSink.Builder(context)
                  else @Suppress("DEPRECATION") DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES))
-                    .setAudioProcessors(if (lv != null) arrayOf(lv) else emptyArray())
+                    .setAudioProcessors(path)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
+
+            override fun buildTextRenderers(context: Context, output: androidx.media3.exoplayer.text.TextOutput, outputLooper: android.os.Looper,
+                                            extensionRendererMode: Int, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
+                val own = java.util.ArrayList<androidx.media3.exoplayer.Renderer>()
+                super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, own)
+                for (r in own) out.add(ShiftedSubtitles(r).also { subtitles = it })
+            }
         }.setEnableDecoderFallback(true).setMediaCodecSelector(selector)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // a bigger buffer than the default for films from the NAS, as much as the player's memory allows,
@@ -266,6 +253,8 @@ class PlayerActivity : Activity() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) { runEnds(); save(); show() } else hideSoon()
+                screen.paused(!isPlaying && !player.playWhenReady && player.playbackState != Player.STATE_ENDED)
+                if (!isPlaying && !player.playWhenReady) share()
                 if (!isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY)
                     PlayerLog.w(this@PlayerActivity, "held at ${player.currentPosition} ms (${player.playbackSuppressionReason})")
                 tell()
@@ -283,18 +272,18 @@ class PlayerActivity : Activity() {
                 if (error.errorCode in 2000..2999 && retries < 5) {
                     retries++
                     if (retries >= 2) {
-                        loadingText.text = Lang.tr("Connecting again…")
-                        loading.visibility = View.VISIBLE
+                        screen.loadingText(Lang.tr("Connecting again…"))
+                        screen.loading(true)
                     }
                     main.postDelayed({ if (!isFinishing) player.prepare() }, if (retries == 1) 150L else 1000L * retries)
                     return
                 }
                 // not the network's: a file Media3 cannot play goes to the VLC engine
                 if (Streaming.toVlc(error.errorCode) && !handedOver && !chosen) { toVlc("error ${error.errorCodeName}"); return }
-                loading.visibility = View.INVISIBLE
+                screen.loading(false)
                 // 3003: a kind of file the player has no reader for (WMV, RealMedia…)
                 val ext = item?.path?.substringAfterLast('.', "")?.lowercase() ?: ""
-                titleText.text = if (error.errorCode == 3003) Lang.tr("This kind of file can't be played") + (if (ext.isNotBlank()) " (.$ext)" else "")
+                screen.title = if (error.errorCode == 3003) Lang.tr("This kind of file can't be played") + (if (ext.isNotBlank()) " (.$ext)" else "")
                     else Lang.tr("Can't play this file") + " (" + error.errorCodeName + ")"
                 show()
             }
@@ -303,6 +292,14 @@ class PlayerActivity : Activity() {
                 // it black or silent, the VLC engine decodes it itself
                 val missing = unplayable(tracks)
                 if (missing != null && !handedOver && !chosen) { toVlc("no decoder for the $missing"); return }
+                wantedSubtitle?.let { w ->
+                    // the one just downloaded, whatever its language
+                    for (g in tracks.groups) if (g.type == M3.TRACK_TYPE_TEXT) for (i in 0 until g.length) if (g.getTrackFormat(i).label == w) {
+                        wantedSubtitle = null
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(M3.TRACK_TYPE_TEXT, false).setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                    }
+                }
                 describe(tracks); matchFrameRate(tracks)
             }
         })
@@ -319,11 +316,19 @@ class PlayerActivity : Activity() {
         val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source }
             ?: return cant("no source ${it.source} for ${PlayerLog.file(it.path)} (sources: ${MediaLib.sources(this).joinToString { s -> s.id }})",
                 "This film's folder is not set up on this TV")
-        val uri = LibraryDataSource.uriOf(src, it.path)
         PlayerLog.w(this, "play ${src.kind} ${PlayerLog.file(it.path)} from ${if (startAt >= 0) startAt else it.position} ms")
-        titleText.text = titleOf(it)
-        session.film(titleText.text.toString(), it.duration)
+        screen.title = titleOf(it)
+        session.film(screen.title, it.duration)
+        screen.clear()
+        chapters = emptyList()
         show()
+        PlayerScreen.fill(this, screen, queue, index, { !isFinishing && item?.id == id }) { list -> chapters = list }
+        load(it, src, if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L)
+    }
+
+    /** The film with its subtitle files into the player; [wanted]: the name of the subtitle to be shown. */
+    private fun load(it: MediaLib.Item, src: MediaLib.Source, at: Long, wanted: String? = null) {
+        val uri = LibraryDataSource.uriOf(src, it.path)
         // subtitle files next to the film with the same name (.srt, .hu.srt, .ass, .vtt): looked for first
         val levelled = level != null
         Bg.slow({ Sidecars.find(this, src, it.path) to (if (levelled) Levelling.gainFor(this, it.source, it.path) else null) }) { got ->
@@ -331,15 +336,15 @@ class PlayerActivity : Activity() {
             val found = got?.first
             // the film's own level when it was measured; else the levelling follows what it hears
             level?.film(got?.second)
-            val subs = (found ?: emptyList()).map { (path, mime) ->
-                MediaItem.SubtitleConfiguration.Builder(LibraryDataSource.uriOf(src, path)).setMimeType(mime)
-                    .setLanguage(if (path.lowercase().contains(".hu.") || path.lowercase().contains(".hun.")) "hu" else null)
-                    .setLabel(path.substringAfterLast('\\').substringAfterLast('/')).build()
+            val subs = (found ?: emptyList()).map { f ->
+                MediaItem.SubtitleConfiguration.Builder(f.uri).setMimeType(f.mime).setLanguage(f.language).setLabel(f.name)
+                    .setSelectionFlags(if (f.name == wanted) M3.SELECTION_FLAG_DEFAULT else 0).build()
             }
             val media = MediaItem.Builder().setUri(uri).setSubtitleConfigurations(subs).build()
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguages("hu", "en").setPreferredTextLanguages("hu").build()
-            val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
+            wantedSubtitle = wanted
+            subtitles?.ms = SubtitleShift.of(this, it.id)
             // where it got to: from the key frame before it, the picture comes at once
             player.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
             loadedId = it.id
@@ -354,7 +359,7 @@ class PlayerActivity : Activity() {
     private fun resume() {
         if (player.playbackState == Player.STATE_IDLE && player.playerError != null && loaded() != null) {
             retries = 0
-            item?.let { titleText.text = titleOf(it) }
+            item?.let { screen.title = titleOf(it) }
             player.prepare()
         }
         player.play()
@@ -373,8 +378,8 @@ class PlayerActivity : Activity() {
     /** Why a film cannot start: in the log, and on the screen (not a silent return to the library). */
     private fun cant(log: String, message: String) {
         PlayerLog.w(this, "can't start: $log")
-        loading.visibility = View.INVISIBLE
-        titleText.text = Lang.tr(message)
+        screen.loading(false)
+        screen.title = Lang.tr(message)
         show()
     }
 
@@ -396,16 +401,21 @@ class PlayerActivity : Activity() {
             Levelling.setMode(this, mode)
             val lv = level
             if (lv != null && mode != Loudness.OFF) { lv.night = mode == Loudness.NIGHT; levelMode = mode; return@menu }
-            rememberLevel()
-            save()
-            handedOver = true
-            val at = stopForRestart()
-            startActivity(Intent(this, PlayerActivity::class.java)
-                .putExtra("queue", queue).putExtra("index", index).putExtra("start", at)
-                .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("mend", mend).putExtra("chosen", chosen))
-            overridePendingTransition(0, 0)
-            finish()
+            restartHere()
         }
+    }
+
+    /** The same film from where it is, with the sound path built anew. */
+    private fun restartHere() {
+        rememberLevel()
+        save()
+        handedOver = true
+        val at = stopForRestart()
+        startActivity(Intent(this, PlayerActivity::class.java)
+            .putExtra("queue", queue).putExtra("index", index).putExtra("start", at)
+            .putStringArrayListExtra("avoid", avoid).putExtra("recovered", recovered).putExtra("mend", mend).putExtra("chosen", chosen))
+        overridePendingTransition(0, 0)
+        finish()
     }
 
     /** The film whose time the player tells; null while the next one is only being prepared. */
@@ -417,7 +427,7 @@ class PlayerActivity : Activity() {
         rememberLevel()
         PlayerLog.w(this, "ended at ${player.currentPosition} of ${player.duration} ms")
         item?.let { store(it.id, player.duration, player.duration) }
-        if (index + 1 < queue.size) { index++; start(0L) } else finish()
+        if (index + 1 < queue.size) advance(0L) else finish()
     }
 
     private fun save() {
@@ -441,12 +451,23 @@ class PlayerActivity : Activity() {
         } catch (e: Exception) { }
     }
 
+    /** Where it was left, to the other TVs: at a pause, now and then while it plays, and on leaving. */
+    private fun share() {
+        val app = applicationContext
+        lastShare = System.currentTimeMillis()
+        try { writer.execute { sharer.execute { try { WatchShare.push(app) } catch (e: Exception) { PlayerLog.w(app, "not shared: $e") } } } } catch (e: Exception) { }
+    }
+    /** After [writer] has written: the network may be slow, and that must not hold up the database. */
+    private val sharer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var lastShare = System.currentTimeMillis()
+
     private var lastSave = 0L
     private val ticker = object : Runnable {
         override fun run() {
             tick()
             val now = System.currentTimeMillis()
             if (player.isPlaying && now - lastSave > 10_000) { lastSave = now; save() }
+            if (player.isPlaying && now - lastShare > 180_000) share()
             main.postDelayed(this, 500)
         }
     }
@@ -472,20 +493,14 @@ class PlayerActivity : Activity() {
         val p = if (seekTarget >= 0) seekTarget else player.currentPosition
         val ahead = ((player.bufferedPosition - player.currentPosition) / 1000).coerceAtLeast(0)
         val net = String.format("%.1f MB/s", speed)
-        if (d > 0) {
-            progress.set(p.toFloat() / d, player.bufferedPosition.toFloat() / d)
-            val ends = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (d - p)))
-            timeText.text = if (seekTarget >= 0) {
-                val by = seekTarget - player.currentPosition
-                "→ ${clock(p)} / ${clock(d)}   ·   " + (if (by >= 0) "+" else "−") + clock(Math.abs(by))
-            } else "${clock(p)} / ${clock(d)}   ·   " + Lang.tr("${clock(d - p)} left") + "   ·   " + Lang.tr("ends at $ends")
-        }
+        screen.time(player.currentPosition, d, player.bufferedPosition, seekTarget)
+        credits(p, d)
         // what the film needs (its size over its length) and how much of it is read ahead
         val cache = FilmCache.current
         need = if (cache != null && d > 0) cache.size / 1048576.0 / (d / 1000.0) else 0.0
         val onTv = cache?.ahead() ?: 0L
         val stored = if (cache != null) "   ·   " + Lang.tr("Read ahead: ${onTv shr 20} MB") else ""
-        bufferText.text = Lang.tr("Ready ahead: $ahead s") + "   ·   $net" + stored
+        screen.reading(Lang.tr("Ready ahead: $ahead s") + "   ·   $net" + stored)
         if (bufferingSince > 0 && !slowLogged && now - bufferingSince > 5_000) {
             slowLogged = true
             val avg = (LibraryDataSource.read.get() - netAtBuffering) / 1048576.0 / ((now - bufferingSince) / 1000.0)
@@ -495,12 +510,12 @@ class PlayerActivity : Activity() {
         watch(now)
         frozen(now)
         health(now)
-        if (loading.visibility == View.VISIBLE && retries < 2) {
+        if (screen.loading && retries < 2) {
             // slower than the film: said, with what it needs (the player waits, it does not give up)
             val slow = need > 0 && speed > 0 && speed < need * 0.9 && now - bufferingSince > 5_000
-            loadingText.text = Lang.tr("Loading…") + "\n$net" +
+            screen.loadingText(Lang.tr("Loading…") + "\n$net" +
                 (if (need > 0) "  ·  " + Lang.tr("the film needs ${String.format("%.1f", need)}") else "") +
-                (if (slow) "\n" + Lang.tr("The Network Storage is slower than this film") else "")
+                (if (slow) "\n" + Lang.tr("The Network Storage is slower than this film") else ""))
         }
     }
 
@@ -630,8 +645,8 @@ class PlayerActivity : Activity() {
             // the TV's decoders, one after the other, did not get it going: the VLC engine
             bufferingSince = 0L
             if (chosen) {
-                loading.visibility = View.INVISIBLE
-                titleText.text = Lang.tr("This TV can't play this file")
+                screen.loading(false)
+                screen.title = Lang.tr("This TV can't play this file")
                 show()
             } else toVlc("stuck with every decoder")
             return
@@ -746,12 +761,12 @@ class PlayerActivity : Activity() {
     // ---------- loading ----------
 
     private var retries = 0
-    private val showLoading = Runnable { if (player.playbackState == Player.STATE_BUFFERING) { loading.visibility = View.VISIBLE; tick() } }
+    private val showLoading = Runnable { if (player.playbackState == Player.STATE_BUFFERING) { screen.loading(true); tick() } }
 
     /** The ring comes after a moment of loading (a short wait shows nothing) and goes at once. */
     private fun loadingSoon(buffering: Boolean) {
         main.removeCallbacks(showLoading)
-        if (buffering) main.postDelayed(showLoading, 350) else if (retries < 2 || player.playbackState == Player.STATE_READY) loading.visibility = View.INVISIBLE
+        if (buffering) main.postDelayed(showLoading, 350) else if (retries < 2 || player.playbackState == Player.STATE_READY) screen.loading(false)
     }
 
     // ---------- the screen's frame rate ----------
@@ -785,11 +800,6 @@ class PlayerActivity : Activity() {
         } catch (e: Exception) { android.util.Log.w("OtthonPlayer", "frame rate", e) }
     }
 
-    private fun clock(ms: Long): String {
-        val s = (ms / 1000).coerceAtLeast(0)
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-    }
-
     /** The picture's kind as badges: 4K, Dolby Vision, HDR10, and the sound. */
     private fun describe(tracks: Tracks) {
         val out = ArrayList<String>()
@@ -808,7 +818,7 @@ class PlayerActivity : Activity() {
                 M3.TRACK_TYPE_AUDIO -> out.add(audioName(f.sampleMimeType) + (if (f.channelCount > 2) " ${f.channelCount - 1}.1" else ""))
             }
         }
-        badges.text = out.joinToString("  ·  ")
+        screen.badges = out.joinToString("  ·  ")
     }
 
     private fun audioName(mime: String?): String = when {
@@ -822,46 +832,103 @@ class PlayerActivity : Activity() {
         else -> mime.substringAfter('/').uppercase()
     }
 
-    private fun show() {
-        bar.animate().cancel()
-        bar.visibility = View.VISIBLE
-        bar.animate().alpha(1f).setDuration(180).start()
-        hideSoon()
+    private fun show() = screen.show()
+    private fun hideSoon() = screen.hideSoon()
+
+    // ---------- the credits and the next episode ----------
+
+    private fun credits(position: Long, duration: Long) {
+        if (loaded() == null || item?.series != true || index + 1 >= queue.size) return
+        screen.atCredits(duration > 0 && seekTarget < 0 && position >= Chapters.creditsAt(duration, chapters))
     }
 
-    private val hide = Runnable { if (player.isPlaying) bar.animate().alpha(0f).setDuration(400).withEndAction { bar.visibility = View.INVISIBLE }.start() }
-    private fun hideSoon() { main.removeCallbacks(hide); main.postDelayed(hide, 4000) }
+    /** The next episode from its card: this one counts as seen. */
+    private fun playNext() {
+        val it = loaded() ?: return
+        if (index + 1 >= queue.size) return
+        rememberLevel()
+        store(it.id, player.duration, player.duration)
+        advance(0L)
+    }
 
-    /** ▲: the sound tracks and the subtitles, as one list. */
-    private fun tracksMenu() {
-        val names = ArrayList<String>()
-        val actions = ArrayList<() -> Unit>()
-        // the engine, by hand: this film plays with VLC's from now on
-        names.add(Lang.tr("Engine: built-in  ·  switch to VLC"))
-        actions.add { toVlc("chosen by hand") }
-        names.add(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(levelMode)))
-        actions.add { chooseLevelling() }
+    /** To the one after it in the queue, in the engine it needs. */
+    private fun advance(at: Long) {
+        index++
+        start(at)
+    }
+
+    // ---------- ▲: the settings of the film ----------
+
+    private var wantedSubtitle: String? = null
+
+    private fun menu() {
+        val e = ArrayList<FilmMenu.Entry>()
+        if (index + 1 < queue.size && item?.series == true) e.add(FilmMenu.Entry(Lang.tr("Next episode")) { rememberLevel(); save(); advance(0L) })
+        e.add(FilmMenu.Entry(Lang.tr("Sound")) { soundMenu() })
+        e.add(FilmMenu.Entry(Lang.tr("Subtitles")) { subtitleMenu() })
+        if (chapters.size > 1) e.add(FilmMenu.Entry(Lang.tr("Chapters")) {
+            FilmMenu.chapters(this, chapters, player.currentPosition, screen::time) { at -> player.setSeekParameters(SeekParameters.CLOSEST_SYNC); player.seekTo(at); show() }
+        })
+        e.add(FilmMenu.Entry(Lang.tr("Picture")) { pictureMenu() })
+        FilmMenu.open(this, screen.title, e)
+    }
+
+    /** The tracks of a kind, each chosen with OK. */
+    private fun tracks(type: Int): List<FilmMenu.Entry> {
+        val out = ArrayList<FilmMenu.Entry>()
         for (g in player.currentTracks.groups) {
-            if (g.type != M3.TRACK_TYPE_AUDIO && g.type != M3.TRACK_TYPE_TEXT) continue
+            if (g.type != type) continue
             for (i in 0 until g.length) {
-                if (!g.isTrackSupported(i) && g.type == M3.TRACK_TYPE_TEXT) continue
+                if (!g.isTrackSupported(i) && type == M3.TRACK_TYPE_TEXT) continue
                 val f = g.getTrackFormat(i)
-                val kind = if (g.type == M3.TRACK_TYPE_AUDIO) Lang.tr("Sound") else Lang.tr("Subtitles")
                 val lang = f.label ?: f.language?.let { java.util.Locale(it).displayLanguage } ?: "?"
-                val extra = if (g.type == M3.TRACK_TYPE_AUDIO) " · " + audioName(f.sampleMimeType) else ""
-                names.add((if (g.isTrackSelected(i)) "● " else "") + "$kind: $lang$extra")
+                val extra = if (type == M3.TRACK_TYPE_AUDIO) " · " + audioName(f.sampleMimeType) + (if (f.channelCount > 2) " ${f.channelCount - 1}.1" else "") else ""
                 val group = g.mediaTrackGroup
-                val type = g.type
-                actions.add {
+                out.add(FilmMenu.Entry((if (g.isTrackSelected(i)) "● " else "") + lang + extra) {
                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group, i)).build()
-                }
+                })
             }
         }
-        names.add(Lang.tr("Subtitles off"))
-        actions.add { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(M3.TRACK_TYPE_TEXT, true).build() }
-        Popup.menu(this, Lang.tr("Sound and subtitles"), names) { which -> actions.getOrNull(which)?.invoke() }
+        return out
     }
+
+    private fun soundMenu() {
+        val e = ArrayList(tracks(M3.TRACK_TYPE_AUDIO))
+        // passed on as it is: the amplifier has these in its hands
+        if (delayed != null) {
+            if (!SoundOut.manyChannels(this)) e.add(FilmMenu.Entry(FilmMenu.mixText(this)) {
+                FilmMenu.mix(this) { m -> val now = mix; if (now != null && m != Downmix.TV) now.mode = m else restartHere() }
+            })
+            e.add(FilmMenu.Entry(FilmMenu.delayText(this)) {
+                // heard from a jump on: to where it is
+                FilmMenu.delay(this) { ms -> delayed?.ms = ms; player.setSeekParameters(SeekParameters.PREVIOUS_SYNC); player.seekTo(player.currentPosition) }
+            })
+        }
+        e.add(FilmMenu.Entry(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(levelMode))) { chooseLevelling() })
+        FilmMenu.open(this, "Sound", e)
+    }
+
+    private fun subtitleMenu() {
+        val it = loaded() ?: return
+        val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return
+        val e = ArrayList(tracks(M3.TRACK_TYPE_TEXT))
+        if (e.isNotEmpty()) e.add(FilmMenu.Entry(Lang.tr("Subtitles off")) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(M3.TRACK_TYPE_TEXT, true).build()
+        })
+        e.add(FilmMenu.Entry(Lang.tr("Download subtitles")) {
+            FilmMenu.download(this, src, it) { name -> if (loaded()?.id == it.id) load(it, src, player.currentPosition, name) }
+        })
+        e.add(FilmMenu.Entry(FilmMenu.shiftText(subtitles?.ms ?: 0L)) { FilmMenu.shift(this, subtitles?.ms ?: 0L) { ms -> subtitles?.ms = ms; SubtitleShift.set(this, it.id, ms) } })
+        e.addAll(FilmMenu.looks(this) { view.subtitleView?.let { v -> FilmSubtitles.dress(v) } })
+        FilmMenu.open(this, "Subtitles", e)
+    }
+
+    private fun pictureMenu() = FilmMenu.open(this, "Picture", listOf(
+        FilmMenu.Entry(Lang.tr("Details") + ": " + Lang.tr(if (screen.detailed) "On" else "Off")) { screen.details(!screen.detailed); show() },
+        // the engine, by hand: this film plays with VLC's from now on
+        FilmMenu.Entry(Lang.tr("Engine: built-in  ·  switch to VLC")) { toVlc("chosen by hand") },
+    ))
 
     private var seekStep = 0
     /** Where the presses of ◀ ▶ have got to; the film jumps there once they stop (-1: none). */
@@ -878,8 +945,20 @@ class PlayerActivity : Activity() {
         }
     }
 
+    /** A press on the next episode's card, until it is let go. */
+    private var nextKey = false
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val down = e.action == KeyEvent.ACTION_DOWN
+        if (down) screen.touched()
+        if (screen.nextShown || nextKey) when (e.keyCode) {
+            // the next episode's card is on: OK and Back are for it (their release too)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK -> {
+                if (down && e.repeatCount == 0) { nextKey = true; if (e.keyCode == KeyEvent.KEYCODE_BACK) screen.dismissNext() else playNext() }
+                else if (!down) nextKey = false
+                return true
+            }
+        }
         when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
                 if (down && e.repeatCount == 0) { if (player.isPlaying) player.pause() else resume(); show() }
@@ -907,9 +986,9 @@ class PlayerActivity : Activity() {
                 }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (down && e.repeatCount == 0) tracksMenu(); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO -> { if (down) show(); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { rememberLevel(); save(); index++; start(0L) }; return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (down && e.repeatCount == 0) menu(); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO -> { if (down && e.repeatCount == 0) screen.down(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { rememberLevel(); save(); advance(0L) }; return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                 // the episode before; within its first 10 s, else back to its start
                 if (down && e.repeatCount == 0) {
@@ -949,6 +1028,9 @@ class PlayerActivity : Activity() {
         // the last position is written before the process ends
         writer.shutdown()
         try { writer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
+        screen.close()
+        // what is left is told to the other TVs by the library, which is on the screen after the film
+        sharer.shutdown()
         super.onDestroy()
         // the player's process ends with the film: its memory goes back to the TV at once
         // (not when it has just started the film again in this process)

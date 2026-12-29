@@ -27,6 +27,9 @@ class Spinner(ctx: Context) : View(ctx) {
 class ProgressLine(ctx: Context) : View(ctx) {
     private var played = 0f
     private var loaded = 0f
+    /** Where the chapters begin, as parts of the film. */
+    var marks: List<Float> = emptyList()
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     fun set(played: Float, loaded: Float) { this.played = played.coerceIn(0f, 1f); this.loaded = loaded.coerceIn(0f, 1f); invalidate() }
     override fun onDraw(c: Canvas) {
@@ -37,6 +40,11 @@ class ProgressLine(ctx: Context) : View(ctx) {
         c.drawRoundRect(0f, 0f, width * loaded, height.toFloat(), r, r, p)
         p.color = 0xFFFAC775.toInt()
         c.drawRoundRect(0f, 0f, width * played, height.toFloat(), r, r, p)
+        // a gap in the line at each chapter
+        val gap = height * 0.2f
+        p.color = 0xE6000000.toInt()
+        for (m in marks) if (m > 0.002f && m < 0.998f) c.drawRect(width * m - gap, 0f, width * m + gap, height.toFloat(), p)
+        p.color = 0xFFFAC775.toInt()
         c.drawCircle((width * played).coerceAtLeast(r), r, r * 1.6f, p)
     }
 }

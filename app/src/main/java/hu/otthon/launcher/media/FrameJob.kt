@@ -54,12 +54,20 @@ class FrameJob : JobService() {
                         mine = false
                         if (measured > 0) android.util.Log.i("OtthonMedia", "levels measured: $measured")
                     }
+                    // and the small pictures for skipping, in what is left after that
+                    val rest = 9 * 60_000L - (System.currentTimeMillis() - began)
+                    if (rest > 45_000 && !Frames.busy(app)) {
+                        mine = true
+                        val films = FilmPreviews.make(app, rest)
+                        mine = false
+                        if (films > 0) android.util.Log.i("OtthonMedia", "previews made: $films")
+                    }
                 }
             } catch (e: Throwable) {
                 if (e is OutOfMemoryError) MediaLib.trim()
                 CrashLog.note(e, "FrameJob")
             } finally {
-                if ((Frames.lookingThrough(app) || Levelling.pending) && MediaLib.sources(app).isNotEmpty()) soon(app)
+                if ((Frames.lookingThrough(app) || Levelling.pending || FilmPreviews.pending) && MediaLib.sources(app).isNotEmpty()) soon(app)
                 jobFinished(params, false)
             }
         }, "frames").apply { priority = Thread.MIN_PRIORITY; start() }

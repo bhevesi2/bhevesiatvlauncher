@@ -40,6 +40,9 @@ object SoundOut {
      * The HDMI output the film's sound goes to (an amplifier on (e)ARC, or the TV behind a box),
      * or null (the TV's speakers, optical, headphones…).
      */
+    /** Several channels reach their own speakers: an amplifier on HDMI, and the sound goes there. */
+    fun manyChannels(ctx: Context) = routedType(ctx) != AudioDeviceInfo.TYPE_LINE_DIGITAL && receiver(ctx) != null
+
     fun receiver(ctx: Context): AudioDeviceInfo? = try {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (Build.VERSION.SDK_INT >= 33) {
