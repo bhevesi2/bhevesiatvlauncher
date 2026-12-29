@@ -263,7 +263,7 @@ next one: OK starts it, Back hides it. ▲ opens Sound, Subtitles, Picture and C
 (needs an own free account and key, Settings › Library), whose file is kept.
 
 - **Surround in stereo** (Settings › Library): the launcher mixes 5.1/7.1 to two channels itself
-  (`core/Downmix.kt`), with clearer dialogue if wanted. Off, the TV does it as before.
+  (`core/Downmix.kt`), with clearer dialogue if wanted; "Left to the TV" is the way it was before.
 - **Preview pictures** while seeking are made beforehand, when the TV has nothing to do, and kept in
   `\\NAS\share\.meta\previews`; one TV makes them for all (`FilmPreviews`).
 - **Where a film was left off** is shared between the TVs: each writes its own
