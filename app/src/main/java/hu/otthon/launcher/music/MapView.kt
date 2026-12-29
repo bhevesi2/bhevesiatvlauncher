@@ -180,16 +180,25 @@ internal abstract class MapView(ctx: Context, protected val covers: Covers) : Vi
 
     // ---------- the drawing ----------
 
+    private val again = Runnable { invalidate() }
+
+    override fun onWindowFocusChanged(has: Boolean) {
+        super.onWindowFocusChanged(has)
+        if (has) invalidate()
+    }
+
     override fun onDraw(c: Canvas) {
         val t = SystemClock.uptimeMillis()
         val dt = if (last == 0L) .016f else ((t - last) / 1000f).coerceIn(0f, .1f)
         last = t
         if (lively) time += dt
         val more = paint(c, width.toFloat(), height.toFloat(), dt)
+        // one next picture only, however many others were drawn in between
+        removeCallbacks(again)
         if (more && !calm) postInvalidateOnAnimation()
         // nobody at the remote for long: the picture rests
-        else if (lively && hasWindowFocus() && t - touched < 10 * 60_000) postInvalidateDelayed(if (LowRam.on) 66 else 33)
-        else if (playing?.playing == true && hasWindowFocus()) postInvalidateDelayed(1000)
+        else if (lively && hasWindowFocus() && t - touched < 10 * 60_000) postDelayed(again, if (LowRam.on) 66 else 33)
+        else if (playing?.playing == true && hasWindowFocus()) postDelayed(again, 1000)
         if (!more) last = if (lively) t else 0L
     }
 
