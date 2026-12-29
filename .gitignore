@@ -9,3 +9,4 @@ local.properties
 *.keystore
 *.jks
 *.p12
+.cxx/

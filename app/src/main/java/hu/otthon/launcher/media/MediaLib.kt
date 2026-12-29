@@ -259,6 +259,18 @@ object MediaLib {
 
         override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
 
+        /**
+         * The tables that came later, made where they are missing: the database's number stays, so
+         * that an older launcher can still open it.
+         */
+        override fun onOpen(db: SQLiteDatabase) {
+            if (db.isReadOnly) return
+            // when a file's position or "watched" was last changed (for the other TVs)
+            db.execSQL("CREATE TABLE IF NOT EXISTS changed (id INTEGER PRIMARY KEY, at INTEGER NOT NULL)")
+            // what the film's page shows beside the basics: the drawn title, the cast with photos, the collection
+            db.execSQL("CREATE TABLE IF NOT EXISTS extras (tmdb INTEGER, series INTEGER, logo TEXT, people TEXT, collection INTEGER, collection_name TEXT, PRIMARY KEY(tmdb, series))")
+        }
+
         companion object {
             @Volatile private var one: Db? = null
             fun of(ctx: Context): Db = one ?: synchronized(this) { one ?: Db(ctx).also { one = it } }
@@ -271,7 +283,30 @@ object MediaLib {
         val year: Int?, val rating: Double, val genres: String, val cast: String, val poster: String?, val backdrop: String?,
         val runtime: Int, val uhd: Boolean, val hdr: Boolean, val dv: Boolean, val added: Long, val played: Long,
         val position: Long, val duration: Long, val watched: Boolean, val files: Int,
-    )
+        /** The title as it is drawn on the film's own posters (a see-through picture), when TMDB has it. */
+        val logo: String? = null,
+        val people: List<Person> = emptyList(),
+        /** The series of films it belongs to (TMDB's collection), 0: none. */
+        val collection: Long = 0, val collectionName: String = "",
+        val genreList: List<String> = genres.split(", ").filter { it.isNotBlank() },
+    ) {
+        /** Its length in minutes: of the file when that is known, else of the film. */
+        val minutes: Int get() = if (duration > 0) ((duration + 30_000) / 60_000).toInt() else runtime
+        val going: Boolean get() = position > 0 && !watched
+        val left: Int get() = if (going && duration > position) ((duration - position + 59_999) / 60_000).toInt() else 0
+
+        fun film() = hu.otthon.launcher.core.Film(key, title, series, year, rating, genreList, cast.split(", ").filter { it.isNotBlank() },
+            minutes, added, played, watched, going, left, uhd, hdr || dv, collection)
+    }
+
+    /** Somebody who plays in it: name, part, photo (a TMDB path). */
+    data class Person(val name: String, val part: String, val photo: String?)
+
+    internal fun people(json: String?): List<Person> = try {
+        if (json.isNullOrBlank()) emptyList() else JSONArray(json).let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Person(it.optString("n"), it.optString("p"), it.optString("f").ifBlank { null }) }
+        }
+    } catch (e: org.json.JSONException) { emptyList() }
 
     /** One file: a film's file or an episode. */
     data class Item(
@@ -292,8 +327,10 @@ object MediaLib {
         db.rawQuery(
             "SELECT f.series, COALESCE(f.tmdb, 0), MIN(f.title), MIN(f.year), MAX(f.uhd), MAX(f.hdr), MAX(f.dv), MAX(f.added), MAX(f.played), " +
                 "MAX(CASE WHEN f.position > 0 AND f.watched = 0 THEN f.position ELSE 0 END), MAX(f.duration), MIN(f.watched), COUNT(*), " +
-                "t.title, t.original, t.overview, t.year, t.rating, t.genres, t.cast_, t.poster, t.backdrop, t.runtime " +
-                "FROM files f LEFT JOIN titles t ON t.tmdb = f.tmdb AND t.series = f.series WHERE f.seen = 1 " + sourceFilter(only) +
+                "t.title, t.original, t.overview, t.year, t.rating, t.genres, t.cast_, t.poster, t.backdrop, t.runtime, " +
+                "x.logo, x.people, x.collection, x.collection_name " +
+                "FROM files f LEFT JOIN titles t ON t.tmdb = f.tmdb AND t.series = f.series " +
+                "LEFT JOIN extras x ON x.tmdb = f.tmdb AND x.series = f.series WHERE f.seen = 1 " + sourceFilter(only) +
                 "GROUP BY f.series, CASE WHEN f.tmdb IS NULL THEN f.title ELSE f.tmdb END ORDER BY MAX(f.added) DESC" +
                 (if (limit > 0) " LIMIT $limit" else ""), only?.toTypedArray()
         ).use { c ->
@@ -310,6 +347,8 @@ object MediaLib {
                     poster = c.getString(20), backdrop = c.getString(21), runtime = if (c.isNull(22)) 0 else c.getInt(22),
                     uhd = c.getInt(4) == 1, hdr = c.getInt(5) == 1, dv = c.getInt(6) == 1, added = c.getLong(7), played = c.getLong(8),
                     position = c.getLong(9), duration = c.getLong(10), watched = c.getInt(11) == 1, files = c.getInt(12),
+                    logo = c.getString(23)?.ifBlank { null }, people = people(c.getString(24)),
+                    collection = if (c.isNull(25)) 0L else c.getLong(25), collectionName = c.getString(26) ?: "",
                 ))
             }
         }
@@ -435,9 +474,28 @@ object MediaLib {
         }, "id = ?", arrayOf(id.toString()))
     }
 
+    /** Written down when a file's state was changed, for the other TVs. */
+    internal fun changed(db: SQLiteDatabase, id: Long, at: Long = System.currentTimeMillis()) =
+        db.execSQL("INSERT OR REPLACE INTO changed (id, at) VALUES (?, ?)", arrayOf<Any>(id, at))
+
+    /** The TMDB number of a file's film or series, 0 when it is not known (those of other databases are below nought). */
+    fun tmdbOf(ctx: Context, id: Long): Long = Db.of(ctx).readableDatabase.rawQuery("SELECT COALESCE(tmdb, 0) FROM files WHERE id = ?", arrayOf(id.toString()))
+        .use { c -> if (c.moveToFirst()) c.getLong(0).coerceAtLeast(0L) else 0L }
+
+    /** The title a file belongs to, as the library shows it. Background thread. */
+    fun titleOf(ctx: Context, id: Long): Title? = try {
+        val (series, tmdb, name) = Db.of(ctx).readableDatabase.rawQuery("SELECT series, COALESCE(tmdb, 0), title FROM files WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (!c.moveToFirst()) return null
+            Triple(c.getInt(0) == 1, c.getLong(1), c.getString(2) ?: "")
+        }
+        val key = (if (series) "s:" else "m:") + (if (tmdb != 0L) tmdb.toString() else name)
+        titles(ctx).firstOrNull { it.key == key }
+    } catch (e: Exception) { null }
+
     fun setWatched(ctx: Context, items: List<Item>, watched: Boolean) {
         val db = Db.of(ctx).writableDatabase
         for (i in items) db.update("files", ContentValues().apply { put("watched", if (watched) 1 else 0); put("position", 0) }, "id = ?", arrayOf(i.id.toString()))
+        for (i in items) changed(db, i.id)
     }
 
     // ---------- reading the sources ----------
@@ -518,6 +576,8 @@ object MediaLib {
             progress = "TMDB"
             android.util.Log.i("OtthonMedia", "saved: $found files, $added new, $shared from the shared list; looking up titles")
             val looked = try { enrich(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "TMDB lookup stopped", e); 0 }
+            // the drawn titles, photos and collections of the titles known already
+            try { Tmdb.extras(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "TMDB extras stopped", e) }
             // the pictures made from frames of the titles found now (or gone) are not needed any more
             try { Frames.sweep(app) } catch (e: Exception) { android.util.Log.w("OtthonMedia", "frames", e) }
             // and back to the NAS, for the others (only from a TV with a TMDB key)
@@ -784,7 +844,11 @@ object MediaLib {
             BitmapFactory.decodeFile(f.path, bounds)
             while (bounds.outWidth / (sample * 2) >= maxW) sample *= 2
         }
-        var b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inSampleSize = sample }) ?: run {
+        var b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply {
+            // a drawn title is see-through; the photos are not, and take half the memory so
+            inPreferredConfig = if (path.endsWith(".png", true)) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            inSampleSize = sample
+        }) ?: run {
             f.delete()   // a broken file (a download cut short): fetched again next time
             return null
         }

@@ -127,6 +127,22 @@ interface MusicSource {
     fun queue(player: String): List<Waiting> = emptyList()
     fun jump(player: String, to: Waiting) {}
 
+    /** To this second of the song that plays. */
+    fun seek(player: String, second: Double)
+
+    /** Songs can be marked as favourites here. */
+    val hasFavourites: Boolean get() = false
+    /** The addresses of the favourite songs. */
+    fun favourites(): Set<String> = emptySet()
+    fun favourite(uri: String, on: Boolean) {}
+
+    /** Music can be asked for in one's own words ("quiet piano for the evening"). */
+    val hasWish: Boolean get() = false
+    /** The songs chosen for a wish, with the name of the choice; [language]: "hu", "en". */
+    fun wish(text: String, language: String): MusicSection = throw MusicTrouble("This did not work.")
+    /** Plays these songs one after the other, from the [index]th. */
+    fun playSongs(player: String, songs: List<MusicItem>, index: Int) {}
+
     /** A cover or an artist's picture, also from the internet, about [width] pixels wide. */
     fun bitmap(url: String, width: Int, readMs: Int = 10_000): Bitmap?
 

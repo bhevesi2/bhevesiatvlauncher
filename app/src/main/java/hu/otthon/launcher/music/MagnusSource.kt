@@ -85,6 +85,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             MusicSection("Recently played", home.all("lately").take(20).map(::album)),
             MusicSection("Picked for today", home.all("picks").map(::album)),
             MusicSection("Playlists", server.ask("playlists").all("playlists").take(20).map(::playlist)),
+            MusicSection("Favourite songs", try { server.ask("liked", "limit" to 30).all("tracks").map(::track) } catch (e: MusicTrouble) { emptyList() }),
             MusicSection("Radio", stations()),
             MusicSection("Artists you play most", most.all("artists").map(::artist)),
             MusicSection("Recently added albums", home.all("new").take(20).map(::album)),
@@ -272,6 +273,38 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
                 server.ask("volume", "zone" to player, "level" to (level + by).coerceIn(0, 100))
             }
         }
+    }
+
+    override fun seek(player: String, second: Double) {
+        server.ask("seek", "second" to second, "zone" to player)
+    }
+
+    // ---------- favourites and wishes ----------
+
+    override val hasFavourites = true
+
+    private val TRACK = "magnus:track/"
+
+    override fun favourites(): Set<String> {
+        val a = server.ask("favourites").optJSONArray("tracks") ?: return emptySet()
+        return (0 until a.length()).mapTo(HashSet()) { TRACK + a.optString(it) }
+    }
+
+    override fun favourite(uri: String, on: Boolean) {
+        server.ask("favourite", "kind" to "track", "ref" to uri.removePrefix(TRACK), "on" to on)
+    }
+
+    override val hasWish = true
+
+    /** The server's AI turns the wish into rules, the server chooses by them from the own library. It may think for a minute. */
+    override fun wish(text: String, language: String): MusicSection {
+        val r = server.ask("wish", "text" to text, "lang" to language, readMs = 75_000)
+        return MusicSection(r.optString("title").ifBlank { text }, r.all("tracks").map(::track).distinctBy { it.uri })
+    }
+
+    override fun playSongs(player: String, songs: List<MusicItem>, index: Int) {
+        val paths = JSONArray(songs.mapNotNull { it.data?.optString("path")?.ifBlank { null } })
+        server.ask("play", "paths" to paths, "index" to index, "shuffle" to false, "zone" to player, readMs = 60_000)
     }
 
     // ---------- what plays ----------

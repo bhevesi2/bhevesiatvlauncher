@@ -24,6 +24,8 @@ import org.robolectric.annotation.GraphicsMode
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.music.FilmMusic
+import hu.otthon.launcher.music.MusicPlayer
 import hu.otthon.launcher.music.DiscoverPage
 import hu.otthon.launcher.music.MagnusServer
 import hu.otthon.launcher.music.MagnusSource
@@ -111,6 +113,8 @@ class MusicTest {
     /** The server knows "sky" (from 1.15 on), and tells the years there. */
     @Volatile private var sky = true
     @Volatile private var years = true
+    /** The server passes a search on to its apps (from the version after 1.18). */
+    @Volatile private var shows = true
 
     private fun magnus(): String = serve { path, body, headers ->
         val track = """{"path": "nas/a/1.flac", "title": "So What", "artist": "Miles Davis", "album": "Kind of Blue", "album_id": 7, "length": 240.0, "kind": "FLAC", "detail": "96 kHz / 24 bit", "qid": 1}"""
@@ -138,6 +142,11 @@ class MusicTest {
                     "album" -> """{"ok": true, "tracks": [$track, $after]}"""
                     "queue" -> """{"ok": true, "tracks": [$track, $after], "queue_version": 3}"""
                     "state" -> """{"ok": true, "state": "${if (playing) "playing" else "paused"}", "index": 0, "second": 12.0, "track": $track, "queue_version": 3, "path": {"exact": true, "work": ""}}"""
+                    "favourites" -> """{"ok": true, "tracks": ["nas/a/1.flac"]}"""
+                    "wish" -> """{"ok": true, "title": "Quiet evening", "tracks": [$track, $after]}"""
+                    "devices" -> if (!shows) """{"ok": false, "message": "unknown command"}""" else
+                        """{"ok": true, "devices": [{"id": "tv", "name": "TV", "here": true, "online": true}, {"id": "t", "name": "Tablet", "here": false, "online": false}, {"id": "p", "name": "Phone", "here": false, "online": true}]}"""
+                    "show" -> """{"ok": true, "shown": ${d.optString("device") == "p"}}"""
                     "wave" -> """{"ok": true, "wave": "10ff8040"}"""
                     "pause" -> { playing = false; """{"ok": true}""" }
                     "resume" -> { playing = true; """{"ok": true}""" }
@@ -199,6 +208,53 @@ class MusicTest {
         known = false
         try { away { s.players() }; fail() } catch (e: MusicTrouble) { assertTrue("removed" in e.message!!) }
         assertFalse(MagnusServer.paired(ctx))
+    }
+
+    private fun last(op: String) = asked.last { it.optString("op") == op }
+
+    @Test
+    fun favouritesWishesAndSeeking() {
+        val s = connect()
+        away { s.seek("k", 61.5) }
+        assertEquals(61.5, last("seek").getDouble("second"), 0.0)
+        assertEquals("k", last("seek").getString("zone"))
+        assertEquals(setOf("magnus:track/nas/a/1.flac"), away { s.favourites() })
+        away { s.favourite("magnus:track/nas/a/2.flac", true) }
+        assertEquals("nas/a/2.flac", last("favourite").getString("ref"))
+        val w = away { s.wish("quiet piano", "en") }
+        assertEquals("Quiet evening", w.title)
+        away { s.playSongs("k", w.items, 1) }
+        assertEquals("[\"nas/a/1.flac\",\"nas/a/2.flac\"]", last("play").getJSONArray("paths").toString().replace("\\/", "/"))
+        assertEquals(1, last("play").getInt("index"))
+    }
+
+    @Test
+    fun theMusicWaitsForTheFilm() {
+        connect()
+        // no place chosen: a film leaves the music alone
+        FilmMusic.filmStarts(ctx)
+        Thread.sleep(300)
+        assertFalse(asked.any { it.optString("op") == "pause" })
+        FilmMusic.setZone(ctx, MusicPlayer("k", "Kitchen", "playing"))
+        FilmMusic.filmStarts(ctx)
+        until("the music stops and waits") { FilmMusic.waiting(ctx) }
+        assertEquals("k", last("pause").getString("zone"))
+        assertTrue(away { FilmMusic.check(ctx) })
+        away { FilmMusic.goOn(ctx) }
+        assertTrue(playing)
+        assertFalse(FilmMusic.waiting(ctx))
+    }
+
+    @Test
+    fun aFilmsMusicIsSentToAnApp() {
+        connect()
+        // the open one first, this TV not at all
+        assertEquals(listOf("p", "t"), away { FilmMusic.devices(ctx) }.map { it.id })
+        assertTrue(away { FilmMusic.show(ctx, "p", "Interstellar") })
+        assertEquals("search" to "Interstellar", last("show").getString("page") to last("show").getString("text"))
+        assertFalse(away { FilmMusic.show(ctx, "t", "Interstellar") })
+        shows = false
+        try { away { FilmMusic.devices(ctx) }; fail() } catch (e: MusicTrouble) { assertTrue("update" in e.message!!) }
     }
 
     @Test

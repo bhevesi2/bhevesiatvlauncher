@@ -58,7 +58,8 @@ object Tmdb : MetadataSource {
     }
 
     override fun fetch(ctx: Context, series: Boolean, id: Long, lang: String) {
-        val j = tmdb(ctx, (if (series) "/tv/" else "/movie/") + id, mapOf("language" to lang, "append_to_response" to "credits")) ?: return
+        val j = tmdb(ctx, (if (series) "/tv/" else "/movie/") + id, mapOf("language" to lang, "append_to_response" to "credits,images", "include_image_language" to languages(lang))) ?: return
+        keepExtras(ctx, series, id, j, lang)
         // an empty Hungarian overview: the English one
         var overview = j.optString("overview")
         if (overview.isBlank() && lang != "en-US") overview = tmdb(ctx, (if (series) "/tv/" else "/movie/") + id, mapOf("language" to "en-US"))?.optString("overview") ?: ""
@@ -91,5 +92,50 @@ object Tmdb : MetadataSource {
                 }
             }
         }
+    }
+
+    // ---------- the drawn title, the photos of the cast, the collection ----------
+
+    private fun languages(lang: String) = (listOf(lang.take(2)) + "en" + "null").distinct().joinToString(",")
+
+    /** The drawn title: in the launcher's language, else in English, else without words; only a PNG can be shown. */
+    internal fun logo(j: JSONObject, lang: String): String? {
+        val all = j.optJSONObject("images")?.optJSONArray("logos") ?: return null
+        val list = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.filter { it.optString("file_path").endsWith(".png", true) }
+        fun of(l: String) = list.filter { (if (it.isNull("iso_639_1")) "" else it.optString("iso_639_1")) == l }.maxByOrNull { it.optDouble("vote_average", 0.0) }
+        return (of(lang.take(2)) ?: of("en") ?: of(""))?.optString("file_path")
+    }
+
+    private fun keepExtras(ctx: Context, series: Boolean, id: Long, j: JSONObject, lang: String) {
+        val people = org.json.JSONArray()
+        j.optJSONObject("credits")?.optJSONArray("cast")?.let { a ->
+            for (i in 0 until minOf(10, a.length())) a.optJSONObject(i)?.let { p ->
+                people.put(JSONObject().put("n", p.optString("name")).put("p", p.optString("character")).put("f", if (p.isNull("profile_path")) "" else p.optString("profile_path")))
+            }
+        }
+        val c = j.optJSONObject("belongs_to_collection")
+        MediaLib.Db.of(ctx).writableDatabase.insertWithOnConflict("extras", null, ContentValues().apply {
+            put("tmdb", id); put("series", if (series) 1 else 0); put("logo", logo(j, lang)); put("people", people.toString())
+            put("collection", c?.optLong("id") ?: 0L); put("collection_name", c?.optString("name") ?: "")
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** For the titles found before the launcher asked for these: up to 300 in one go, the newest first. Background thread. */
+    fun extras(ctx: Context): Int {
+        if (!hasKey(ctx)) return 0
+        val lang = if (hu.otthon.launcher.core.Lang.hu) "hu-HU" else "en-US"
+        val todo = ArrayList<Pair<Long, Boolean>>()
+        MediaLib.Db.of(ctx).readableDatabase.rawQuery("SELECT f.tmdb, f.series, MAX(f.added) FROM files f LEFT JOIN extras x ON x.tmdb = f.tmdb AND x.series = f.series " +
+            "WHERE f.seen = 1 AND f.tmdb > 0 AND x.tmdb IS NULL GROUP BY f.tmdb, f.series ORDER BY 3 DESC LIMIT 300", null).use { c ->
+            while (c.moveToNext()) todo.add(c.getLong(0) to (c.getInt(1) == 1))
+        }
+        var done = 0
+        for ((id, series) in todo) {
+            val j = tmdb(ctx, (if (series) "/tv/" else "/movie/") + id,
+                mapOf("language" to lang, "append_to_response" to "credits,images", "include_image_language" to languages(lang))) ?: continue
+            keepExtras(ctx, series, id, j, lang)
+            done++
+        }
+        return done
     }
 }

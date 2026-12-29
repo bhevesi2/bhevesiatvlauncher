@@ -3,15 +3,10 @@ package hu.otthon.launcher
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.KeyEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import org.videolan.libvlc.util.VLCVideoLayout
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.CrashLog
@@ -24,18 +19,20 @@ import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.core.Loudness
 import hu.otthon.launcher.media.Levelling
 import hu.otthon.launcher.media.PlayerLog
+import hu.otthon.launcher.media.PlayerScreen
+import hu.otthon.launcher.media.FilmMenu
+import hu.otthon.launcher.media.FilmSubtitles
+import hu.otthon.launcher.media.FilmSound
+import hu.otthon.launcher.media.SubtitleShift
+import hu.otthon.launcher.media.WatchShare
+import hu.otthon.launcher.core.Chapter
+import hu.otthon.launcher.core.Chapters
 import hu.otthon.launcher.media.PlayerSession
-import hu.otthon.launcher.media.ProgressLine
 import hu.otthon.launcher.media.FilmCache
 import hu.otthon.launcher.media.SharePool
 import hu.otthon.launcher.media.Sidecars
-import hu.otthon.launcher.media.Spinner
 import hu.otthon.launcher.media.VlcEngine
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.Popup
-import hu.otthon.launcher.ui.dp
-import hu.otthon.launcher.ui.label
-import hu.otthon.launcher.ui.rounded
 
 /**
  * The library's second player: VLC's engine, for the films the first ([PlayerActivity], Media3)
@@ -47,13 +44,9 @@ import hu.otthon.launcher.ui.rounded
  */
 class VlcPlayerActivity : Activity() {
     private var engine: VlcEngine? = null
-    private lateinit var bar: LinearLayout
-    private lateinit var titleText: TextView
-    private lateinit var timeText: TextView
-    private lateinit var badges: TextView
-    private lateinit var progress: ProgressLine
-    private lateinit var loading: LinearLayout
-    private lateinit var loadingText: TextView
+    /** Everything drawn over the film. */
+    private lateinit var screen: PlayerScreen
+    private var chapters: List<Chapter> = emptyList()
     private var queue = longArrayOf()
     private var index = 0
     private var item: MediaLib.Item? = null
@@ -77,32 +70,8 @@ class VlcPlayerActivity : Activity() {
         val root = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         val layout = VLCVideoLayout(this)
         root.addView(layout, FrameLayout.LayoutParams(-1, -1))
-        bar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(48f), dp(28f), dp(48f), dp(28f))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
-        }
-        titleText = label("", 16f, C.TEXT, bold = true)
-        badges = label("", 11f, 0xFFFAC775.toInt(), bold = true)
-        progress = ProgressLine(this)
-        timeText = label("", 11f, C.TEXT2)
-        bar.addView(titleText)
-        bar.addView(badges, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
-        bar.addView(progress, LinearLayout.LayoutParams(-1, dp(6f)).apply { topMargin = dp(12f) })
-        bar.addView(timeText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6f) })
-        bar.addView(label("OK pause · ◀ ▶ skip · ▲ sound and subtitles · Back leave", 10f, C.TEXT2),
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
-        root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        loading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22f), dp(18f), dp(22f), dp(16f))
-            background = rounded(0x99000000.toInt(), dp(16f).toFloat())
-        }
-        loading.addView(Spinner(this), LinearLayout.LayoutParams(dp(44f), dp(44f)))
-        loadingText = label(Lang.tr("Loading…"), 11f, C.TEXT).apply { gravity = Gravity.CENTER }
-        loading.addView(loadingText, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10f) })
-        root.addView(loading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        screen = PlayerScreen(this, root) { engine?.playing == true }
+        screen.loadingText(Lang.tr("Loading…"))
         setContentView(root)
 
         engine = try {
@@ -110,7 +79,7 @@ class VlcPlayerActivity : Activity() {
             val first = queue.getOrNull(index)?.let { id -> MediaLib.item(this, id) }
             val mode = Levelling.mode(this)
             val gain = if (mode != Loudness.OFF && first != null) Levelling.gainFor(this, first.source, first.path) else null
-            VlcEngine(this, layout, VlcEngine.levelling(mode, gain)) { e -> main.post { onEngine(e) } }
+            VlcEngine(this, layout, VlcEngine.levelling(mode, gain), FilmSubtitles.vlc(this)) { e -> main.post { onEngine(e) } }
         } catch (e: Throwable) {
             // the engine's native part could not be loaded on this TV
             PlayerLog.w(this, "VLC engine can't start: $e")
@@ -133,22 +102,29 @@ class VlcPlayerActivity : Activity() {
         val it = MediaLib.item(this, id) ?: return cant("This film is no longer in the library")
         item = it
         val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return cant("This film's folder is not set up on this TV")
-        titleText.text = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
-        badges.text = "VLC"
+        screen.title = if (it.series && it.season != null) "${it.title} · S${it.season}E${it.episode}" else it.title
+        screen.badges = "VLC"
         pictureShown = false
-        loading.visibility = View.VISIBLE
-        session?.film(titleText.text.toString(), it.duration)
+        screen.loading(true)
+        session?.film(screen.title, it.duration)
         session?.state(playing = false, loading = true, positionMs = startAt.coerceAtLeast(0))
+        screen.clear()
+        chapters = emptyList()
         show()
+        PlayerScreen.fill(this, screen, queue, index, { !isFinishing && item?.id == id }) { list -> chapters = list }
         val at = if (startAt >= 0) startAt else if (!it.watched && it.position > 30_000) it.position else 0L
         PlayerLog.w(this, "VLC plays ${src.kind} ${PlayerLog.file(it.path)} from $at ms")
+        load(e, it, src, at)
+    }
+
+    private fun load(e: VlcEngine, it: MediaLib.Item, src: MediaLib.Source, at: Long, wanted: String? = null) {
         Bg.slow({ Sidecars.find(this, src, it.path) }) { found ->
             if (isFinishing || item?.id != it.id) return@slow
-            val subs = (found ?: emptyList()).map { (path, _) -> LibraryDataSource.uriOf(src, path) to path }
+            val subs = (found ?: emptyList()).map { f -> f.uri to f.name }
             try {
                 loadedId = it.id
                 modeSet = false   // the next film may have another frame rate
-                e.play(LibraryDataSource.uriOf(src, it.path), it.path, at, subs)
+                e.play(LibraryDataSource.uriOf(src, it.path), it.path, at, subs, wanted)
             } catch (x: Throwable) {
                 PlayerLog.w(this, "VLC can't open it: $x")
                 cant("This TV can't play this file")
@@ -157,16 +133,16 @@ class VlcPlayerActivity : Activity() {
     }
 
     private fun cant(message: String) {
-        loading.visibility = View.INVISIBLE
-        titleText.text = Lang.tr(message)
+        screen.loading(false)
+        screen.title = Lang.tr(message)
         show()
     }
 
     private fun onEngine(e: VlcEngine.Event) {
         if (isFinishing) return
         when (e) {
-            is VlcEngine.Event.Playing -> { loading.visibility = View.INVISIBLE; hideSoon(); badges(); session?.state(true, false, engine?.position ?: 0L) }
-            is VlcEngine.Event.Paused -> { save(); show(); session?.state(false, false, engine?.position ?: 0L) }
+            is VlcEngine.Event.Playing -> { screen.loading(false); delays(); screen.paused(false); hideSoon(); badges(); session?.state(true, false, engine?.position ?: 0L) }
+            is VlcEngine.Event.Paused -> { save(); share(); show(); screen.paused(true); session?.state(false, false, engine?.position ?: 0L) }
             is VlcEngine.Event.Ended -> ended()
             is VlcEngine.Event.Error -> {
                 PlayerLog.w(this, "VLC error on ${item?.path?.let { p -> PlayerLog.file(p) }}")
@@ -183,13 +159,13 @@ class VlcPlayerActivity : Activity() {
                 }
             }
             is VlcEngine.Event.PictureReady -> { pictureShown = true; matchFrameRate(); badges() }
-            is VlcEngine.Event.Buffering -> loading.visibility = if (e.percent < 100f && engine?.playing != true) View.VISIBLE else View.INVISIBLE
+            is VlcEngine.Event.Buffering -> screen.loading(e.percent < 100f && engine?.playing != true)
         }
     }
 
     private fun badges() {
         val h = engine?.height() ?: 0
-        badges.text = listOfNotNull(if (h >= 2000) "4K" else if (h >= 1000) "1080p" else if (h > 0) "${h}p" else null, "VLC").joinToString("  ·  ")
+        screen.badges = listOfNotNull(if (h >= 2000) "4K" else if (h >= 1000) "1080p" else if (h > 0) "${h}p" else null, "VLC").joinToString("  ·  ")
     }
 
     /** As the first player does: the screen to the film's frame rate, where the TV has such a mode. */
@@ -218,8 +194,12 @@ class VlcPlayerActivity : Activity() {
         PlayerLog.w(this, "VLC ended at ${e.position} of ${e.duration} ms")
         store(it.id, e.duration, e.duration)
         if (index + 1 >= queue.size) { finish(); return }
+        advance()
+    }
+
+    /** The next episode with the first player, unless it is one for this one too. */
+    private fun advance() {
         index++
-        // the next episode with the first player, unless it is one for this one too
         val next = MediaLib.item(this, queue[index])
         if (next != null && !PlayerActivity.forVlc(this, next.source, next.path)) {
             handedOver = true
@@ -227,6 +207,20 @@ class VlcPlayerActivity : Activity() {
             overridePendingTransition(0, 0)
             finish()
         } else start(0L)
+    }
+
+    /** The next episode from its card: this one counts as seen. */
+    private fun playNext() {
+        val e = engine ?: return
+        val it = item?.takeIf { it.id == loadedId } ?: return
+        if (index + 1 >= queue.size) return
+        store(it.id, e.duration, e.duration)
+        advance()
+    }
+
+    /** The sound's and the subtitles' delay: the engine takes them once it plays. */
+    private fun delays() {
+        try { engine?.delays(FilmSound.delay(this).toLong(), SubtitleShift.of(this, item?.id ?: -1L)) } catch (x: Throwable) { PlayerLog.w(this, "VLC delays: $x") }
     }
 
     // ---------- where it got to ----------
@@ -244,12 +238,23 @@ class VlcPlayerActivity : Activity() {
         if (e.duration > 0) store(it.id, e.position, e.duration)
     }
 
+    private val sharer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var lastShare = System.currentTimeMillis()
+
+    /** Where it was left, to the other TVs (see [PlayerActivity]). */
+    private fun share() {
+        val app = applicationContext
+        lastShare = System.currentTimeMillis()
+        try { writer.execute { sharer.execute { try { WatchShare.push(app) } catch (e: Exception) { } } } } catch (e: Exception) { }
+    }
+
     private var lastSave = 0L
     private val ticker = object : Runnable {
         override fun run() {
             tick()
             val now = System.currentTimeMillis()
             if (engine?.playing == true && now - lastSave > 10_000) { lastSave = now; save() }
+            if (engine?.playing == true && now - lastShare > 180_000) share()
             main.postDelayed(this, 500)
         }
     }
@@ -259,45 +264,58 @@ class VlcPlayerActivity : Activity() {
         val d = e.duration
         val p = if (seekTarget >= 0) seekTarget else e.position
         if (d <= 0) return
-        progress.set(p.toFloat() / d, p.toFloat() / d)
-        val ends = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(System.currentTimeMillis() + (d - p)))
-        timeText.text = if (seekTarget >= 0) {
-            val by = seekTarget - e.position
-            "→ ${clock(p)} / ${clock(d)}   ·   " + (if (by >= 0) "+" else "−") + clock(Math.abs(by))
-        } else "${clock(p)} / ${clock(d)}   ·   " + Lang.tr("${clock(d - p)} left") + "   ·   " + Lang.tr("ends at $ends")
+        screen.time(e.position, d, p, seekTarget)
+        if (item?.id == loadedId && item?.series == true && index + 1 < queue.size)
+            screen.atCredits(seekTarget < 0 && p >= Chapters.creditsAt(d, chapters))
     }
 
-    private fun clock(ms: Long): String {
-        val s = (ms / 1000).coerceAtLeast(0)
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-    }
+    private fun show() = screen.show()
+    private fun hideSoon() = screen.hideSoon()
 
-    private fun show() {
-        bar.animate().cancel()
-        bar.visibility = View.VISIBLE
-        bar.animate().alpha(1f).setDuration(180).start()
-        hideSoon()
-    }
-
-    private val hide = Runnable { if (engine?.playing == true) bar.animate().alpha(0f).setDuration(400).withEndAction { bar.visibility = View.INVISIBLE }.start() }
-    private fun hideSoon() { main.removeCallbacks(hide); main.postDelayed(hide, 4000) }
-
-    /** ▲: the sound tracks and the subtitles, as one list. */
-    private fun tracksMenu() {
+    /** ▲: sound, subtitles, chapters and picture, as in the first player. */
+    private fun menu() {
         val e = engine ?: return
-        val names = ArrayList<String>()
-        val actions = ArrayList<() -> Unit>()
-        // the engine, by hand: back to the built-in one, for this film from now on
-        names.add(Lang.tr("Engine: VLC  ·  switch to built-in"))
-        actions.add { toBuiltIn() }
-        val mode = Levelling.mode(this)
-        names.add(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(mode)))
-        actions.add { chooseLevelling(mode) }
-        for (t in e.soundTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Sound") + ": " + t.name); actions.add(t.choose) }
-        for (t in e.subtitleTracks()) { names.add((if (t.on) "● " else "") + Lang.tr("Subtitles") + ": " + t.name); actions.add(t.choose) }
-        names.add(Lang.tr("Subtitles off"))
-        actions.add { e.subtitlesOff() }
-        Popup.menu(this, Lang.tr("Sound and subtitles"), names) { which -> actions.getOrNull(which)?.invoke() }
+        val l = ArrayList<FilmMenu.Entry>()
+        if (index + 1 < queue.size && item?.series == true) l.add(FilmMenu.Entry(Lang.tr("Next episode")) { save(); advance() })
+        l.add(FilmMenu.Entry(Lang.tr("Sound")) {
+            val mode = Levelling.mode(this)
+            FilmMenu.open(this, "Sound", e.soundTracks().map { t -> FilmMenu.Entry((if (t.on) "● " else "") + t.name, t.choose) } + listOf(
+                FilmMenu.Entry(FilmMenu.delayText(this)) { FilmMenu.delay(this) { delays() } },
+                FilmMenu.Entry(Lang.tr("Volume levelling") + ": " + Lang.tr(Levelling.name(mode))) { chooseLevelling(mode) }))
+        })
+        l.add(FilmMenu.Entry(Lang.tr("Subtitles")) { subtitleMenu(e) })
+        if (chapters.size > 1) l.add(FilmMenu.Entry(Lang.tr("Chapters")) { FilmMenu.chapters(this, chapters, e.position, screen::time) { at -> e.seek(at); show() } })
+        l.add(FilmMenu.Entry(Lang.tr("Picture")) {
+            // the engine, by hand: back to the built-in one, for this film from now on
+            FilmMenu.open(this, "Picture", listOf(
+                FilmMenu.Entry(Lang.tr("Details") + ": " + Lang.tr(if (screen.detailed) "On" else "Off")) { screen.details(!screen.detailed); show() },
+                FilmMenu.Entry(Lang.tr("Engine: VLC  ·  switch to built-in")) { toBuiltIn() }))
+        })
+        FilmMenu.open(this, screen.title, l)
+    }
+
+    private fun subtitleMenu(e: VlcEngine) {
+        val it = item?.takeIf { it.id == loadedId } ?: return
+        val src = MediaLib.sources(this).firstOrNull { s -> s.id == it.source } ?: return
+        val tracks = e.subtitleTracks()
+        val shift = SubtitleShift.of(this, it.id)
+        val l = ArrayList(tracks.map { t -> FilmMenu.Entry((if (t.on) "● " else "") + t.name, t.choose) })
+        if (tracks.isNotEmpty()) l.add(FilmMenu.Entry(Lang.tr("Subtitles off")) { e.subtitlesOff() })
+        l.add(FilmMenu.Entry(Lang.tr("Download subtitles")) {
+            FilmMenu.download(this, src, it) { name -> if (item?.id == it.id) load(e, it, src, e.position, name) }
+        })
+        l.add(FilmMenu.Entry(FilmMenu.shiftText(shift)) { FilmMenu.shift(this, shift) { ms -> SubtitleShift.set(this, it.id, ms); delays() } })
+        // VLC takes their looks when it starts
+        l.addAll(FilmMenu.looks(this) { restartHere() })
+        FilmMenu.open(this, "Subtitles", l)
+    }
+
+    private fun restartHere() {
+        save()
+        handedOver = true
+        open(this, queue, index, engine?.position ?: 0L)
+        overridePendingTransition(0, 0)
+        finish()
     }
 
     /** ▲ › Volume levelling: the film starts again where it is, with the new setting (VLC takes it at the start). */
@@ -307,11 +325,7 @@ class VlcPlayerActivity : Activity() {
             val mode = Levelling.NAMES.getOrNull(which)?.first ?: return@menu
             if (mode == now) return@menu
             Levelling.setMode(this, mode)
-            save()
-            handedOver = true
-            open(this, queue, index, engine?.position ?: 0L)
-            overridePendingTransition(0, 0)
-            finish()
+            restartHere()
         }
     }
 
@@ -337,9 +351,21 @@ class VlcPlayerActivity : Activity() {
         }
     }
 
+    /** A press on the next episode's card, until it is let go. */
+    private var nextKey = false
+
     override fun dispatchKeyEvent(ev: KeyEvent): Boolean {
         val e = engine ?: return super.dispatchKeyEvent(ev)
         val down = ev.action == KeyEvent.ACTION_DOWN
+        if (down) screen.touched()
+        if (screen.nextShown || nextKey) when (ev.keyCode) {
+            // the next episode's card is on: OK and Back are for it (their release too)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_BACK -> {
+                if (down && ev.repeatCount == 0) { nextKey = true; if (ev.keyCode == KeyEvent.KEYCODE_BACK) screen.dismissNext() else playNext() }
+                else if (!down) nextKey = false
+                return true
+            }
+        }
         when (ev.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
                 if (down && ev.repeatCount == 0) { if (e.playing) e.pause() else e.resume(); show() }
@@ -365,9 +391,9 @@ class VlcPlayerActivity : Activity() {
                 }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP -> { if (down && ev.repeatCount == 0) tracksMenu(); return true }
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO -> { if (down) show(); return true }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { save(); index++; start(0L) }; return true }
+            KeyEvent.KEYCODE_DPAD_UP -> { if (down && ev.repeatCount == 0) menu(); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_INFO -> { if (down && ev.repeatCount == 0) screen.down(); return true }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (down && index + 1 < queue.size) { save(); advance() }; return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                 if (down && ev.repeatCount == 0) {
                     if (e.position < 10_000 && index > 0) { save(); index--; start(0L) } else { e.seek(0L); show() }
@@ -393,9 +419,11 @@ class VlcPlayerActivity : Activity() {
         save()
         try { engine?.close() } catch (e: Throwable) { }
         engine = null
+        screen.close()
         Thread { if (!handedOver) FilmCache.closeAll(); SharePool.closeAll() }.start()
         writer.shutdown()
         try { writer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
+        sharer.shutdown()
         if (!handedOver) Frames.playerEnds(this)
         super.onDestroy()
         // as the first player: the process ends with the film, its memory back to the TV at once
