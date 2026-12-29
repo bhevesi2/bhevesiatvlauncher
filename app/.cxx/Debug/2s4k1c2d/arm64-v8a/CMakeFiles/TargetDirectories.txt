@@ -1,0 +1,6 @@
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/modplug.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/pre2.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/blues.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/bbja.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/edit_cache.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/CMakeFiles/rebuild_cache.dir

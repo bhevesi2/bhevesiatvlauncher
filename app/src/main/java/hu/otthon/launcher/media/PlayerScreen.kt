@@ -18,13 +18,14 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.core.Chapter
 import hu.otthon.launcher.core.Chapters
+import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.core.Previews
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 
 /**
@@ -35,7 +36,7 @@ import java.util.Date
  */
 class PlayerScreen(private val act: Activity, private val root: FrameLayout, private val playing: () -> Boolean) {
     private val main = Handler(Looper.getMainLooper())
-    private val clock: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT)
+    private val clock = SimpleDateFormat(if (Config.load(act).clock24) "HH:mm" else "h:mm a", Lang.locale)
     private fun dp(v: Float) = act.dp(v)
     private fun fade(ms: Long) = if (Motion.level == Motion.OFF) 0L else ms
 

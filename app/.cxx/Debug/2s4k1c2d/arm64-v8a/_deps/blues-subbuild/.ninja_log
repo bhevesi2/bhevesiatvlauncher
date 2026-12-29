@@ -1,0 +1,21 @@
+# ninja log v5
+0	17	1798578603053572589	blues-populate-prefix/src/blues-populate-stamp/blues-populate-mkdir	656575613454e395
+0	17	1798578603053572589	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-mkdir	656575613454e395
+17	779	1798578603818761140	blues-populate-prefix/src/blues-populate-stamp/blues-populate-download	49dd77426ce382a7
+17	779	1798578603818761140	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-download	49dd77426ce382a7
+779	785	1798578603821572635	blues-populate-prefix/src/blues-populate-stamp/blues-populate-update	f9f924146b45a18
+779	785	1798578603821572635	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-update	f9f924146b45a18
+785	790	1798578603825572635	blues-populate-prefix/src/blues-populate-stamp/blues-populate-patch	b1b1b6df163db56f
+785	790	1798578603825572635	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-patch	b1b1b6df163db56f
+790	795	1798578603829572635	blues-populate-prefix/src/blues-populate-stamp/blues-populate-configure	ce7e8c2f80bd6849
+790	795	1798578603829572635	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-configure	ce7e8c2f80bd6849
+795	801	1798578603837572635	blues-populate-prefix/src/blues-populate-stamp/blues-populate-build	537c181cafa89dc9
+795	801	1798578603837572635	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-build	537c181cafa89dc9
+801	806	1798578603841572636	blues-populate-prefix/src/blues-populate-stamp/blues-populate-install	9c135cb1f1c9b55d
+801	806	1798578603841572636	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-install	9c135cb1f1c9b55d
+806	811	1798578603849572636	blues-populate-prefix/src/blues-populate-stamp/blues-populate-test	f74f318904e77c3a
+806	811	1798578603849572636	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-test	f74f318904e77c3a
+812	819	1798578603853572636	CMakeFiles/blues-populate-complete	c6d28ae981d3fcf7
+812	819	1798578603853572636	blues-populate-prefix/src/blues-populate-stamp/blues-populate-done	c6d28ae981d3fcf7
+812	819	1798578603853572636	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/CMakeFiles/blues-populate-complete	c6d28ae981d3fcf7
+812	819	1798578603853572636	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/arm64-v8a/_deps/blues-subbuild/blues-populate-prefix/src/blues-populate-stamp/blues-populate-done	c6d28ae981d3fcf7

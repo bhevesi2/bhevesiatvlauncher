@@ -1,0 +1,3 @@
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/CMakeFiles/modplug-populate.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/CMakeFiles/edit_cache.dir
+/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/CMakeFiles/rebuild_cache.dir

@@ -232,8 +232,12 @@ The library: the chosen title's backdrop behind its data; rows of posters (Conti
 Recently added, Films, Series, the larger genres); search by title, actor or genre. Where there
 is memory to spare the posters turn in space (cover-flow: the focused one comes forward, the ones
 beside it turn in; the other rows dim) and the backdrop drifts. "Library Update" at the top looks through the folders. The 3D effects can be switched off in Settings › Library.
-OK on a poster: play, continue, from the start, mark as watched; a series shows its seasons and
-episodes, and the posters behind it cannot take the cursor while it is open.
+At the top the film left off last (or the newest) is offered with its own buttons. Filter narrows by
+genre, picture, length and what is not watched yet, and sorts; "What to watch?" picks a few by the
+time there is; films of one collection have a card together.
+OK on a poster opens the title's page: play, continue, from the start, mark as watched, Soundtrack;
+its drawn title from TMDB, the cast with faces, similar titles of the library; a series shows its
+seasons and episodes. The library behind it is not seen and cannot take the cursor.
 
 The player (Media3) runs in a process of its own (`:player`) and reads the NAS through SMB in 1 MB
 blocks, the next block asked for while the current one plays, on one kept connection (a seek does
@@ -250,6 +254,25 @@ chunks are split and their placeholders dropped, B-frames get their display time
 passed to the amplifier as it is. Subtitle files beside the film (.srt, .hu.srt, .ass, .vtt) are
 offered with the film's own. ◀ ▶ skip (held: faster; the presses add up, the film jumps once
 when they stop), OK pause, ▲ sound and subtitles, ⏮ the episode before, Back leaves; where it got to is kept, near the end counts as watched, the next episode follows.
+
+The player's screen (`PlayerScreen`, the same over Media3 and VLC) is a title, a line and the time the
+film ends; speed, buffer and formats are under Details. A pause turns into a page about the film
+after a few seconds. At an episode's end (its credits chapter, or else the last part) a card offers the
+next one: OK starts it, Back hides it. ▲ opens Sound, Subtitles, Picture and Chapters
+(`FilmMenu`): sound delay, the subtitles' timing, size and place, and a search on OpenSubtitles
+(needs an own free account and key, Settings › Library), whose file is kept.
+
+- **Surround in stereo** (Settings › Library): the launcher mixes 5.1/7.1 to two channels itself
+  (`core/Downmix.kt`), with clearer dialogue if wanted. Off, the TV does it as before.
+- **Preview pictures** while seeking are made beforehand, when the TV has nothing to do, and kept in
+  `\\NAS\share\.meta\previews`; one TV makes them for all (`FilmPreviews`).
+- **Where a film was left off** is shared between the TVs: each writes its own
+  `\\NAS\share\.meta\watch-<id>.json`, and the latest entry counts (`WatchShare`, `core/WatchLog.kt`).
+  The NAS user must be allowed to write.
+- **Music and films** (`FilmMusic`): a chosen Magnus player pauses when a film starts here, and the
+  library has a button to resume it. Soundtrack sends the film's title to a chosen Magnus app, which
+  opens its own search with it (needs a Magnus server newer than 1.18.0).
+
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 Without a TMDB key, or for what TMDB does not know, the library asks sources that need no key:

@@ -1,0 +1,2 @@
+/home/user/bhevesiatvlauncher/app/src/main/cpp/CMakeLists.txt
+/home/user/bhevesiatvlauncher/app/src/main/cpp/patch_engine.cmake

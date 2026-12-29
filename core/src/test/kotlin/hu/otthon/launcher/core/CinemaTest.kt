@@ -189,4 +189,20 @@ class CinemaTest {
         assertTrue(WatchLog.read("{broken").isEmpty())
         assertTrue(WatchLog.read("").isEmpty())
     }
+
+    // ---------- a file's fingerprint ----------
+
+    @Test
+    fun theFingerprintIsLengthAndBothEnds() {
+        val size = 200_000L
+        val bytes = ByteArray(size.toInt())
+        fun of(b: ByteArray) = FilmHash.of(Reads { at, n -> b.copyOfRange(at.toInt(), minOf(b.size, at.toInt() + n)) }, b.size.toLong())
+        assertEquals("%016x".format(size), of(bytes))
+        bytes[1] = 1                          // 256, little-endian
+        bytes[bytes.size - 8] = 2
+        assertEquals("%016x".format(size + 258), of(bytes))
+        bytes[100_000] = 9                    // the middle does not count
+        assertEquals("%016x".format(size + 258), of(bytes))
+        assertNull(of(ByteArray(1000)))
+    }
 }

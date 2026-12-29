@@ -1,0 +1,21 @@
+# ninja log v5
+0	17	1798578609773572988	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-mkdir	68b9312001e75e9f
+0	17	1798578609773572988	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-mkdir	68b9312001e75e9f
+17	232	1798578609992673480	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-download	e6b8d5cdd15b57b8
+17	232	1798578609992673480	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-download	e6b8d5cdd15b57b8
+232	237	1798578609993573001	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-update	7f70edc0b2d3e83c
+232	237	1798578609993573001	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-update	7f70edc0b2d3e83c
+237	243	1798578610001573002	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-patch	d0a216ad613751c
+237	243	1798578610001573002	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-patch	d0a216ad613751c
+243	248	1798578610005573002	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-configure	cf0a0cca63b5758
+243	248	1798578610005573002	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-configure	cf0a0cca63b5758
+248	254	1798578610009573002	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-build	591d598c9ca8f26d
+248	254	1798578610009573002	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-build	591d598c9ca8f26d
+254	259	1798578610017573003	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-install	ad19d2f99e044371
+254	259	1798578610017573003	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-install	ad19d2f99e044371
+259	265	1798578610021573003	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-test	ec96f8ad46a4b1c0
+259	265	1798578610021573003	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-test	ec96f8ad46a4b1c0
+265	274	1798578610029573004	CMakeFiles/modplug-populate-complete	ea0ec42ce6597dc1
+265	274	1798578610029573004	modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-done	ea0ec42ce6597dc1
+265	274	1798578610029573004	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/CMakeFiles/modplug-populate-complete	ea0ec42ce6597dc1
+265	274	1798578610029573004	/home/user/bhevesiatvlauncher/app/.cxx/Debug/2s4k1c2d/armeabi-v7a/_deps/modplug-subbuild/modplug-populate-prefix/src/modplug-populate-stamp/modplug-populate-done	ea0ec42ce6597dc1

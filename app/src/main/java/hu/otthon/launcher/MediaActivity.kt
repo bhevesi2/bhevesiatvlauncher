@@ -118,7 +118,7 @@ class MediaActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF20B0C10.toInt(), 0xB30B0C10.toInt(), 0x000B0C10))
         }, FrameLayout.LayoutParams(-1, -1))
         root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xFF0B0C10.toInt(), 0xE60B0C10.toInt(), 0x000B0C10))
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xFF0B0C10.toInt(), 0xCC0B0C10.toInt(), 0x000B0C10))
         }, FrameLayout.LayoutParams(-1, dp(420f), Gravity.BOTTOM))
 
         // the rows are drawn only in their own area: scrolled up, they pass under the title and the story, not over them
@@ -361,17 +361,19 @@ class MediaActivity : Activity() {
             p.setOnFocusChangeListener { v, f -> paint.onFocusChange(v, f); if (f) { high(true); hero(t); scroll.reset() } }
             offerButtons.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(12f) })
         }
+        offerButtons.visibility = View.VISIBLE
         if (had) offerButtons.getChildAt(if (open) 1 else 0).requestFocus()
     }
 
     /** The offer takes most of the screen while its buttons have the cursor. Set at once: hundreds of posters move with it. */
     private fun high(on: Boolean) {
-        offerButtons.visibility = if (on) View.VISIBLE else if (offered != null) View.INVISIBLE else View.GONE
+        // among the posters the buttons are not seen, but the cursor still finds them with ▲
+        offerButtons.visibility = if (offered != null) View.VISIBLE else View.GONE
+        offerButtons.alpha = if (on) 1f else 0f
         val h = dp(if (on) HIGH else LOW)
         if (hero.layoutParams.height == h) return
         hero.layoutParams = hero.layoutParams.apply { height = h }
         heroText.maxLines = if (on) 4 else 3
-        // among the posters there is no room for the buttons; they come back with ▲
         offerButtons.layoutParams = (offerButtons.layoutParams as LinearLayout.LayoutParams).apply { height = if (on) -2 else 1; topMargin = if (on) dp(16f) else 0 }
     }
 
@@ -483,7 +485,7 @@ class MediaActivity : Activity() {
         val side = if (own) 0 else dp(48f)
         if (name.isNotEmpty()) into.addView(label(name, 15f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = side; topMargin = dp(10f) })
         val rs = RowScroller(this)
-        rs.setPadding(side, dp(if (grid) 8f else 12f), dp(48f), dp(if (grid) 6f else 16f))
+        rs.setPadding(side, dp(if (!grid) 12f else if (name.isNotEmpty()) 16f else 8f), dp(48f), dp(if (grid) 6f else 16f))
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         val w = if (wide) 224f else 112f
         val h = if (wide) 126f else 168f
@@ -779,6 +781,8 @@ class MediaActivity : Activity() {
         if (heroKey != t.key) hero(t)
         // the cursor stays in the panel: the posters behind it cannot be reached
         page.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        // nor seen: only the scene stays behind the title's page
+        page.alpha = 0f
         if (!again) {
             panel.alpha = 0f
             panel.translationX = -dp(30f).toFloat()
@@ -890,6 +894,7 @@ class MediaActivity : Activity() {
         detailsTitle = null
         root.removeView(d)
         page.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        page.alpha = 1f
         if (focus) {
             val from = openedFrom
             (from?.takeIf { it.isAttachedToWindow && it.isShown } ?: allCards().firstOrNull { it.title.key == (from as? PosterCard)?.title?.key }
