@@ -1,3 +1,0 @@
-repository='external project URL'
-module='https://github.com/Konstanty/libmodplug/archive/53044711db8c073ff2d25b07eccf42e321b02038.zip'
-tag=''
