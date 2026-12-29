@@ -3,7 +3,9 @@ package hu.otthon.launcher.music
 import android.content.Context
 import android.graphics.Bitmap
 import hu.otthon.launcher.base.Pictures
+import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.Magnus
+import hu.otthon.launcher.core.MapAlbum
 import hu.otthon.launcher.media.MusicInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -103,6 +105,49 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         }
         "playlist" -> MusicSection("", server.ask("playlists").all("playlists").map(::playlist))
         else -> MusicSection("", stations())
+    }
+
+    // ---------- the whole library as a picture ----------
+
+    override val hasMap = true
+
+    override fun itemOf(album: MapAlbum) = MusicItem("magnus:album/${album.id}", "album", album.title, album.artist,
+        art(album.id, album.art), JSONObject().put("album", album.id))
+
+    /** All parts of a long list. */
+    private fun every(op: String, key: String, vararg values: Pair<String, Any?>, part: (JSONObject) -> Unit = {}): List<JSONObject> {
+        val out = ArrayList<JSONObject>()
+        while (true) {
+            val r = server.ask(op, *values, "offset" to out.size, "limit" to 1000)
+            if (out.isEmpty()) part(r)
+            val got = r.all(key)
+            out.addAll(got)
+            if (got.isEmpty() || out.size >= r.optInt("total")) return out
+        }
+    }
+
+    /**
+     * Every album with its genre and year. The server's "sky" knows the genres; one that does not
+     * tell the years there, or does not know "sky" at all (before 1.15), is asked in the older ways.
+     */
+    override fun map(): LibraryMap {
+        var heard: List<Int> = emptyList()
+        val sky = try {
+            every("sky", "albums") { r -> r.optJSONArray("heard")?.let { a -> heard = (0 until a.length()).map { a.optInt(it) } } }
+        } catch (e: MusicTrouble) { null }
+        val genres = HashMap<Int, String>()
+        if (sky != null) {
+            for (o in sky) genres[o.optInt("id")] = o.optString("genre")
+        } else {
+            // the genre with the most albums comes first, and an album stays where it was seen first
+            val names = server.ask("genres").all("genres").sortedByDescending { it.optInt("albums") }.map { it.optString("name") }.take(60)
+            for (g in names) for (o in every("albums", "albums", "genre" to g)) genres.putIfAbsent(o.optInt("id"), g)
+            heard = server.ask("home").all("lately").map { it.optInt("id") }
+        }
+        val all = if (sky != null && sky.all { it.has("year") }) sky else every("albums", "albums")
+        return LibraryMap(all.distinctBy { it.optInt("id") }.map {
+            MapAlbum(it.optInt("id"), it.optString("title"), it.optString("artist"), it.optString("art"), genres[it.optInt("id")] ?: "", it.optInt("year"))
+        }, heard)
     }
 
     /** The own library first; what the streaming services and the radio directory know follows, when they answer in time. */

@@ -618,6 +618,19 @@ of players. The one connected last is used until then.
   OK for only this song, play next, add to the queue, radio, or another player. The song that is
   playing is marked.
 - **An artist** opens on a page with Play / Shuffle / Radio and the artist's albums.
+- **Discover** (`DiscoverPage`, with Magnus only: Music Assistant does not tell every album's genre
+  and year) shows the whole library in one picture, in three ways; one press up from the picture leads to the
+  buttons that change the view, and the last one is kept:
+  - *Music river* (`RiverView`): genres are currents along the years, the albums float in them. Left
+    and right go through time (held: from year to year), up and down from genre to genre, OK opens.
+  - *Star map* (`SkyView`): genres are constellations, albums stars. OK flies in, from the whole sky
+    to a genre's albums and to one album, whose songs circle it; OK there plays. Back flies out.
+  - *Jukebox* (`RecordView`): one great record with the covers around its rim, by artist. Left and
+    right turn it (held: from letter to letter), OK plays, down goes to the songs on the record's bands.
+    A button narrows it to one genre.
+  Where everything stands is worked out in `core/Discover.kt`, so it can be tested without a screen.
+  It reads the server's `sky` command, and works with servers before 1.15 too. With the low
+  performance tier or without animations the pictures stand still between two presses.
 - **Now playing** (`NowPage`) is made to be read from the sofa: the artist's wide photo over the whole screen
   (or the cover, blurred), the cover large at the bottom left, the song in large letters, the
   file's quality (e.g. FLAC · 96 kHz · 24 bit) and with Magnus also what happens to it on the way

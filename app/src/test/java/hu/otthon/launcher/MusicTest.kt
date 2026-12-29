@@ -24,6 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.music.DiscoverPage
 import hu.otthon.launcher.music.MagnusServer
 import hu.otthon.launcher.music.MagnusSource
 import hu.otthon.launcher.music.MusicCommand
@@ -107,6 +108,9 @@ class MusicTest {
     private val asked = CopyOnWriteArrayList<JSONObject>()
     @Volatile private var playing = true
     @Volatile private var known = true
+    /** The server knows "sky" (from 1.15 on), and tells the years there. */
+    @Volatile private var sky = true
+    @Volatile private var years = true
 
     private fun magnus(): String = serve { path, body, headers ->
         val track = """{"path": "nas/a/1.flac", "title": "So What", "artist": "Miles Davis", "album": "Kind of Blue", "album_id": 7, "length": 240.0, "kind": "FLAC", "detail": "96 kHz / 24 bit", "qid": 1}"""
@@ -125,6 +129,12 @@ class MusicTest {
                         {"id": "k", "name": "Kitchen", "kind": "cast", "on": true, "available": true, "state": "stopped"}, {"id": "x", "name": "Gone", "kind": "", "on": true, "available": false}]}"""
                     "home" -> """{"ok": true, "lately": [$album], "picks": [$album], "new": [$album]}"""
                     "albums" -> """{"ok": true, "albums": [$album], "total": 1}"""
+                    "sky" -> if (!sky) """{"ok": false, "message": "unknown command"}""" else {
+                        val year = if (years) """, "year": "1959"""" else ""
+                        """{"ok": true, "total": 2, "heard": [7], "albums": [{"id": 7, "title": "Kind of Blue", "artist": "Miles Davis", "art": "1", "genre": "Jazz"$year},
+                            {"id": 8, "title": "Abraxas", "artist": "Santana", "art": "1", "genre": "Rock"$year}]}"""
+                    }
+                    "genres" -> """{"ok": true, "genres": [{"name": "Jazz", "albums": 1}]}"""
                     "album" -> """{"ok": true, "tracks": [$track, $after]}"""
                     "queue" -> """{"ok": true, "tracks": [$track, $after], "queue_version": 3}"""
                     "state" -> """{"ok": true, "state": "${if (playing) "playing" else "paused"}", "index": 0, "second": 12.0, "track": $track, "queue_version": 3, "path": {"exact": true, "work": ""}}"""
@@ -267,6 +277,78 @@ class MusicTest {
         assertTrue("nothing is left of it", light() < 0.2f)
         a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
         assertTrue("and it comes back", !p.hushed && light() > 0.6f)
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theWholeLibraryFromAnyServer() {
+        connect()
+        val source = MusicSystem.MAGNUS.source(ctx, Config.load(ctx)) as MagnusSource
+        away { source.map() }.let { m ->
+            assertEquals(listOf("Kind of Blue", "Abraxas"), m.albums.map { it.title })
+            assertEquals(listOf(1959, 1959), m.albums.map { it.year })
+            assertEquals(listOf(7), m.heard)
+        }
+        // the years are not in the sky yet: they come with the albums
+        years = false
+        away { source.map() }.let { m -> assertEquals(listOf("Jazz"), m.albums.map { it.genre }) }
+        sky = false
+        away { source.map() }.let { m ->
+            assertEquals(listOf("Jazz"), m.albums.map { it.genre })
+            assertEquals(listOf(7), m.heard)
+        }
+    }
+
+    /** Discover: into each of the three pictures, to a song, and out again. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLibraryInOnePicture() {
+        connect()
+        ConfigStore.edit(ctx) { it.put("performance", "low") }
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val c = Robolectric.buildActivity(MaActivity::class.java).setup()
+        val a = c.get()
+        val root = a.window.decorView
+        fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        fun page() = all(root).firstNotNullOfOrNull { it as? DiscoverPage }
+        fun draw() = root.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)))
+        fun press(vararg codes: Int) = codes.forEach { k ->
+            for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, k))
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+            draw()
+        }
+        fun button(text: String) = all(root).first { it is TextView && it.text == text && it.isShown }
+        fun played() = asked.filter { it.optString("op") == "play" }
+        until("the library") { a.says("Recently played") }
+        button("Discover").performClick()
+        // the album that plays is the one in the middle
+        until("the river") { page() != null && a.says("Miles Davis  ·  1959  ·  Jazz") }
+        assertEquals("RiverView", a.currentFocus?.javaClass?.simpleName ?: root.findFocus().javaClass.simpleName)
+
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("the other current", a.says("Santana  ·  1959  ·  Rock"))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(a.says("Miles Davis  ·  1959  ·  Jazz"))
+        press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("up leads to the buttons", "Music river", (root.findFocus() as TextView).text)
+        button("Star map").performClick()
+        until("the sky") { a.says("Arrows: choose a genre") && a.says("Rock") }
+        press(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(a.says("OK: play the album"))
+        until("its songs") { press(KeyEvent.KEYCODE_DPAD_RIGHT); a.says("Blue in Green") }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        until("played from there") { played().any { it.optInt("album") == 8 && it.optInt("index", -1) == 1 } }
+        press(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BACK)
+        assertTrue("back at the whole sky", page() != null && a.says("Arrows: choose a genre"))
+
+        button("Jukebox").performClick()
+        assertEquals("RecordView", root.findFocus().javaClass.simpleName)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the album plays") { played().any { it.optInt("album") == 8 && !it.has("index") } }
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the one before it plays") { played().any { it.optInt("album") == 7 } }
+        press(KeyEvent.KEYCODE_BACK)
+        assertNull("back in the library", page())
         c.pause().stop().destroy()
     }
 

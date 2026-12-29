@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.core.LibraryMap
+import hu.otthon.launcher.core.MapAlbum
 import org.json.JSONObject
 
 /** One thing in the music library. [type]: album, artist, playlist, radio or track; [data]: what its source needs to play it. */
@@ -96,6 +98,11 @@ interface MusicSource {
 
     /** A tab of the library ("playlist", "album", "artist", "radio"), from item [offset] on. */
     fun list(type: String, offset: Int): MusicSection
+
+    /** The system can tell of every album its genre and year: the whole library can be drawn (see [DiscoverPage]). */
+    val hasMap: Boolean get() = false
+    fun map(): LibraryMap = LibraryMap(emptyList(), emptyList())
+    fun itemOf(album: MapAlbum): MusicItem = MusicItem("", "album", album.title, album.artist, null)
 
     fun search(text: String): List<MusicSection>
     fun songs(item: MusicItem, player: String): Songs

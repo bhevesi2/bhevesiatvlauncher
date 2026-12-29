@@ -352,28 +352,28 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         super.onDetachedFromWindow()
         removeCallbacks(quiet)
     }
+}
 
-    /** The cover's own colour, light enough for a dark screen: what most of its colourful parts have. */
-    private fun accentOf(b: Bitmap): Int {
-        val s = Bitmap.createScaledBitmap(b, 24, 24, true)
-        val weight = FloatArray(12)
-        val hue = FloatArray(12)
-        val sat = FloatArray(12)
-        val hsv = FloatArray(3)
-        for (y in 0 until s.height) for (x in 0 until s.width) {
-            Color.colorToHSV(s.getPixel(x, y), hsv)
-            val w = hsv[1] * hsv[2]
-            if (hsv[1] < 0.2f || hsv[2] < 0.15f) continue
-            val k = (hsv[0] / 30f).toInt().coerceIn(0, 11)
-            weight[k] += w
-            hue[k] += w * hsv[0]
-            sat[k] += w * hsv[1]
-        }
-        val k = weight.indices.maxByOrNull { weight[it] } ?: return C.TEXT
-        // a black and white cover has none
-        if (weight[k] < 6f) return C.TEXT
-        return Color.HSVToColor(floatArrayOf(hue[k] / weight[k], (sat[k] / weight[k]).coerceIn(0.25f, 0.55f), 0.97f))
+/** The cover's own colour, light enough for a dark screen: what most of its colourful parts have. */
+internal fun accentOf(b: Bitmap): Int {
+    val s = Bitmap.createScaledBitmap(b, 24, 24, true)
+    val weight = FloatArray(12)
+    val hue = FloatArray(12)
+    val sat = FloatArray(12)
+    val hsv = FloatArray(3)
+    for (y in 0 until s.height) for (x in 0 until s.width) {
+        Color.colorToHSV(s.getPixel(x, y), hsv)
+        val w = hsv[1] * hsv[2]
+        if (hsv[1] < 0.2f || hsv[2] < 0.15f) continue
+        val k = (hsv[0] / 30f).toInt().coerceIn(0, 11)
+        weight[k] += w
+        hue[k] += w * hsv[0]
+        sat[k] += w * hsv[1]
     }
+    val k = weight.indices.maxByOrNull { weight[it] } ?: return C.TEXT
+    // a black and white cover has none
+    if (weight[k] < 6f) return C.TEXT
+    return Color.HSVToColor(floatArrayOf(hue[k] / weight[k], (sat[k] / weight[k]).coerceIn(0.25f, 0.55f), 0.97f))
 }
 
 /** The place in the song: on the track's peaks when they are known, else a plain line. */
