@@ -196,7 +196,7 @@ class MediaActivity : Activity() {
         if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan() }
         val app = applicationContext
         // where the films were left: to the other TVs, and from them
-        Bg.slow({ WatchShare.push(app); WatchShare.pull(app) }) { changed -> if (changed == true && !isFinishing) reload(keepFocus = true) }
+        Bg.slow({ WatchShare.push(app); val new = WatchShare.pull(app); hu.otthon.launcher.media.Frames.look(app) || new }) { changed -> if (changed == true && !isFinishing) reload(keepFocus = true) }
         goOn.visibility = View.GONE
         if (!kids && FilmMusic.waiting(this)) Bg.run({ FilmMusic.check(app) }) { on -> goOn.visibility = if (on == true) View.VISIBLE else View.GONE }
     }

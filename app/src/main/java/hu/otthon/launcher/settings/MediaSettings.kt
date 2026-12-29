@@ -41,6 +41,26 @@ import hu.otthon.launcher.ui.label
 class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = mediaPage()
 
+    private var previews: FilmPreviews.Standing? = null
+    private var previewsAt = 0L
+
+    /** How the small pictures stand, asked of the Network Storage off the main thread; the page is shown again when it changed. */
+    private fun lookAtPreviews() {
+        val now = System.currentTimeMillis()
+        if (now - previewsAt < 15_000) return
+        previewsAt = now
+        val app = ui.applicationContext
+        Bg.slow({ FilmPreviews.standing(app) }) { st ->
+            if (st == null || ui.isFinishing) return@slow
+            fun key(s: FilmPreviews.Standing?) = s?.let { listOf(it.of, it.ready, it.partly, it.failed, it.state) }
+            val new = key(st) != key(previews)
+            previews = st
+            if (new && ui.showing("Films")) ui.refresh()
+            // while they are made the numbers go on
+            if (FilmPreviews.making) Bg.main.postDelayed({ if (!ui.isFinishing && ui.showing("Films")) lookAtPreviews() }, 20_000)
+        }
+    }
+
     fun mediaPage() {
         with(ui) {
             note("Films and series from the Network Storage and USB, with covers and stories.")
@@ -89,10 +109,12 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 if (made == 0) return@row
                 Popup.menu(this, Lang.tr("Delete own covers") + "?", listOf(Lang.tr("Yes"), Lang.tr("Cancel"))) { k ->
                     if (k != 0) return@menu
-                    Frames.clear(this)
-                    FrameJob.soon(this)
-                    toast("Deleted: made again in the background, if they are on")
-                    refresh(0)
+                    val app = applicationContext
+                    Bg.slow({ Frames.clear(app) }) {
+                        FrameJob.soon(app)
+                        toast("Deleted: made again in the background, if they are on")
+                        if (!isFinishing) refresh(0)
+                    }
                 }
             }
             // volume levelling between films
@@ -131,6 +153,23 @@ class MediaSettings(ui: SettingsActivity) : SettingsPart(ui) {
             section("While watching")
             toggle("Preview pictures when skipping", FilmPreviews.on(this)) { on -> FilmPreviews.setOn(this, on); if (on) FrameJob.soon(this) }
             note("Made in the background and kept on the Network Storage, for the films likely to be watched next.")
+            if (LowRam.lite) row("Films with preview pictures", "Not on this TV: it needs more memory")
+            else if (FilmPreviews.on(this)) {
+                val st = previews
+                row("Films with preview pictures", if (st == null) "…" else Lang.tr("${st.ready} of ${st.of}") + (if (st.partly > 0) "  ·  " + Lang.tr("${st.partly} partly") else "") +
+                    (if (st.failed.isNotEmpty()) "  ·  " + Lang.tr("${st.failed.size} not possible") else ""))
+                if (st != null) row("Now", Lang.tr(st.state) + (FilmPreviews.at?.let { "  ·  $it" } ?: ""))
+                if (st != null && st.failed.isNotEmpty()) note(st.failed.take(3).joinToString("\n") { f -> f.substringBeforeLast(": ") + ": " + Lang.tr(f.substringAfterLast(": ")) })
+                row("Make the preview pictures now") {
+                    val waits = Frames.busyWhy(this)
+                    if (waits != null) { toast("Waiting: $waits"); return@row }
+                    if (!FilmPreviews.making) FilmPreviews.makeNow(this) { previewsAt = 0L; if (!isFinishing && showing("Films")) refresh() }
+                    toast("Being made: the films played last come first")
+                    previewsAt = 0L
+                    Bg.main.postDelayed({ if (!isFinishing && showing("Films")) refresh() }, 1500)
+                }
+                lookAtPreviews()
+            }
             toggle("Continue on any TV", WatchShare.on(this)) { on -> WatchShare.setOn(this, on) }
             note("Where a film was left and what has been seen, shared through the Network Storage.")
             if (MagnusServer.paired(this)) {

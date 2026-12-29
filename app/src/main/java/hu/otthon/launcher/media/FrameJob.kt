@@ -32,10 +32,19 @@ class FrameJob : JobService() {
         }
         val began = System.currentTimeMillis()
         worker = Thread({
+            var waited = false
             try {
                 val waits = if (MediaLib.sources(app).isEmpty()) "no folders" else Frames.busyWhy(app)
+                waited = waits != null && waits != "no folders"
                 if (waits != null) Frames.noteRun(app, "waited: $waits")
                 else {
+                    // the film just watched, or begun, before everything else: it may be opened again tonight
+                    mine = true
+                    FilmPreviews.make(app, 3 * 60_000L, first = true)
+                    mine = false
+                    OldFiles.clear(app)
+                    NasStore.sweep(app, NasStore.RECO, 30)
+                    NasStore.sweep(app, NasStore.COVERS, 180)
                     val last = Prefs.of(app).getLong("media_scanned_at", 0L)
                     if (!MediaLib.scanning && System.currentTimeMillis() - last > 6 * 3600_000L) MediaLib.scan(app)
                     else Frames.sweep(app)
@@ -50,7 +59,8 @@ class FrameJob : JobService() {
                     val left = 9 * 60_000L - (System.currentTimeMillis() - began)
                     if (Levelling.on(app) && left > 30_000 && !Frames.busy(app)) {
                         mine = true
-                        val measured = Levelling.measureSome(app, left)
+                        // half of it while films wait for their small pictures: a big library takes days to measure
+                        val measured = Levelling.measureSome(app, if (FilmPreviews.pending) left / 2 else left)
                         mine = false
                         if (measured > 0) android.util.Log.i("OtthonMedia", "levels measured: $measured")
                     }
@@ -67,7 +77,7 @@ class FrameJob : JobService() {
                 if (e is OutOfMemoryError) MediaLib.trim()
                 CrashLog.note(e, "FrameJob")
             } finally {
-                if ((Frames.lookingThrough(app) || Levelling.pending || FilmPreviews.pending) && MediaLib.sources(app).isNotEmpty()) soon(app)
+                if ((waited || Frames.lookingThrough(app) || Levelling.pending || FilmPreviews.pending) && MediaLib.sources(app).isNotEmpty()) soon(app)
                 jobFinished(params, false)
             }
         }, "frames").apply { priority = Thread.MIN_PRIORITY; start() }
@@ -91,24 +101,30 @@ class FrameJob : JobService() {
         } catch (e: Exception) { "" }
 
         /** Once more in a quarter of an hour (the first look through the library goes on). */
-        fun soon(ctx: Context) {
+        fun soon(ctx: Context, ms: Long = 15 * 60_000L) {
             try {
                 val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
                 js.schedule(JobInfo.Builder(SOON, ComponentName(ctx, FrameJob::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .setMinimumLatency(15 * 60_000L)
+                    .setMinimumLatency(ms)
                     .build())
             } catch (e: Exception) {
                 CrashLog.note(e, "FrameJob.soon")
             }
         }
 
+        @Volatile private var began = false
+
         /** Asked for once (again after an update or a restart of the TV, when the home screen starts). */
         fun schedule(ctx: Context) {
             try {
                 val js = ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+                // the launcher started (after an update too): what waits to be made does not wait for the six hours
+                if (!began) {
+                    began = true
+                    if (FilmPreviews.on(ctx) && js.getPendingJob(SOON) == null) soon(ctx, 3 * 60_000L)
+                }
                 if (js.getPendingJob(ID) != null) {
-                    // after an update: the first look through the library goes on soon, not in six hours
                     if (Frames.lookingThrough(ctx) && js.getPendingJob(SOON) == null) soon(ctx)
                     return
                 }

@@ -7,6 +7,8 @@ import hu.otthon.launcher.FilesActivity
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.media.NasStore
+import hu.otthon.launcher.media.OldFiles
 import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Secrets
@@ -41,6 +43,12 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     })
                 }
             }
+            section("On this TV")
+            val (kept, games) = room ?: (-1L to 0L)
+            row("The launcher's data", if (kept < 0) "…" else mb(kept) + (if (games > 1048576) "  ·  " + Lang.tr("of it copies of games") + " " + mb(games) else ""))
+            row("Pictures and texts are kept on", if (kept < 0) "…" else where ?: Lang.tr("Nowhere: no Network Storage that can be written"))
+            note("Only what the launcher cannot start without stays on the TV: its settings, the list of the films and installed games. Everything else goes to the Network Storage, the TV's own storage wears out with writing.")
+            look()
             section("Add")
             row("+  A folder for the library", "Films and series") { addSmbSource() }
             if (MediaLib.sources(this).none { it.kind == "usb" }) row("+  USB drives for the library", "Every drive plugged into the TV") {
@@ -53,6 +61,26 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 MediaLib.Source(Storage.NAS, "Wallpapers", "smb", "", "", "", "")), "\\\\NAS\\Wallpapers", fresh = true) }
             if (Games.place(this) == null) row("+  A folder for games", "Now: found by itself") { setGamesFolder("\\\\NAS\\Games") }
     }
+    }
+
+    private var room: Pair<Long, Long>? = null
+    private var where: String? = null
+    private var lookedAt = 0L
+
+    private fun mb(b: Long) = "%.1f MB".format(Lang.locale, b / 1048576.0)
+
+    /** Counts the files and asks the Network Storage, off the main thread; then the page is shown again. */
+    private fun look() {
+        val now = System.currentTimeMillis()
+        if (now - lookedAt < 30_000) return
+        lookedAt = now
+        val app = ui.applicationContext
+        Bg.slow({ OldFiles.onTv(app) to NasStore.where(app) }) { r ->
+            if (r == null) return@slow
+            room = r.first
+            where = r.second
+            if (!ui.isFinishing && ui.showing("Storage")) ui.refresh()
+        }
     }
 
     /** OK on a folder: what can be done with it. */

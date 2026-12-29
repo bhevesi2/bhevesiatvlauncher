@@ -411,7 +411,7 @@ class HaMeta(
             }
             out.put("words", words)
             if (!out.has("icons") && words.length() == 0) return cached(ctx)
-            try { file(ctx).writeText(out.toString()) } catch (e: Exception) { }
+            hu.otthon.launcher.base.Keep.text(file(ctx), out.toString())
             return from(out)
         }
     }

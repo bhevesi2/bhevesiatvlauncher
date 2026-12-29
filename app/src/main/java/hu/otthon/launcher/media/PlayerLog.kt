@@ -3,9 +3,9 @@ package hu.otthon.launcher.media
 import android.content.Context
 
 /**
- * The player's own log of network trouble, in the launcher's folder on the TV's storage
- * (/sdcard/Android/data/hu.otthon.launcher/files/player.log, readable over ADB): the system log
- * of a TV turns over in minutes.
+ * The player's own log of network trouble, on the Network Storage (.meta\logs\player-<TV>.log):
+ * the system log of a TV turns over in minutes. Gathered in memory and written every few seconds
+ * while there is something new; without a Network Storage only the last lines are kept, in memory.
  */
 object PlayerLog {
     private val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
@@ -20,11 +20,19 @@ object PlayerLog {
      * history, and shows them to anyone who opens it).
      */
     fun tail(ctx: Context, n: Int): String {
-        return try {
-            val f = java.io.File(ctx.getExternalFilesDir(null) ?: return "", "player.log")
-            if (!f.exists()) "" else f.readLines().takeLast(n).joinToString("\n") { redact(it) }
-        } catch (e: Exception) { "" }
+        val now = System.currentTimeMillis()
+        // at most once an hour: the TV's state is told every few minutes, the Network Storage may sleep meanwhile
+        if (now - readAt !in 0 until 3600_000L) {
+            NasStore.read(ctx, NasStore.LOGS, name(ctx), 2 * MOST)?.let { read = String(it).trim().lines().takeLast(60) }
+            readAt = now
+        }
+        return read.takeLast(n).joinToString("\n") { redact(it) }
     }
+
+    @Volatile private var read = emptyList<String>()
+    @Volatile private var readAt = 0L
+    private const val MOST = 256L * 1024
+    private fun name(ctx: Context) = "player-${WatchShare.id(ctx)}.log"
 
     private val MARKED = Regex("«[^»]*?(\\.[A-Za-z0-9]{1,5})?»")
     // lines written before the names were marked: after the words that came before a path
@@ -36,12 +44,34 @@ object PlayerLog {
 
     fun w(ctx: Context, msg: String) {
         android.util.Log.w("OtthonPlayer", msg)
-        try {
-            val dir = ctx.getExternalFilesDir(null) ?: return
-            val f = java.io.File(dir, "player.log")
-            if (f.length() > 256 * 1024) f.renameTo(java.io.File(dir, "player.old.log"))
-            synchronized(this) { f.appendText(fmt.format(java.util.Date()) + " " + msg + "\n") }
-        } catch (e: Exception) { }
+        val app = ctx.applicationContext
+        synchronized(lines) {
+            lines.add(fmt.format(java.util.Date()) + " " + msg)
+            while (lines.size > 400) lines.removeAt(0)
+            if (planned) return
+            planned = true
+        }
+        try { writer.schedule({ synchronized(lines) { planned = false }; flush(app) }, 4, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { }
+    }
+
+    private val lines = ArrayList<String>()
+    private var planned = false
+    private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "otthon-player-log").apply { isDaemon = true } }
+
+    /** What is not written yet. Background thread. */
+    @Synchronized
+    private fun flush(ctx: Context) {
+        val todo = synchronized(lines) { ArrayList(lines) }
+        if (todo.isEmpty()) return
+        // not written now: they go with the next ones
+        if (NasStore.append(ctx, NasStore.LOGS, name(ctx), (todo.joinToString("\n") + "\n").toByteArray(), MOST))
+            synchronized(lines) { lines.removeAll(todo.toSet()) }
+    }
+
+    /** The film ends and its process with it: the last lines, for [ms] at most. */
+    fun end(ctx: Context, ms: Long = 1500) {
+        val app = ctx.applicationContext
+        try { writer.submit { flush(app) }.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { }
     }
 }
 

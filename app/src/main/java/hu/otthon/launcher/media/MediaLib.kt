@@ -309,6 +309,11 @@ object MediaLib {
     } catch (e: org.json.JSONException) { emptyList() }
 
     /** One file: a film's file or an episode. */
+    /** The files played last, seen to the end or not: likely to be opened again. */
+    fun lastPlayed(ctx: Context, n: Int): List<Item> =
+        Db.of(ctx).readableDatabase.rawQuery("SELECT id FROM files WHERE seen = 1 AND played > 0 ORDER BY played DESC LIMIT $n", null)
+            .use { c -> generateSequence { if (c.moveToNext()) c.getLong(0) else null }.toList() }.mapNotNull { item(ctx, it) }
+
     data class Item(
         val id: Long, val source: String, val path: String, val series: Boolean, val title: String, val season: Int?, val episode: Int?,
         val position: Long, val duration: Long, val watched: Boolean, val name: String?, val overview: String?, val still: String?,
@@ -432,7 +437,7 @@ object MediaLib {
         val programs = list.mapIndexed { i, t ->
             val wide = t.backdrop
             fun address(p: String, size: String) = when {
-                Frames.isFrame(p) -> Frames.uri(p)
+                Frames.isFrame(p) -> p
                 p.startsWith("http") -> p
                 else -> IMAGES + size + p
             }
@@ -463,9 +468,11 @@ object MediaLib {
             if (c.isNull(5)) null else c.getInt(5), if (c.isNull(6)) null else c.getInt(6), c.getLong(7), c.getLong(8), c.getInt(9) == 1, null, null, null)
     }
 
+    internal fun isWatched(position: Long, duration: Long) = duration > 0 && position > duration * 0.92
+
     /** Where playback got to; near the end counts as watched. */
     fun savePosition(ctx: Context, id: Long, position: Long, duration: Long) {
-        val watched = duration > 0 && position > duration * 0.92
+        val watched = isWatched(position, duration)
         Db.of(ctx).writableDatabase.update("files", ContentValues().apply {
             put("position", if (watched) 0 else position)
             put("duration", duration)
@@ -542,13 +549,19 @@ object MediaLib {
                 }
                 db.beginTransaction()
                 try {
-                    val cv = ContentValues().apply { put("seen", 0) }
-                    db.update("files", cv, "source = ?", arrayOf(src.id))
+                    // only what changed is written: most scans find nothing new, and the TV's flash is spared
+                    val before = HashMap<String, Triple<Long, Long, Boolean>>()
+                    db.rawQuery("SELECT path, size, mtime, seen FROM files WHERE source = ?", arrayOf(src.id)).use { c ->
+                        while (c.moveToNext()) before[c.getString(0)] = Triple(c.getLong(1), c.getLong(2), c.getInt(3) == 1)
+                    }
+                    val here = files.mapTo(HashSet()) { it.first }
+                    for ((path, was) in before) if (was.third && path !in here)
+                        db.update("files", ContentValues().apply { put("seen", 0) }, "source = ? AND path = ?", arrayOf(src.id, path))
                     for ((path, size, mtime) in files) {
                         found++
-                        val known = db.rawQuery("SELECT id FROM files WHERE source = ? AND path = ?", arrayOf(src.id, path)).use { it.moveToFirst() }
-                        if (known) {
-                            db.update("files", ContentValues().apply { put("seen", 1); put("size", size); put("mtime", mtime) },
+                        val known = before[path]
+                        if (known != null) {
+                            if (known != Triple(size, mtime, true)) db.update("files", ContentValues().apply { put("seen", 1); put("size", size); put("mtime", mtime) },
                                 "source = ? AND path = ?", arrayOf(src.id, path))
                         } else {
                             val g = try { guess(path) } catch (e: Exception) {
@@ -811,51 +824,56 @@ object MediaLib {
     }
 
     /**
-     * A TMDB picture ([size]: w342, w780, w1280…), from memory, the TV's storage, or the internet;
-     * with [maxW], made that wide (a poster is shown 224 px wide, TMDB's w342 is 342). Background thread.
+     * A TMDB picture ([size]: w342, w780, w1280…), from memory, the Network Storage, or the internet
+     * (then kept on the Network Storage, for every TV); with [maxW], made that wide (a poster is
+     * shown 224 px wide, TMDB's w342 is 342). Nothing is written to the TV. Background thread.
      */
     fun picture(ctx: Context, path: String, size: String, maxW: Int = 0): Bitmap? {
         val k = "$size$path@$maxW"
         memory.get(k)?.let { return it }
-        // made on the TV from the film's own frames
-        if (Frames.isFrame(path)) return Frames.decode(path, maxW)?.also { memory.put(k, it) }
-        val dir = File(ctx.cacheDir, "media").apply { mkdirs() }
-        // a TMDB path (/abc.jpg), or a whole address (TVmaze, Wikipedia)
-        val whole = path.startsWith("http")
-        val f = File(dir, if (whole) "u_" + Integer.toHexString(path.hashCode()) + "_" + path.length else size + "_" + path.trim('/').replace('/', '_'))
-        if (!f.exists()) {
-            val c = URL(if (whole) path else IMAGES + size + path).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 8000
-                c.readTimeout = 15000
-                c.setRequestProperty("User-Agent", OpenData.AGENT)
-                if (c.responseCode != 200) return null
-                val tmp = File(f.path + ".tmp")
-                c.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-                tmp.renameTo(f)
-            } finally {
-                c.disconnect()
-            }
+        // made from the film's own frames
+        if (Frames.isFrame(path)) return Frames.decode(ctx, path, maxW)?.also { memory.put(k, it) }
+        val name = pictureName(path, size)
+        var b = NasStore.read(ctx, NasStore.PICTURES, name)?.let { decode(it, path, maxW) }
+        if (b == null) {
+            val bytes = download(if (path.startsWith("http")) path else IMAGES + size + path) ?: return null
+            b = decode(bytes, path, maxW) ?: return null
+            NasStore.later(ctx, NasStore.PICTURES, name, bytes)
         }
+        if (maxW > 0 && b.width > maxW * 1.15f) b = Bitmap.createScaledBitmap(b, maxW, b.height * maxW / b.width, true)
+        memory.put(k, b)
+        return b
+    }
+
+    /** A TMDB path (/abc.jpg), or a whole address (TVmaze, Wikipedia), as a file's name. */
+    internal fun pictureName(path: String, size: String) =
+        if (path.startsWith("http")) "u_" + Integer.toHexString(path.hashCode()) + "_" + path.length else size + "_" + path.trim('/').replace('/', '_')
+
+    private fun download(address: String): ByteArray? {
+        val c = URL(address).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", OpenData.AGENT)
+            return if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun decode(bytes: ByteArray, path: String, maxW: Int): Bitmap? {
         // a big picture (Wikipedia's are often 2000 px and more) read at a fraction when it is shown small
         var sample = 1
         if (maxW > 0) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.path, bounds)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             while (bounds.outWidth / (sample * 2) >= maxW) sample *= 2
         }
-        var b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply {
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
             // a drawn title is see-through; the photos are not, and take half the memory so
             inPreferredConfig = if (path.endsWith(".png", true)) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
             inSampleSize = sample
-        }) ?: run {
-            f.delete()   // a broken file (a download cut short): fetched again next time
-            return null
-        }
-        if (maxW > 0 && b.width > maxW * 1.15f) b = Bitmap.createScaledBitmap(b, maxW, b.height * maxW / b.width, true)
-        f.setLastModified(System.currentTimeMillis())
-        memory.put(k, b)
-        return b
+        })
     }
 
     fun trim() = memory.evictAll()

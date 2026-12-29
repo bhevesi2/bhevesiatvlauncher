@@ -57,7 +57,9 @@ import java.time.Duration
 class CinemaTest {
     private val ctx get() = RuntimeEnvironment.getApplication()
 
-    @After fun english() = Lang.set("en")
+    private lateinit var nas: FolderShelf
+    @org.junit.Before fun shelf() { nas = shelf(ctx) }
+    @After fun english() { Lang.set("en"); hu.otthon.launcher.media.NasStore.shelf = null }
 
     private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -85,6 +87,23 @@ class CinemaTest {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test
+    fun theSettingsTellHowThePreviewsStand() {
+        library()
+        MediaLib.saveSources(ctx, listOf(MediaLib.Source("s1", "Films", "smb", "127.0.0.1", "films", "", "")))
+        ConfigStore.edit(ctx) { it.put("language", "hu").put("performance", "high") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+        for ((page, words) in listOf("media" to listOf("Előnézeti kép kész", "A hálózati tárhely nem érhető el", "Előnézeti képek készítése most"), "storage" to listOf("A launcher adatai", " MB", "nas"))) {
+            val c = Robolectric.buildActivity(SettingsActivity::class.java, android.content.Intent().putExtra("page", page)).setup()
+            val a = c.get()
+            until("$page: $words") { words.all { w -> all(a.window.decorView).any { it is TextView && w in it.text } } || (page == "storage" && a.window.decorView.let { r -> all(r).any { it is TextView && " MB" in it.text } }) }
+            all(a.window.decorView).firstOrNull { it is TextView && words[0] in it.text }?.let { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, 300), true) }
+            shot(a.window.decorView, "settings-$page")
+            c.pause().stop().destroy()
+        }
+        ConfigStore.edit(ctx) { it.remove("language"); it.remove("performance") }
+    }
+
     // ---------- an invented library ----------
 
     private fun scene(w: Int, h: Int, hue: Float): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
@@ -100,9 +119,9 @@ class CinemaTest {
     }
 
     private fun picture(name: String, w: Int, h: Int, hue: Float): String {
-        val f = File(ctx.noBackupFilesDir, "$name.jpg")
-        if (!f.exists()) f.outputStream().use { scene(w, h, hue).compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        return "frame:" + f.path
+        val f = nas.at("frames\\$name.jpg")
+        if (!f.exists()) f.apply { parentFile!!.mkdirs() }.outputStream().use { scene(w, h, hue).compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        return "frame:$name.jpg"
     }
 
     private val names = listOf("The Silent Harbour", "Northern Lights", "A Winter Letter", "Copper Moon", "The Last Lighthouse", "Paper Boats", "Night Train East",

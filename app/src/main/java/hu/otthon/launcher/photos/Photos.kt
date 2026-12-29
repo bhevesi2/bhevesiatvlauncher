@@ -14,7 +14,6 @@ import hu.otthon.launcher.core.Immich
 import hu.otthon.launcher.core.Schema
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -161,7 +160,7 @@ object Photos {
     fun signOut(ctx: Context) {
         Secrets.put(ctx, SECRET, "")
         Prefs.of(ctx).edit().remove("photos_me").remove("photos_partners").apply()
-        clearCache(ctx)
+        trim()
     }
 
     /** Reads who the TV's account is and who shares with it. Null when it worked. */
@@ -294,70 +293,63 @@ object Photos {
     fun trim() {
         synchronized(small) { small.clear() }
         synchronized(big) { big.clear() }
+        sent.evictAll()
     }
 
     fun cached(id: String, size: String, width: Int): Bitmap? = mem(size).let { m -> synchronized(m) { m[memKey(id, size, width)] } }
 
-    private fun dir(ctx: Context, size: String) = File(ctx.cacheDir, "photos/$size").apply { mkdirs() }
+    /** A photo's address among the home screen's pictures. */
+    const val ADDRESS = "photo:"
 
-    /** A person's face (from the server's own crop), kept like the photos. */
-    fun faceFile(ctx: Context, personId: String): File? = file(ctx, "face_$personId", "face", "/people/$personId/thumbnail")
+    /** The last pictures as the server sent them, for the ones fetched ahead; nothing is kept on the TV: the photos are on the server. */
+    private val sent = object : android.util.LruCache<String, ByteArray>((if (LowRam.on) 6 else 20) shl 20) {
+        override fun sizeOf(key: String, value: ByteArray) = value.size
+    }
 
-    /** The photo's picture on the TV's storage: downloaded once, then read from there. */
-    fun file(ctx: Context, id: String, size: String): File? = file(ctx, id, size, "/assets/$id/thumbnail?size=$size")
+    /** A person's face (from the server's own crop). */
+    private fun faceBytes(ctx: Context, personId: String) = bytes(ctx, "face_$personId", "face", "/people/$personId/thumbnail")
 
-    private fun file(ctx: Context, name: String, size: String, path: String): File? {
-        val f = File(dir(ctx, size), name)
-        if (f.length() > 0) {
-            if (System.currentTimeMillis() - f.lastModified() > 3600_000L) f.setLastModified(System.currentTimeMillis())
-            return f
-        }
+    /** The photo's picture, from memory or the server. Background thread. */
+    fun bytes(ctx: Context, id: String, size: String): ByteArray? = bytes(ctx, id, size, "/assets/$id/thumbnail?size=$size")
+
+    private fun bytes(ctx: Context, name: String, size: String, path: String): ByteArray? {
+        sent.get("$size/$name")?.let { return it }
         val base = url(ctx) ?: return null
         val key = key(ctx).ifBlank { return null }
         val c = open("$base/api$path", "GET", key, null)
         try {
             c.setRequestProperty("Accept", "image/*")
             if (c.responseCode != 200) return null
-            // a name of its own: the same picture may be fetched by two threads at once (the
-            // viewer and its look-ahead, the home row and the photos screen)
-            val tmp = File(f.path + "." + Thread.currentThread().id + "." + System.nanoTime() + ".part")
-            try {
-                c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
-                if (!tmp.renameTo(f) && f.length() <= 0) return null
-            } finally {
-                tmp.delete()
-            }
+            return c.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }?.also { sent.put("$size/$name", it) }
         } finally {
             c.disconnect()
         }
-        tidySoon(ctx)
-        return f
     }
 
     /** The picture, made about [width] pixels wide; null when it can't be had. Background thread. */
     fun picture(ctx: Context, id: String, size: String, width: Int): Bitmap? {
         cached(id, size, width)?.let { return it }
-        val f = file(ctx, id, size) ?: return null
-        val b = decode(f, width, size != Immich.SMALL && !LowRam.on) ?: run { f.delete(); return null }
+        val f = bytes(ctx, id, size) ?: return null
+        val b = decode(f, width, size != Immich.SMALL && !LowRam.on) ?: return null
         mem(size).let { m -> synchronized(m) { m[memKey(id, size, width)] = b } }
         return b
     }
 
     fun face(ctx: Context, personId: String, width: Int): Bitmap? {
         cached("face_$personId", Immich.SMALL, width)?.let { return it }
-        val f = faceFile(ctx, personId) ?: return null
+        val f = faceBytes(ctx, personId) ?: return null
         val b = decode(f, width, false) ?: return null
         synchronized(small) { small[memKey("face_$personId", Immich.SMALL, width)] = b }
         return b
     }
 
-    private fun decode(f: File, width: Int, fullColour: Boolean): Bitmap? {
+    private fun decode(f: ByteArray, width: Int, fullColour: Boolean): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, bounds)
+        BitmapFactory.decodeByteArray(f, 0, f.size, bounds)
         if (bounds.outWidth <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= width) sample *= 2
-        return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply {
+        return BitmapFactory.decodeByteArray(f, 0, f.size, BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = if (fullColour) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
         })
@@ -380,45 +372,13 @@ object Photos {
         }
     }
 
-    /** Fetches the next pictures onto the TV's storage ahead of time (not into memory). */
+    /** Fetches the next pictures ahead of time (as they are sent, not made into pictures yet). */
     fun prefetch(ctx: Context, ids: List<String>, size: String) {
         val app = ctx.applicationContext
-        for (id in ids) pictureThreads.execute { try { file(app, id, size) } catch (e: Exception) { } }
+        for (id in ids) pictureThreads.execute { try { bytes(app, id, size) } catch (e: Exception) { } }
     }
 
     /** A video's address on the server; [headers] go with it. */
     fun videoUrl(ctx: Context, id: String): String? = url(ctx)?.let { "$it/api/assets/$id/video/playback" }
     fun headers(ctx: Context): Map<String, String> = mapOf("x-api-key" to key(ctx))
-
-    // ---------- the storage the pictures take ----------
-
-    @Volatile private var tidyAt = 0L
-
-    /** At most this much of the TV's storage: the pictures used longest ago go first. */
-    private val budget get() = if (LowRam.on) 200L * 1024 * 1024 else 400L * 1024 * 1024
-
-    private fun tidySoon(ctx: Context) {
-        val now = System.currentTimeMillis()
-        if (now - tidyAt < 10 * 60_000L) return
-        tidyAt = now
-        pictureThreads.execute { tidy(ctx) }
-    }
-
-    private fun tidy(ctx: Context) {
-        val all = File(ctx.cacheDir, "photos").walkTopDown().filter { it.isFile }.toList()
-        var total = all.sumOf { it.length() }
-        if (total <= budget) return
-        for (f in all.sortedBy { it.lastModified() }) {
-            if (total <= budget * 8 / 10) break
-            total -= f.length()
-            f.delete()
-        }
-    }
-
-    fun cacheBytes(ctx: Context): Long = File(ctx.cacheDir, "photos").walkTopDown().filter { it.isFile }.sumOf { it.length() }
-
-    fun clearCache(ctx: Context) {
-        trim()
-        File(ctx.cacheDir, "photos").deleteRecursively()
-    }
 }

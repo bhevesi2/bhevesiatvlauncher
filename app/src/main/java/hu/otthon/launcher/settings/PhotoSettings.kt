@@ -141,13 +141,6 @@ class PhotoSettings(private val ui: SettingsActivity) {
             val kidsAlbums = Schema.photosKidsAlbums.get(json)
             row("Albums the kids may see", if (kidsAlbums.isEmpty()) Lang.tr("None: no photos for them") else Lang.tr("${kidsAlbums.size} albums")) { kidsPage() }.forward()
 
-            section("On this TV")
-            val bytes = Photos.cacheBytes(this)
-            row("Pictures kept on this TV", "${(bytes + 524288) / 1048576L} MB") {
-                Photos.clearCache(this)
-                toast("Deleted: fetched again when they are needed")
-                refresh()
-            }
             if (Photos.ready(this)) row("Open the photos") { PhotosActivity.open(this) }
         }
     }

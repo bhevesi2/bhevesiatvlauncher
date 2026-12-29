@@ -124,8 +124,7 @@ object Backgrounds {
             // the folder is looked at again every half hour; only the picture on screen is fetched
             val cfg = Config.load(ctx)
             NasWallpapers.refreshIfStale(ctx, cfg)
-            val pic = NasWallpapers.pick(ctx, phase, FocusGlide.festive) ?: return null
-            if (NasWallpapers.file(ctx, cfg, pic) == null) return null
+            NasWallpapers.pick(ctx, phase, FocusGlide.festive) ?: return null
         }
         val name = variant(ctx, key, phase) ?: return null
         val ck = "$key/$name"
@@ -139,7 +138,7 @@ object Backgrounds {
             }
             key == NasWallpapers.KEY -> {
                 val pic = NasWallpapers.pictures(ctx).firstOrNull { it.path == name } ?: return null
-                val f = NasWallpapers.file(ctx, Config.load(ctx), pic) ?: return null
+                val f = NasWallpapers.bytes(Config.load(ctx), pic) ?: return null
                 ({ f.inputStream() })
             }
             else -> null

@@ -11,7 +11,6 @@ import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.media.Reco
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.time.LocalDate
 
 /**
@@ -24,7 +23,8 @@ object PhotoReco {
     const val ROW = "photos/today"
     private const val MAX = 24
 
-    private fun file(ctx: Context) = File(ctx.cacheDir, "photos/today.json")
+    /** What was found last, in memory: looked for again after a restart. */
+    @Volatile private var kept: JSONObject? = null
 
     @Volatile private var finding = false
 
@@ -33,7 +33,7 @@ object PhotoReco {
         if (!Photos.ready(ctx) || !Schema.photosHomeRow.get(ConfigStore.read(ctx))) return null
         val today = LocalDate.now().toString()
         val whose = Photos.whose(ctx)
-        val kept = try { JSONObject(file(ctx).readText()) } catch (e: Exception) { null }
+        val kept = this.kept
         val fresh = kept != null && kept.optString("date") == today && kept.optString("whose") == whose &&
             System.currentTimeMillis() - kept.optLong("at", 0L) < 6 * 3600_000L
         if (!fresh) findSoon(ctx, today, whose)
@@ -42,8 +42,6 @@ object PhotoReco {
         val programs = ArrayList<Reco.Program>()
         for (i in 0 until items.length()) {
             val o = items.optJSONObject(i) ?: continue
-            val pic = o.optString("file", "").ifBlank { null } ?: continue
-            if (!File(pic).exists()) continue
             // straight to the photo, among that day's ones (the viewer reads them from here)
             val open = Intent(ctx, PhotoViewerActivity::class.java).putExtra("today", o.optString("id"))
                 .toUri(Intent.URI_INTENT_SCHEME)
@@ -51,7 +49,7 @@ object PhotoReco {
                 id = -1000L - i, pkg = ctx.packageName,
                 title = Lang.tr(Immich.yearsAgo(o.optInt("ago", 1))),
                 subtitle = o.optString("caption", ""),
-                description = "", image = "file://$pic",
+                description = "", image = Photos.ADDRESS + o.optString("id"),
                 aspect = o.optDouble("ratio", 1.5).toFloat().coerceIn(0.75f, 1.78f),
                 intent = open, progress = 0f, weight = 0
             ))
@@ -62,7 +60,7 @@ object PhotoReco {
 
     /** The photos of today's row, in its order, for the viewer. */
     fun assets(ctx: Context): List<Immich.Asset> {
-        val items = try { JSONObject(file(ctx).readText()).optJSONArray("items") } catch (e: Exception) { null } ?: return emptyList()
+        val items = kept?.optJSONArray("items") ?: return emptyList()
         return (0 until items.length()).mapNotNull { i ->
             val o = items.optJSONObject(i) ?: return@mapNotNull null
             Immich.Asset(
@@ -85,7 +83,7 @@ object PhotoReco {
         Bg.slow({ find(app, today, whose) }) { finding = false }
     }
 
-    /** Asks the server and keeps what it found, with the pictures already on the TV's storage. */
+    /** Asks the server and keeps what it found, with its pictures already in memory. */
     private fun find(ctx: Context, today: String, whose: String) {
         val found = Photos.onThisDay(ctx, whose, LocalDate.parse(today))
         val names = Photos.names(ctx)
@@ -93,15 +91,14 @@ object PhotoReco {
         // a few from each year, the photos before the videos
         val picks = found.entries.flatMap { (ago, list) -> list.sortedBy { if (it.image) 0 else 1 }.take(6).map { ago to it } }.take(MAX)
         for ((ago, a) in picks) {
-            val f = try { Photos.file(ctx, a.id, Immich.BIG) } catch (e: Exception) { null } ?: continue
+            // one the server cannot show is left out
+            if ((try { Photos.bytes(ctx, a.id, Immich.BIG) } catch (e: Exception) { null }) == null) continue
             items.put(JSONObject()
-                .put("id", a.id).put("ago", ago).put("file", f.path).put("ratio", a.ratio.toDouble())
+                .put("id", a.id).put("ago", ago).put("ratio", a.ratio.toDouble())
                 .put("owner", a.owner).put("image", a.image).put("taken", a.taken?.toString() ?: "")
                 .put("duration", a.duration ?: "").put("city", a.city ?: "").put("country", a.country ?: "")
                 .put("caption", Immich.caption(a, if (names.size > 1) names[a.owner] else null)))
         }
-        val out = JSONObject().put("date", today).put("whose", whose).put("at", System.currentTimeMillis()).put("items", items)
-        file(ctx).parentFile?.mkdirs()
-        file(ctx).writeText(out.toString())
+        kept = JSONObject().put("date", today).put("whose", whose).put("at", System.currentTimeMillis()).put("items", items)
     }
 }

@@ -55,6 +55,8 @@ object TvState {
         return true
     }
 
+    fun frontApp(ctx: Context): String? = (front ?: Prefs.of(ctx).getString("front_app", null))?.takeIf { it != ctx.packageName }
+
     fun isDream(pkg: String) = pkg.contains("dream", ignoreCase = true) || pkg == "com.google.android.backdrop" || pkg.contains("screensaver", ignoreCase = true)
 
     fun state(ctx: Context): String {

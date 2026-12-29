@@ -232,7 +232,8 @@ class SeamTest {
         val db = MediaLib.Db.of(ctx).writableDatabase
         db.delete("files", null, null)
         db.delete("titles", null, null)
-        frames.clear(ctx)
+        val nas = shelf(ctx)
+        away { frames.clear(ctx) }
         frames.setOn(ctx, true)
         MediaLib.saveSources(ctx, listOf(MediaLib.Source("t", "Test", "usb", "", "", "", "")))
         db.insert("files", null, ContentValues().apply {
@@ -241,15 +242,16 @@ class SeamTest {
         val key = "m:Home video"
         assertEquals(null, MediaLib.titles(ctx).single().poster)
         // made in the background (here: written by hand)
-        val dir = java.io.File(ctx.noBackupFilesDir, "frames").apply { mkdirs() }
+        val dir = nas.at("frames").apply { mkdirs() }
         java.io.File(dir, frames.name(key) + ".b.jpg").writeBytes(byteArrayOf(1))
         java.io.File(dir, frames.name(key) + ".p.jpg").writeBytes(byteArrayOf(2))
+        away { frames.look(ctx) }
         val t = MediaLib.titles(ctx).single()
         assertTrue(frames.isFrame(t.poster) && frames.isFrame(t.backdrop))
         assertEquals(1, frames.usage(ctx).first)
-        assertTrue(frames.uri(t.backdrop!!).startsWith("file:///"))
+        assertEquals(1, away { frames.bytes(ctx, t.backdrop!!) }!!.size)
         // still wanted: kept
-        assertEquals(0, frames.sweep(ctx))
+        assertEquals(0, away { frames.sweep(ctx) })
         // turned off: not shown (still kept)
         frames.setOn(ctx, false)
         assertEquals(null, MediaLib.titles(ctx).single().poster)
@@ -260,21 +262,24 @@ class SeamTest {
             put("tmdb", 7); put("series", 0); put("title", "Home video"); put("poster", "/p.jpg"); put("backdrop", "/b.jpg")
         })
         assertEquals("/p.jpg", MediaLib.titles(ctx).single().poster)
-        assertEquals(2, frames.sweep(ctx))
+        // not at once: another TV may still show them
+        assertEquals(0, away { frames.sweep(ctx) })
+        dir.listFiles()!!.forEach { it.setLastModified(System.currentTimeMillis() - 61 * 24 * 3600_000L) }
+        assertEquals(2, away { frames.sweep(ctx) })
         assertEquals(0, frames.usage(ctx).first)
         // the first time the whole library is looked through, then only what comes new
         db.delete("files", null, null)
         db.delete("titles", null, null)
-        frames.clear(ctx)
+        away { frames.clear(ctx) }
         assertTrue(frames.lookingThrough(ctx))
         db.insert("files", null, ContentValues().apply {
             put("source", "t"); put("path", "Old.mkv"); put("series", 0); put("title", "Old"); put("seen", 1); put("added", 1L)
         })
-        frames.make(ctx)   // its source is not set up: no picture, but looked at
+        away { frames.make(ctx) }   // its source is not set up: no picture, but looked at
         assertTrue(frames.lookedThrough(ctx))
         assertEquals(false, frames.lookingThrough(ctx))
         // deleted: looked through again
-        frames.clear(ctx)
+        away { frames.clear(ctx) }
         assertTrue(frames.lookingThrough(ctx))
         // a film starting: the work stops, none made while the player is open
         frames.playerStarts(ctx)
