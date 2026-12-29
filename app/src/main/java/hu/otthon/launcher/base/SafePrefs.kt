@@ -193,7 +193,7 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         locked {
             val base = readForWrite() ?: return@locked false
             val now = overlay(base, todo)
-            if (!store(now)) return@locked false
+            if (!store(now, spareToo = todo.any { c -> c.clear || c.puts.keys.any { it !in PASSING } })) return@locked false
             synchronized(this) {
                 repeat(todo.size) { pending.removeAt(0) }
                 cache = overlay(now, pending)
@@ -205,11 +205,12 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
 
     /**
      * Whole into a new file, which then takes the old one's place; the last good file is kept as
-     * the spare copy first (a file that can't be read is not).
+     * the spare copy first (a file that can't be read is not). Not for what only says how things
+     * are just now ([PASSING]): the TV's flash is not written to twice for each app that is opened.
      */
-    private fun store(values: Map<String, Any?>): Boolean = try {
+    private fun store(values: Map<String, Any?>, spareToo: Boolean = true): Boolean = try {
         val text = encode(values).put(SEQ, System.nanoTime()).toString()
-        if (file.exists() && read(file) != null) {
+        if ((spareToo || !spare.exists()) && file.exists() && read(file) != null) {
             val tmpSpare = File(spare.path + ".tmp")
             file.copyTo(tmpSpare, overwrite = true)
             if (!tmpSpare.renameTo(spare)) tmpSpare.delete()
@@ -262,6 +263,8 @@ class SafePrefs private constructor(private val app: Context) : SharedPreference
         private const val OLD = "launcher"
         private const val SEQ = "\u0000seq"
         private val REMOVED = Any()
+        private val PASSING = setOf("front", "front_app", "kids_day", "kids_used", "update_checked", "photos_checked_at", "media_frames_job",
+            "media_frames_run", "media_frames_made", "media_scanned_at", "media_scan_result", "music_info_at", "music_info_result", "games_scanned")
         private val LOCK = Any()
         @Volatile private var one: SafePrefs? = null
 

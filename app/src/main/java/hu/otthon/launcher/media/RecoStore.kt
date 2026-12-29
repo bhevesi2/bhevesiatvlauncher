@@ -6,31 +6,27 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.tv.TvContract
 import android.net.Uri
-import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.core.Immich
+import hu.otthon.launcher.photos.Photos
 import hu.otthon.launcher.tv.TvState
 
 /**
- * The recommendations' pictures kept on the TV's own storage, made the size they are shown at:
- * a picture is downloaded and shrunk once, and after that it is read back from storage, even
- * after a restart. At most 30 MB; the pictures used longest ago go first, and anything unused
- * for a week goes. Once a day a kept picture is checked with its server (a "has it changed?"
- * question that costs nothing when it has not).
+ * The recommendations' pictures, made the size they are shown at and kept on the Network Storage
+ * ([NasStore]), so they need not be downloaded again after a restart; the last ones also in memory
+ * as they came (12 MB, 4 on the TVs with less). Nothing is written to the TV: without a Network
+ * Storage they come from their server again. What nobody fetched for a month goes. Once a day a
+ * picture is checked with its server (a "has it changed?" question that costs nothing when it has not).
  */
 object RecoDisk {
-    private const val MAX_BYTES = 30L * 1024 * 1024
-    private const val MAX_AGE = 7 * 24 * 3600_000L
     private const val RECHECK = 24 * 3600_000L
     private const val QUALITY = 92
-
-    @Volatile private var root: File? = null
-    @Volatile private var sweptAt = 0L
 
     /**
      * Widths are rounded up to steps of 128 pixels: the cards of one shape share a file, and a
@@ -38,98 +34,57 @@ object RecoDisk {
      */
     fun bucket(width: Int): Int = ((width.coerceAtLeast(64) + 127) / 128) * 128
 
-    private fun dir(ctx: Context): File =
-        root ?: File(ctx.applicationContext.cacheDir, "reco").also { it.mkdirs(); root = it }
-
     fun hash(uri: String): String {
         val d = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray())
         return d.joinToString("") { "%02x".format(it) }
     }
 
-    private fun file(ctx: Context, uri: String, bucket: Int) = File(dir(ctx), "${hash(uri)}_$bucket.jpg")
-    private fun metaFile(ctx: Context, uri: String) = File(dir(ctx), "${hash(uri)}.meta")
+    private fun name(uri: String, bucket: Int) = "${hash(uri)}_$bucket.jpg"
 
-    /** The kept picture, marked as just used; null when there is none or it can't be read. */
-    fun read(ctx: Context, uri: String, bucket: Int): Bitmap? {
-        val f = file(ctx, uri, bucket)
-        if (!f.exists()) return null
-        val b = try {
-            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
-        } catch (e: Throwable) { null }
-        if (b == null) { f.delete(); return null }
-        f.setLastModified(System.currentTimeMillis())
-        return b
+    private val memory = object : android.util.LruCache<String, ByteArray>((if (LowRam.on) 4 else 12) shl 20) {
+        override fun sizeOf(key: String, value: ByteArray) = value.size
     }
 
-    fun has(ctx: Context, uri: String, bucket: Int) = file(ctx, uri, bucket).exists()
+    /** Pictures of the launcher's own: kept elsewhere already. */
+    private fun own(uri: String) = Frames.isFrame(uri) || uri.startsWith(Photos.ADDRESS)
+
+    /** The kept picture; null when there is none or it can't be read. */
+    fun read(ctx: Context, uri: String, bucket: Int): Bitmap? {
+        val n = name(uri, bucket)
+        val f = memory.get(n) ?: (if (own(uri)) null else NasStore.read(ctx, NasStore.RECO, n)?.also {
+            memory.put(n, it)
+            // fetched on another day: asked about again tomorrow, not at once for a whole screenful
+            synchronized(asked) { if (uri !in asked) asked[uri] = Meta(null, null, System.currentTimeMillis()) }
+        }) ?: return null
+        return try {
+            BitmapFactory.decodeByteArray(f, 0, f.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 })
+        } catch (e: Throwable) { null }
+    }
+
+    fun has(ctx: Context, uri: String, bucket: Int) =
+        name(uri, bucket).let { memory.get(it) != null || (!own(uri) && NasStore.has(ctx, NasStore.RECO, it)) }
 
     /** What the server said about the picture last time: its tags and when it was asked. */
     class Meta(val etag: String?, val modified: String?, val checked: Long)
 
-    fun meta(ctx: Context, uri: String): Meta? = try {
-        val j = JSONObject(metaFile(ctx, uri).readText())
-        Meta(j.optString("etag").ifBlank { null }, j.optString("modified").ifBlank { null }, j.optLong("checked"))
-    } catch (e: Exception) { null }
-
-    fun dueForCheck(ctx: Context, uri: String): Boolean =
-        uri.startsWith("http") && (meta(ctx, uri)?.checked ?: 0L) < System.currentTimeMillis() - RECHECK
-
-    fun checked(ctx: Context, uri: String, etag: String?, modified: String?) {
-        try {
-            val j = JSONObject().put("uri", uri).put("checked", System.currentTimeMillis())
-            etag?.let { j.put("etag", it) }
-            modified?.let { j.put("modified", it) }
-            metaFile(ctx, uri).writeText(j.toString())
-        } catch (e: Exception) { }
+    private val asked = object : LinkedHashMap<String, Meta>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Meta>?) = size > 600
     }
 
-    /** A new picture for [uri]: the sizes kept from the old one go, this one is written. */
-    fun write(ctx: Context, uri: String, bucket: Int, b: Bitmap, fresh: Boolean) {
-        val d = dir(ctx)
-        if (fresh) {
-            val prefix = hash(uri) + "_"
-            d.listFiles()?.forEach { if (it.name.startsWith(prefix)) it.delete() }
-        }
-        val f = file(ctx, uri, bucket)
-        // a name of its own: the same picture may be fetched on two threads at once
-        val tmp = File(d, f.name + "." + Thread.currentThread().id + "." + System.nanoTime() + ".tmp")
-        try {
-            tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-            if (!tmp.renameTo(f)) tmp.delete()
-        } catch (e: Exception) {
-            tmp.delete()
-        }
-        sweepSoon(ctx)
-    }
+    fun meta(uri: String): Meta? = synchronized(asked) { asked[uri] }
 
-    /** At most once an hour: what is a week old goes, then the oldest until 30 MB is left. */
-    private fun sweepSoon(ctx: Context) {
-        val now = System.currentTimeMillis()
-        if (now - sweptAt < 3600_000L) return
-        sweptAt = now
-        sweep(ctx)
-    }
+    fun dueForCheck(uri: String): Boolean =
+        uri.startsWith("http") && (meta(uri)?.checked ?: 0L) < System.currentTimeMillis() - RECHECK
 
-    fun sweep(ctx: Context) {
-        val now = System.currentTimeMillis()
-        val files = dir(ctx).listFiles() ?: return
-        val pics = ArrayList<File>()
-        for (f in files) {
-            if (now - f.lastModified() > MAX_AGE && !f.name.endsWith(".meta")) { f.delete(); continue }
-            if (f.name.endsWith(".jpg")) pics.add(f)
-            if (f.name.endsWith(".tmp") && now - f.lastModified() > 600_000L) f.delete()
-        }
-        var total = pics.sumOf { it.length() }
-        if (total > MAX_BYTES) {
-            for (f in pics.sortedBy { it.lastModified() }) {
-                if (total <= MAX_BYTES * 9 / 10) break
-                total -= f.length()
-                f.delete()
-            }
-        }
-        // a server's notes about pictures no longer kept
-        val kept = dir(ctx).list()?.filter { it.endsWith(".jpg") }?.map { it.substringBefore('_') }?.toHashSet() ?: return
-        dir(ctx).listFiles()?.forEach { if (it.name.endsWith(".meta") && it.name.removeSuffix(".meta") !in kept) it.delete() }
+    fun checked(uri: String, etag: String?, modified: String?) = synchronized(asked) { asked[uri] = Meta(etag, modified, System.currentTimeMillis()) }
+
+    /** A new picture for [uri], in this size. */
+    fun write(ctx: Context, uri: String, bucket: Int, b: Bitmap) {
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+        val n = name(uri, bucket)
+        memory.put(n, out.toByteArray())
+        if (!own(uri)) NasStore.later(ctx, NasStore.RECO, n, out.toByteArray())
     }
 
     // ---------- what the apps send ----------
@@ -166,14 +121,14 @@ object RecoDisk {
             try {
                 c.connectTimeout = 5000
                 c.readTimeout = 10000
-                if (ask) meta(ctx, uri)?.let { m ->
+                if (ask) meta(uri)?.let { m ->
                     m.etag?.let { c.setRequestProperty("If-None-Match", it) }
                     m.modified?.let { c.setRequestProperty("If-Modified-Since", it) }
                 }
                 val code = c.responseCode
                 if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                    val m = meta(ctx, uri)
-                    checked(ctx, uri, m?.etag, m?.modified)
+                    val m = meta(uri)
+                    checked(uri, m?.etag, m?.modified)
                     return null
                 }
                 if (code != 200) return null
@@ -183,6 +138,10 @@ object RecoDisk {
             } finally {
                 c.disconnect()
             }
+        } else if (Frames.isFrame(uri)) {
+            Frames.bytes(ctx, uri) ?: return null
+        } else if (uri.startsWith(Photos.ADDRESS)) {
+            Photos.bytes(ctx, uri.removePrefix(Photos.ADDRESS), Immich.BIG) ?: return null
         } else {
             ctx.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() } ?: return null
         }
@@ -198,8 +157,8 @@ object RecoDisk {
             Bitmap.createScaledBitmap(full, bucket, (full.height * bucket.toFloat() / full.width).toInt().coerceAtLeast(1), true)
                 .also { if (it !== full) full.recycle() }
         } else full
-        write(ctx, uri, bucket, sized, fresh = true)
-        if (uri.startsWith("http")) checked(ctx, uri, etag, modified)
+        write(ctx, uri, bucket, sized)
+        if (uri.startsWith("http")) checked(uri, etag, modified)
         // half the memory of full colour on screen; posters have no transparency to lose
         val shown = sized.copy(Bitmap.Config.RGB_565, false) ?: sized
         if (shown !== sized) sized.recycle()

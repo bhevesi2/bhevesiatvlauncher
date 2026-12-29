@@ -60,7 +60,7 @@ object Lovelace {
         val url = cfg.haUrl ?: throw IllegalStateException("Home Assistant is not set up")
         val token = cfg.haToken ?: throw IllegalStateException("Home Assistant is not set up")
         val r = HaWs.call(url, token, JSONObject().put("type", "lovelace/dashboards/list")) as? JSONArray ?: JSONArray()
-        try { File(dir(ctx), "boards.json").writeText(r.toString()) } catch (e: Exception) { }
+        hu.otthon.launcher.base.Keep.text(File(dir(ctx), "boards.json"), r.toString())
         return parseBoards(r)
     }
 
@@ -82,7 +82,7 @@ object Lovelace {
             val cmd = JSONObject().put("type", "lovelace/config").put("force", false)
             if (path != DEFAULT) cmd.put("url_path", path)
             val conf = s.result(s.command(cmd)) as? JSONObject ?: throw IllegalStateException("The dashboard is empty")
-            try { File(dir(ctx), "cfg_" + safeName(path) + ".json").writeText(conf.toString()) } catch (e: Exception) { }
+            hu.otthon.launcher.base.Keep.text(File(dir(ctx), "cfg_" + safeName(path) + ".json"), conf.toString())
             val meta = if (wantMeta) HaMeta.fetch(ctx, s, conf) else null
             return Pair(conf, meta)
         } finally {

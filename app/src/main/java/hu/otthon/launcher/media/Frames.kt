@@ -30,8 +30,8 @@ import hu.otthon.launcher.tv.TvState
  * Pictures for the films and series no film database knows: a frame of the file itself, chosen
  * from a few (see [FramePick]), made into a backdrop and a poster with the title on it. They are
  * made in the background now and then ([FrameJob]), a few films at a time and never while
- * something plays, reading only a little of each file. Kept on the TV (frames/), shown in place
- * of the missing pictures; a title found later by TMDB, TVmaze or Wikipedia gets its real
+ * something plays, reading only a little of each file. Kept on the Network Storage
+ * ([NasStore]; without one that can be written none are made), shown in place of the missing pictures; a title found later by TMDB, TVmaze or Wikipedia gets its real
  * pictures and its frames are thrown away. They can be turned off and deleted in the settings.
  *
  * The first time (and after the pictures are deleted) the whole library is looked through, in
@@ -52,42 +52,70 @@ object Frames {
     fun on(ctx: Context) = Prefs.of(ctx).getBoolean(PREF, true)
     fun setOn(ctx: Context, on: Boolean) = Prefs.of(ctx).edit().putBoolean(PREF, on).apply()
 
-    private fun dir(ctx: Context) = File(ctx.noBackupFilesDir, "frames")
-
     /** The file name of a title's pictures (its key, made short and safe). */
     fun name(key: String): String = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
         .take(10).joinToString("") { "%02x".format(it) }
 
-    private fun backdropFile(ctx: Context, key: String) = File(dir(ctx), name(key) + ".b.jpg")
-    private fun posterFile(ctx: Context, key: String) = File(dir(ctx), name(key) + ".p.jpg")
-    private fun failedFile(ctx: Context, key: String) = File(dir(ctx), name(key) + ".none")
+    private fun backdropName(key: String) = name(key) + ".b.jpg"
+    private fun posterName(key: String) = name(key) + ".p.jpg"
+    /** What this TV could not read (another TV's decoder may manage it). */
+    private fun failedName(ctx: Context, key: String) = name(key) + "." + WatchShare.id(ctx) + ".none"
 
-    /** A picture's path as the library keeps it ("frame:/…"), and back. */
+    /** A picture's path as the library keeps it ("frame:<file name>"); also its address for the home screen's rows. */
     fun isFrame(path: String?) = path != null && path.startsWith(PREFIX)
-    fun file(path: String): File? = if (isFrame(path)) File(path.removePrefix(PREFIX)) else null
+    fun bytes(ctx: Context, path: String): ByteArray? = NasStore.read(ctx, NasStore.FRAMES, path.removePrefix(PREFIX))
 
-    /** As an address for the home screen's rows. */
-    fun uri(path: String) = "file://" + path.removePrefix(PREFIX)
+    // ---------- which there are ----------
+
+    /**
+     * The names and sizes of the pictures on the Network Storage: the library asks for each of its
+     * titles at once and cannot wait for the network. A small list on the TV, written only when
+     * it changed.
+     */
+    @Volatile private var known: Map<String, Long>? = null
+    private fun indexFile(ctx: Context) = File(ctx.filesDir, "frames.txt")
+
+    private fun index(ctx: Context): Map<String, Long> = known ?: synchronized(this.lock) {
+        known ?: (try {
+            indexFile(ctx).readLines().mapNotNull { l -> l.split(' ').takeIf { it.size == 2 }?.let { it[0] to (it[1].toLongOrNull() ?: 0L) } }.toMap()
+        } catch (e: Exception) { emptyMap() }).also { known = it }
+    }
+    private val lock = Any()
+
+    private fun index(ctx: Context, now: Map<String, Long>) = synchronized(this.lock) {
+        if (now == index(ctx)) return@synchronized
+        known = now
+        try { indexFile(ctx).writeText(now.entries.joinToString("\n") { it.key + " " + it.value }) } catch (e: Exception) { }
+    }
+
+    /** The list read anew (another TV may have made some). True: there is something new. Background thread. */
+    fun look(ctx: Context): Boolean {
+        val now = (NasStore.list(ctx, NasStore.FRAMES) ?: return false).filter { it.name.endsWith(".jpg") }.associate { it.name to it.size }
+        if (now == index(ctx)) return false
+        index(ctx, now)
+        return true
+    }
 
     /** A title with its missing pictures filled from its frames, where they have been made. */
     fun fill(ctx: Context, t: MediaLib.Title): MediaLib.Title {
         if (t.poster != null && t.backdrop != null) return t
         if (!on(ctx)) return t
-        val b = backdropFile(ctx, t.key).takeIf { it.exists() }
-        val p = posterFile(ctx, t.key).takeIf { it.exists() }
+        val all = index(ctx)
+        if (all.isEmpty()) return t
+        val b = backdropName(t.key).takeIf { it in all }
+        val p = posterName(t.key).takeIf { it in all }
         if (b == null && p == null) return t
-        return t.copy(poster = t.poster ?: p?.let { PREFIX + it.path }, backdrop = t.backdrop ?: b?.let { PREFIX + it.path })
+        return t.copy(poster = t.poster ?: p?.let { PREFIX + it }, backdrop = t.backdrop ?: b?.let { PREFIX + it })
     }
 
-    /** How many titles have pictures made, and how much room they take. */
-    fun usage(ctx: Context): Pair<Int, Long> {
-        val files = dir(ctx).listFiles() ?: return 0 to 0L
-        return files.count { it.name.endsWith(".b.jpg") } to files.sumOf { it.length() }
-    }
+    /** How many titles have pictures made, and how much room they take on the Network Storage. */
+    fun usage(ctx: Context): Pair<Int, Long> = index(ctx).let { all -> all.keys.count { it.endsWith(".b.jpg") } to all.values.sum() }
 
-    /** Every picture made (and every "could not be made"): made again in the background, if they are on. */
+    /** Every picture made (and every "could not be made"): made again in the background, if they are on. Background thread. */
     fun clear(ctx: Context) {
-        dir(ctx).listFiles()?.forEach { it.delete() }
+        val all = NasStore.list(ctx, NasStore.FRAMES) ?: return
+        for (e in all) NasStore.delete(ctx, NasStore.FRAMES, e.name)
+        index(ctx, emptyMap())
         Prefs.of(ctx).edit().remove(UPTO).apply()
         MediaLib.trim()
     }
@@ -98,16 +126,18 @@ object Frames {
 
     /**
      * The pictures of titles that do not need them any more: found since by a film database, or
-     * gone from the library. Run after each lookup.
+     * gone from the library. Run after each lookup. Not before they are two months old: another TV
+     * of the house may still show them.
      */
     fun sweep(ctx: Context): Int {
-        val files = dir(ctx).listFiles() ?: return 0
-        if (files.isEmpty()) return 0
-        val keep = wanting(ctx).map { name(it.key) }.toSet()
-        var gone = 0
-        for (f in files) if (f.name.substringBefore('.') !in keep) { f.delete(); gone++ }
-        if (gone > 0) MediaLib.trim()
-        return gone
+        val all = NasStore.list(ctx, NasStore.FRAMES) ?: return 0
+        val old = System.currentTimeMillis() - 60 * 24 * 3600_000L
+        val keep by lazy { wanting(ctx).map { name(it.key) }.toSet() }
+        val gone = all.filter { it.at in 1 until old && it.name.substringBefore('.') !in keep }
+        for (e in gone) NasStore.delete(ctx, NasStore.FRAMES, e.name)
+        index(ctx, (all - gone.toSet()).filter { it.name.endsWith(".jpg") }.associate { it.name to it.size })
+        if (gone.isNotEmpty()) MediaLib.trim()
+        return gone.size
     }
 
     /**
@@ -121,7 +151,7 @@ object Frames {
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         return when {
             audio.isMusicActive -> "sound playing"
-            TvState.state(ctx) == "watching" -> "an app in front"
+            TvState.state(ctx) == "watching" -> "an app in front" + (TvState.frontApp(ctx)?.let { " ($it)" } ?: "")
             playerOpen(ctx) -> "the player open"
             else -> null
         }
@@ -181,6 +211,8 @@ object Frames {
 
     fun playerEnds(ctx: Context) {
         try { playing(ctx).delete() } catch (e: Exception) { }
+        // the film just left may be gone on with: its small pictures come first
+        if (FilmPreviews.on(ctx)) FrameJob.soon(ctx, 60_000L)
     }
 
     @Volatile var stop = false
@@ -202,6 +234,9 @@ object Frames {
 
     private fun makeAll(ctx: Context): Int {
         stop = false
+        // nowhere to keep them: none are made
+        if (!NasStore.ready(ctx)) return 0
+        look(ctx)
         renew(ctx)
         val started = System.currentTimeMillis()
         val whole = !lookedThrough(ctx)
@@ -209,14 +244,14 @@ object Frames {
         val last = MediaLib.lastFileId(ctx)
         val max = if (whole) Int.MAX_VALUE else 10
         val until = System.currentTimeMillis() + if (whole) 8 * 60_000L else 4 * 60_000L
-        dir(ctx).mkdirs()
+        val none = NasStore.list(ctx, NasStore.FRAMES).orEmpty().mapTo(HashSet()) { it.name }
         var made = 0
         var cut = false
         // the folders once for the run (each read is a JSON parse), not once per title
         val sources = MediaLib.sources(ctx)
         for (t in wanting(ctx)) {
             if (made >= max || stop || System.currentTimeMillis() > until || busy(ctx)) { cut = true; break }
-            if (backdropFile(ctx, t.key).exists()) continue
+            if (backdropName(t.key) in index(ctx)) continue
             val items = MediaLib.items(ctx, t)
             // once the library has been looked through: only the films (and episodes) come since
             if (!whole && items.none { it.id > upto }) continue
@@ -224,10 +259,12 @@ object Frames {
             // a folder not set up on this TV (any more): not this film's fault, nothing kept against it
             if (sources.none { it.id == item.source }) continue
             val mtime = MediaLib.mtime(ctx, item.id)
-            val failed = failedFile(ctx, t.key)
+            val failed = failedName(ctx, t.key)
+            fun note(s: String) = NasStore.write(ctx, NasStore.FRAMES, failed, s.toByteArray())
+            fun forgive() = NasStore.delete(ctx, NasStore.FRAMES, failed)
             var tries = 0
-            if (failed.exists()) {
-                val f = failed.readText().split(' ')
+            if (failed in none) {
+                val f = NasStore.read(ctx, NasStore.FRAMES, failed)?.let { String(it) }.orEmpty().split(' ')
                 val at = f.getOrNull(0)?.toLongOrNull() ?: 0L
                 val was = f.getOrNull(1)?.toLongOrNull() ?: 0L
                 // "trying": a run that ended while at this film (the system stopped it, or the file hung)
@@ -236,12 +273,12 @@ object Frames {
                 if (tries >= 2) tries = 0
             }
             // written before: a file that hangs the reader is left alone after its second try
-            failed.writeText("${System.currentTimeMillis()} $mtime trying ${tries + 1}")
+            if (!note("${System.currentTimeMillis()} $mtime trying ${tries + 1}")) { cut = true; break }
             stoppedByPlayer = false
             val frame = try { grab(ctx, item) } catch (e: Unreachable) {
                 // the NAS cannot be reached now: the rest waits for the next run, no film is blamed
                 android.util.Log.w("OtthonMedia", "frames: ${e.message}")
-                failed.delete()
+                forgive()
                 cut = true
                 break
             } catch (e: Throwable) {
@@ -250,14 +287,16 @@ object Frames {
             }
             if (frame == null) {
                 // a film starting stopped it: not this file's fault
-                if (stoppedByPlayer) failed.delete()
-                else if (!stop) failed.writeText("${System.currentTimeMillis()} $mtime failed")
+                if (stoppedByPlayer) forgive()
+                else if (!stop) note("${System.currentTimeMillis()} $mtime failed")
                 continue
             }
             try {
-                save(backdrop(frame), backdropFile(ctx, t.key))
-                save(poster(frame, t), posterFile(ctx, t.key))
-                failed.delete()
+                val p = save(ctx, poster(frame, t), posterName(t.key))
+                val b = save(ctx, backdrop(frame), backdropName(t.key))
+                if (p == null || b == null) { cut = true; break }
+                index(ctx, index(ctx) + (posterName(t.key) to p) + (backdropName(t.key) to b))
+                forgive()
                 made++
             } finally {
                 frame.recycle()
@@ -273,11 +312,12 @@ object Frames {
         return made
     }
 
-    private fun save(b: Bitmap, f: File) {
-        val tmp = File(f.path + ".tmp")
-        tmp.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        tmp.renameTo(f)
+    /** Its size; null: it could not be kept. */
+    private fun save(ctx: Context, b: Bitmap, name: String): Long? {
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, 85, out)
         b.recycle()
+        return if (NasStore.write(ctx, NasStore.FRAMES, name, out.toByteArray())) out.size().toLong() else null
     }
 
     // ---------- reading a frame ----------
@@ -295,7 +335,6 @@ object Frames {
     private fun renew(ctx: Context) {
         val p = Prefs.of(ctx)
         if (p.getInt("media_frames_gen", 0) >= GEN) return
-        dir(ctx).listFiles()?.forEach { if (it.name.endsWith(".none")) it.delete() }
         p.edit().remove(UPTO).putInt("media_frames_gen", GEN).apply()
     }
 
@@ -305,9 +344,8 @@ object Frames {
         val p = Prefs.of(ctx)
         val run = p.getLong("media_frames_run", 0L)
         val (made, _) = usage(ctx)
-        val failed = dir(ctx).listFiles()?.count { it.name.endsWith(".none") } ?: 0
         val metered = try { (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered } catch (e: Exception) { false }
-        return "$made made, $failed could not be read, " + (if (lookingThrough(ctx)) "looking through the library" else "only new films") +
+        return "$made made, " + (if (lookingThrough(ctx)) "looking through the library" else "only new films") +
             (if (run > 0) ", last made " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(run)) +
                 " (${p.getInt("media_frames_made", 0)})" else ", none made yet") +
             ", job: " + (p.getString("media_frames_job", null) ?: "not started yet") + FrameJob.pending(ctx) +
@@ -412,16 +450,15 @@ object Frames {
     }
 
     /** A picture made here, read for showing (at most [maxW] wide). */
-    fun decode(path: String, maxW: Int): Bitmap? {
-        val f = file(path) ?: return null
-        if (!f.exists()) return null
+    fun decode(ctx: Context, path: String, maxW: Int): Bitmap? {
+        val f = bytes(ctx, path) ?: return null
         var sample = 1
         if (maxW > 0) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.path, bounds)
+            BitmapFactory.decodeByteArray(f, 0, f.size, bounds)
             while (bounds.outWidth / (sample * 2) >= maxW) sample *= 2
         }
-        val b = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inSampleSize = sample }) ?: return null
+        val b = BitmapFactory.decodeByteArray(f, 0, f.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inSampleSize = sample }) ?: return null
         return if (maxW > 0 && b.width > maxW * 1.15f) Bitmap.createScaledBitmap(b, maxW, b.height * maxW / b.width, true).also { if (it !== b) b.recycle() } else b
     }
 }

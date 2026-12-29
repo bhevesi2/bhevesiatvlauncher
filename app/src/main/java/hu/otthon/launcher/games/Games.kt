@@ -15,6 +15,8 @@ import java.util.zip.ZipOutputStream
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
+import hu.otthon.launcher.media.Nas
+import hu.otthon.launcher.media.NasStore
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.ui.label
 
@@ -170,7 +172,7 @@ object Games {
         }
         if (!reached) return list(ctx)
         out.sortBy { it.title.lowercase() }
-        try { File(dir(ctx), "list.json").writeText(JSONArray(out.map { it.toJson() }).toString()) } catch (e: Exception) { }
+        hu.otthon.launcher.base.Keep.text(File(dir(ctx), "list.json"), JSONArray(out.map { it.toJson() }).toString())
         Prefs.of(ctx).edit().putBoolean("games_found", out.isNotEmpty()).putLong("games_scanned", System.currentTimeMillis()).apply()
         return out
     }
@@ -450,39 +452,34 @@ object Games {
 
     // ---------- covers ----------
 
-    /** The cover on the TV: from the NAS, or else Wikipedia's picture of the game. Background thread. */
-    fun cover(ctx: Context, g: Game): File? {
-        val f = File(gameDir(ctx, g), "cover.img")
-        val none = File(gameDir(ctx, g), "cover.none")
-        if (f.exists() && f.length() > 0) return f
-        if (none.exists() && System.currentTimeMillis() - none.lastModified() < 7 * 24 * 3600_000L) return null
+    /** The cover: beside the game on the NAS, or else Wikipedia's picture of the game (then kept on the NAS too). Background thread. */
+    fun cover(ctx: Context, g: Game): ByteArray? {
+        val kept = "${g.id}.img"
+        val none = "${g.id}.none"
         try {
-            if (g.cover != null) {
-                val src = sourceOf(ctx, g)
-                if (src != null) MediaLib.openShare(ctx, src).use { s ->
-                    s.share.openFile(g.cover, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null).use { rf ->
-                        rf.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
-                    }
-                }
-                if (f.exists() && f.length() > 0) return f
-            }
+            if (g.cover != null) sourceOf(ctx, g)?.let { src -> MediaLib.openShare(ctx, src).use { s -> Nas.read(s, g.cover) } }?.takeIf { it.isNotEmpty() }?.let { return it }
+            NasStore.read(ctx, NasStore.COVERS, kept)?.let { return it }
+            if (NasStore.has(ctx, NasStore.COVERS, none) || !asked.add(g.id)) return null
             val url = wikiPicture(g.title)
             if (url != null) {
                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                 c.connectTimeout = 8000
                 c.readTimeout = 15000
                 c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
-                c.inputStream.use { inp -> f.outputStream().use { out -> inp.copyTo(out) } }
-                if (f.length() > 0) return f
+                val b = c.inputStream.use { it.readBytes() }
+                if (b.isNotEmpty()) { asked.remove(g.id); NasStore.later(ctx, NasStore.COVERS, kept, b); return b }
             }
         } catch (e: Exception) {
-            f.delete()
+            asked.remove(g.id)
             android.util.Log.w("OtthonGames", "cover of ${g.title}: $e")
             return null
         }
-        none.writeText("")
+        NasStore.later(ctx, NasStore.COVERS, none, byteArrayOf(0))
         return null
     }
+
+    /** Games Wikipedia had no picture of, since the launcher started. */
+    private val asked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** The picture of the game's English Wikipedia article: "<title> (video game)" first. */
     private fun wikiPicture(title: String): String? {

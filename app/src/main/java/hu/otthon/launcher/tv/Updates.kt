@@ -96,7 +96,7 @@ object Updates {
      * the app's own folder on the shared storage, so the file goes through /data/local/tmp.
      */
     fun installCommand(ctx: Context, apk: File): String {
-        val steps = "cp ${apk.absolutePath} /data/local/tmp/otthon-update.apk && pm install -r /data/local/tmp/otthon-update.apk; " +
+        val steps = "cp ${apk.absolutePath} /data/local/tmp/otthon-update.apk && pm install -r /data/local/tmp/otthon-update.apk && rm -f ${apk.absolutePath}; " +
             "rm -f /data/local/tmp/otthon-update.apk; " +
             // Android leaves the accessibility service unbound after an update even though it is
             // still listed: setting the list again makes it bind (app lock, colour buttons)

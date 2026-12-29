@@ -248,13 +248,23 @@ class VlcPlayerActivity : Activity() {
         try { writer.execute { sharer.execute { try { WatchShare.push(app) } catch (e: Exception) { } } } } catch (e: Exception) { }
     }
 
-    private var lastSave = 0L
+    /** While it plays: to the Network Storage only (see [PlayerActivity]). */
+    private fun sharePlaying() {
+        lastShare = System.currentTimeMillis()
+        val e = engine ?: return
+        val id = item?.takeIf { it.id == loadedId }?.id ?: return
+        val position = e.position
+        val duration = e.duration
+        if (duration <= 0) return
+        val app = applicationContext
+        try { sharer.execute { try { WatchShare.playing(app, id, position, duration) } catch (x: Exception) { } } } catch (x: Exception) { }
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             tick()
             val now = System.currentTimeMillis()
-            if (engine?.playing == true && now - lastSave > 10_000) { lastSave = now; save() }
-            if (engine?.playing == true && now - lastShare > 180_000) share()
+            if (engine?.playing == true && now - lastShare > 60_000) sharePlaying()
             main.postDelayed(this, 500)
         }
     }
@@ -430,6 +440,7 @@ class VlcPlayerActivity : Activity() {
         if (!handedOver) {
             // what this process changed is on file before it ends
             hu.otthon.launcher.base.Prefs.of(this).flush()
+            PlayerLog.end(this)
             android.os.Process.killProcess(android.os.Process.myPid())
         }
     }

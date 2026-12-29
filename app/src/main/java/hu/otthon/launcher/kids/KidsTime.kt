@@ -69,8 +69,12 @@ object KidsTime {
 
     private fun localUsed(ctx: Context): Int {
         val p = Prefs.of(ctx)
-        return if (p.getString("kids_day", "") == today()) p.getInt("kids_used", 0) else 0
+        val kept = if (p.getString("kids_day", "") == today()) p.getInt("kids_used", 0) else 0
+        return maxOf(kept, minutes?.takeIf { it.first == today() }?.second ?: 0)
     }
+
+    /** Today's minutes in memory: on file every fifth only (a switch-off gives back four at most). */
+    @Volatile private var minutes: Pair<String, Int>? = null
 
     /** Reads the "Kids TV" helpers from Home Assistant, at most once a minute (or now with [force]). Blocking. */
     fun refresh(cfg: Config, force: Boolean = false) {
@@ -181,8 +185,9 @@ object KidsTime {
     fun countMinute(ctx: Context, cfg: Config) {
         val p = Prefs.of(ctx)
         val day = today()
-        val used = if (p.getString("kids_day", "") == day) p.getInt("kids_used", 0) else 0
-        p.edit().putString("kids_day", day).putInt("kids_used", used + 1).apply()
+        val used = localUsed(ctx) + 1
+        minutes = day to used
+        if (used == 1 || used % 5 == 0) p.edit().putString("kids_day", day).putInt("kids_used", used).apply()
         if (cfg.haEnabled && haUsed != null) {
             haUsed = (haUsed ?: 0) + 1
             try {

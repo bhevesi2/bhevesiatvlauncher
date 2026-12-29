@@ -2,7 +2,6 @@ package hu.otthon.launcher.media
 
 import android.content.Context
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -20,7 +19,7 @@ import hu.otthon.launcher.base.Prefs
  * the name asked for and its text is about music (an album's must name the artist), so a namesake
  * does not slip in.
  *
- * Kept on the TV (filesDir/musicinfo), so each is fetched once; nothing found is asked again after
+ * Kept on the Network Storage ([NasStore]), so each is fetched once; nothing found is asked again after
  * a week. [prefetch] goes through the whole Music Assistant library in the background once a day,
  * so the stories are there before anyone opens the library. All calls but [cached] on a
  * background thread.
@@ -69,33 +68,48 @@ object MusicInfo {
      * Music Assistant puts an album under "Various Artists" when its files say so, also when every
      * song is by one artist (a missing album artist tag). The songs tell the truth: when most of
      * them are by one artist, the album is shown as that artist's. Kept per album (uri → artist;
-     * "" for a real compilation) in files/musicinfo/album_artists.json.
+     * "" for a real compilation) in album_artists.json, beside the stories.
      */
     private var albumArtists: HashMap<String, String>? = null
 
     fun isVarious(name: String): Boolean = norm(name) in setOf("various artists", "various", "va", "v a", "verschiedene interpreten",
         "diverse", "divers", "vegyes eloadok", "kulonbozo eloadok", "artistes divers", "varios artistas", "artisti vari")
 
-    private fun albumArtistFile(ctx: Context) = File(File(ctx.filesDir, "musicinfo").apply { mkdirs() }, "album_artists.json")
+    private const val ALBUM_ARTISTS = "album_artists.json"
 
     private fun albumArtistMap(ctx: Context): HashMap<String, String> = synchronized(this) {
         albumArtists ?: HashMap<String, String>().also { m ->
-            try {
-                val o = JSONObject(albumArtistFile(ctx).readText())
-                for (k in o.keys()) m[k] = o.optString(k)
-            } catch (e: Exception) { }
+            // the main thread does not read the network: what is known is asked for again later
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return@synchronized m
+            // nor is an empty list taken for the real one while the Network Storage is away
+            if (!NasStore.ready(ctx)) return@synchronized m
+            read(ctx, m)
             albumArtists = m
         }
+    }
+
+    private fun read(ctx: Context, into: HashMap<String, String>) {
+        try {
+            val o = JSONObject(String(NasStore.read(ctx, NasStore.MUSIC, ALBUM_ARTISTS) ?: return))
+            for (k in o.keys()) into[k] = o.optString(k)
+        } catch (e: Exception) { }
     }
 
     /** The real artist of a "Various Artists" album, "" for a real compilation, null if not known yet. */
     fun albumArtist(ctx: Context, uri: String): String? = synchronized(this) { albumArtistMap(ctx)[uri] }
 
-    fun setAlbumArtist(ctx: Context, uri: String, artist: String) = synchronized(this) {
+    fun setAlbumArtist(ctx: Context, uri: String, artist: String) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) Thread({ keepAlbumArtist(ctx, uri, artist) }, "otthon-album-artist").start()
+        else keepAlbumArtist(ctx, uri, artist)
+    }
+
+    private fun keepAlbumArtist(ctx: Context, uri: String, artist: String) = synchronized(this) {
         val m = albumArtistMap(ctx)
+        // not read (the Network Storage is away): nothing may be written over what is there
+        if (albumArtists == null) return@synchronized
         if (m[uri] == artist) return@synchronized
         m[uri] = artist
-        try { albumArtistFile(ctx).writeText(JSONObject(m as Map<*, *>).toString()) } catch (e: Exception) { }
+        NasStore.later(ctx, NasStore.MUSIC, ALBUM_ARTISTS, JSONObject(m as Map<*, *>).toString().toByteArray())
     }
 
     /** The artist of most of [artists] (the songs' artists), if one has at least 70% of them. */
@@ -145,6 +159,8 @@ object MusicInfo {
             try {
                 // the TVs of the house share TheAudioDB's key: when not asked for, each starts at a different time
                 if (!force) Thread.sleep((30_000L..600_000L).random())
+                // nowhere to keep them: not gone through, or the same questions would be asked every day
+                if (!NasStore.ready(app)) throw java.io.IOException("the Network Storage cannot be written")
                 val entry = client.template("{% set p = integration_entities('music_assistant') | select('match', 'media_player') | list %}" +
                     "{{ config_entry_id(p[0]) if p else '' }}").trim()
                 if (entry.isNotBlank()) {
@@ -213,11 +229,10 @@ object MusicInfo {
 
     private fun remember(ctx: Context, key: String, fetch: () -> Info?): Info? {
         synchronized(memory) { if (memory.containsKey(key)) return memory[key] }
-        val dir = File(ctx.filesDir, "musicinfo").apply { mkdirs() }
-        val file = File(dir, Integer.toHexString(key.hashCode()) + "_" + key.length + ".json")
+        val file = Integer.toHexString(key.hashCode()) + "_" + key.length + ".json"
         try {
-            if (file.exists()) {
-                val o = JSONObject(file.readText())
+            NasStore.read(ctx, NasStore.MUSIC, file)?.let { kept ->
+                val o = JSONObject(String(kept))
                 if (o.optString("key") == key) {
                     val miss = o.optBoolean("miss")
                     if (!miss || System.currentTimeMillis() - o.optLong("at") < WEEK) {
@@ -240,7 +255,7 @@ object MusicInfo {
             val o = JSONObject().put("key", key).put("at", System.currentTimeMillis())
             if (info == null) o.put("miss", true)
             else o.put("text", info.text).put("meta", info.meta).put("picture", info.picture ?: "").put("backdrop", info.backdrop ?: "").put("source", info.source)
-            file.writeText(o.toString())
+            NasStore.later(ctx, NasStore.MUSIC, file, o.toString().toByteArray())
         } catch (e: Exception) { }
         return info
     }

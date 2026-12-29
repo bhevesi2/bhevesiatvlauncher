@@ -77,8 +77,14 @@ object BuiltIn {
         } catch (e: Exception) { }
     }
 
+    @Volatile private var told = ""
+
     /** What the player is doing, for the settings page (written by the player's process). */
     fun status(ctx: Context, s: JSONObject) {
+        // asked for every five seconds, written only when something changed
+        val text = s.toString()
+        if (text == told) return
+        told = text
         try {
             val f = File(ctx.filesDir, STATUS)
             val tmp = File(ctx.filesDir, "$STATUS.tmp")

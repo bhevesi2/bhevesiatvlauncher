@@ -190,8 +190,18 @@ object CrashLog {
     fun note(e: Throwable, where: String? = null) {
         android.util.Log.w("OtthonCrash", "caught and carried on" + (where?.let { " ($it)" } ?: ""), e)
         if (!installed && !::app.isInitialized) return
+        // the same trouble again and again is written down once an hour, not each time
+        val what = where + e.javaClass.name + e.stackTrace.firstOrNull()
+        synchronized(noted) {
+            val now = System.currentTimeMillis()
+            if (now - (noted[what] ?: 0L) in 0 until 3600_000L) return
+            if (noted.size > 100) noted.clear()
+            noted[what] = now
+        }
         try { append("caught", (where?.let { "$it\n" } ?: "") + describe(Thread.currentThread(), e)) } catch (x: Throwable) { }
     }
+
+    private val noted = HashMap<String, Long>()
 
     private fun stamp(): String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ENGLISH).format(java.util.Date())
 
