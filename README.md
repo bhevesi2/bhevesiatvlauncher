@@ -671,7 +671,7 @@ of players. The one connected last is used until then.
   It reads the server's `sky` command, and works with servers before 1.15 too. With the low
   performance tier or without animations the pictures stand still between two presses.
 - **Radio** (`RadioPage`, with Magnus; Music Assistant keeps its covers) is a receiver of the late
-  seventies: brushed aluminium with a scale lit in amber (`RadioView`). What is on the air in the chosen town stands at its frequency; the stations of a country
+  seventies: brushed aluminium with a warmly lit scale (`RadioView`). What is on the air in the chosen town stands at its frequency; the stations of a country
   or of the whole world stand at their place on the earth, from west to east. Left and right turn to the
   next station, OK plays it on the chosen player (OK again stops it), hold OK for the favourites, more
   about the station, or another player. Down leads to the favourites as keys. The buttons above choose the
