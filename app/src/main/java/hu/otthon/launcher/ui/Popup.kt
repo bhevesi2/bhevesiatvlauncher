@@ -68,6 +68,17 @@ object Popup {
         first?.requestFocus()
     }
 
+    /** Something to read; OK or Back closes it. */
+    fun read(act: Activity, title: String, text: String) {
+        val (d, panel, _) = shell(act, title, 560f)
+        panel.addView(act.label(text, 13f, C.TEXT2).apply { setPadding(act.dp(4f), 0, act.dp(4f), 0); setLineSpacing(0f, 1.2f) })
+        val close = RowView(act, "Close")
+        close.setOnClickListener { d.dismiss() }
+        panel.addView(close, LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(12f) })
+        d.show()
+        close.requestFocus()
+    }
+
     /**
      * A line of text. A password ([secret]: by default when the title says so) is shown as dots.
      * The keyboard goes away when the typing is done, and the panel moves up above it meanwhile.

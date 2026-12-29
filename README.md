@@ -654,6 +654,14 @@ of players. The one connected last is used until then.
   Where everything stands is worked out in `core/Discover.kt`, so it can be tested without a screen.
   It reads the server's `sky` command, and works with servers before 1.15 too. With the low
   performance tier or without animations the pictures stand still between two presses.
+- **Radio** (`RadioPage`, with Magnus; Music Assistant keeps its covers) is an old set with a lit scale
+  (`RadioView`). What is on the air in the chosen town stands at its frequency; the stations of a country
+  or of the whole world stand at their place on the earth, from west to east. Left and right turn to the
+  next station, OK plays it on the chosen player (OK again stops it), hold OK for the favourites, more
+  about the station, or another player. Down leads to the favourites as keys. The buttons above choose the
+  band, the town or the genre, search by name, and show the same stations as a list (`StationList`).
+  The scale is worked out in `core/Radio.kt`. The frequencies need a server from 1.18 on; with an older
+  one the scale begins with the country's stations. Stations and logos are kept in memory only.
 - **Now playing** (`NowPage`) is made to be read from the sofa: the artist's wide photo over the whole screen
   (or the cover, blurred), the cover large at the bottom left, the song in large letters, the
   file's quality (e.g. FLAC · 96 kHz · 24 bit) and with Magnus also what happens to it on the way
