@@ -113,6 +113,8 @@ class SettingsActivity : PanelActivity() {
     }
 
     internal val roots = listOf("Home screen and look", "Films", "Music", "Photos", "Games", "Smart home", "Kids profile", "Remote", "Storage", "System and about")
+    private val icons = listOf(R.drawable.ic_home, R.drawable.ic_film, R.drawable.ic_music, R.drawable.ic_picture, R.drawable.ic_gamepad,
+        R.drawable.ic_bulb, R.drawable.ic_person, R.drawable.ic_tv_gear, R.drawable.ic_folder, R.drawable.ic_gear)
     /** The menu's headings, each over the entry it stands above. */
     private val groups = mapOf(0 to "Screen", 1 to "Content", 5 to "At home", 7 to "This TV")
 
@@ -123,18 +125,24 @@ class SettingsActivity : PanelActivity() {
         val frame = PanelFrame(this, "Settings")
         head = frame.head
         backdrop = frame.backdrop
-        frame.veil.setBackgroundColor(PanelFrame.DARKER)
+        frame.veil.setBackgroundColor(PanelFrame.DARKEST)
         veil = frame.veil
         frame.useLeft(true, 250f)
         val nav = frame.left
         nav.setPadding(0, dp(2f), 0, 0)
         roots.forEachIndexed { i, s ->
             groups[i]?.let { g ->
-                nav.addView(label(g, 12f, C.LIGHT, bold = true), LinearLayout.LayoutParams(-1, -2).apply {
-                    leftMargin = dp(10f); topMargin = dp(if (i == 0) 6f else 11f); bottomMargin = dp(3f)
+                // a heading is not an entry: small and grey, with a line beside it
+                val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+                line.addView(label(g, 12f, C.TEXT3).apply { includeFontPadding = false })
+                line.addView(View(this).apply { setBackgroundColor(0x2EFFFFFF) }, LinearLayout.LayoutParams(0, dp(1f), 1f).apply { leftMargin = dp(10f) })
+                nav.addView(line, LinearLayout.LayoutParams(-1, -2).apply {
+                    leftMargin = dp(10f); topMargin = dp(if (i == 0) 6f else 13f); bottomMargin = dp(4f)
                 })
             }
-            val v = label(s, 14f, C.TEXT2).apply {
+            val v = label(s, 14f, C.TEXT).apply {
+                setCompoundDrawables(getDrawable(icons[i])!!.mutate().apply { setBounds(0, 0, dp(17f), dp(17f)) }, null, null, null)
+                compoundDrawablePadding = dp(11f)
                 id = View.generateViewId()
                 isFocusable = true
                 isClickable = true
@@ -364,7 +372,8 @@ class SettingsActivity : PanelActivity() {
                 i == chosen -> rounded(0x1FFFFFFF, dp(Look.R_SMALL).toFloat())
                 else -> null
             }
-            v.setTextColor(if (f) C.DARK else if (i == chosen) C.TEXT else C.TEXT2)
+            v.setTextColor(if (f) C.DARK else C.TEXT)
+            v.compoundDrawables[0]?.setTint(if (f) C.DARK else if (i == chosen) C.TEXT else C.TEXT2)
         }
     }
 

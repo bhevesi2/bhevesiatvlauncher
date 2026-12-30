@@ -30,6 +30,7 @@ import hu.otthon.launcher.photos.Photos
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.ui.HeadButton
+import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.PageHead
 import hu.otthon.launcher.ui.pill
@@ -127,6 +128,8 @@ class PhotosActivity : Activity() {
         }, FrameLayout.LayoutParams(-1, dp(440f), Gravity.BOTTOM))
 
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = true }
+        // the cursor glides between the buttons; the pictures have a frame of their own
+        FocusGlide.install(page)
         val head = PageHead(this, intent.getStringExtra("name") ?: "Photos")
         status = head.status
         if (!kids || albumId != null) head.add(pill("Slideshow")).setOnClickListener { slideshow() }
