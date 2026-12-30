@@ -29,6 +29,13 @@ class SliderRow(
     private val valueView = ctx.label("", 11f, C.TEXT3)
     private val bar = Bar(ctx)
 
+    /** See [RowView.large]. */
+    fun large() {
+        titleView.textSize = 14f
+        valueView.textSize = 13f
+        setPadding(context.dp(13f), context.dp(10f), context.dp(14f), context.dp(10f))
+    }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -112,6 +119,12 @@ class SegmentRow(
         private set
     private val titleView = ctx.label(title, 12f, C.TEXT)
     private val segments = ArrayList<TextView>()
+
+    /** See [RowView.large]. */
+    fun large() {
+        titleView.textSize = 14f
+        setPadding(context.dp(13f), context.dp(6f), context.dp(8f), context.dp(6f))
+    }
 
     init {
         orientation = HORIZONTAL

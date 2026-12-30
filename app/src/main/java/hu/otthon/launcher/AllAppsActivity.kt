@@ -16,6 +16,7 @@ import hu.otthon.launcher.apps.FavStore
 import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.core.Lang
+import hu.otthon.launcher.ui.HeadButton
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.PanelFrame
 import hu.otthon.launcher.ui.Popup
@@ -23,9 +24,9 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 
 /**
- * Every installed app, on a page of its own. The folders come first; an app
- * in a folder is shown only inside it. OK on a folder opens it on the same page (Back returns to
- * all the apps). Hold OK on an app: favourites, folders; on a folder: favourites, rename, delete.
+ * Every installed app, on a page of its own: the favourites first, as on the home screen, then
+ * the folders, then the rest by name; an app in a folder is shown only inside it. OK on a folder
+ * opens it on the same page (Back returns to all the apps); Search narrows the list by name. Hold OK on an app: favourites, folders; on a folder: favourites, rename, delete.
  */
 class AllAppsActivity : PanelActivity() {
 
@@ -33,6 +34,8 @@ class AllAppsActivity : PanelActivity() {
     private lateinit var list: LinearLayout
     private lateinit var scroll: ColScroller
     private lateinit var cfg: Config
+    private lateinit var search: HeadButton
+    private lateinit var more: HeadButton
     private val columns = 6
     private var apps: List<AppEntry> = emptyList()
     /** The folder shown, or null for all the apps. */
@@ -42,6 +45,8 @@ class AllAppsActivity : PanelActivity() {
         super.onCreate(savedInstanceState)
         cfg = Config.load(this)
         frame = PanelFrame(this, "All apps", "Hold OK: favorites and folders")
+        search = frame.head.search { askSearch() }
+        more = frame.head.more { listOf("Arrange the folders" to { arrange() }) }
 
         // The side padding lives inside the scroller, so a zoomed tile at the edge is never cut.
         scroll = ColScroller(this).apply {
@@ -69,70 +74,107 @@ class AllAppsActivity : PanelActivity() {
     /** One cell of the grid: a tile and its name under it. */
     private class Item(val app: AppEntry?, val folder: Folders.Folder?)
 
+    /** What the list is narrowed to, by name; empty: everything. */
+    private var query = ""
+
+    /** The page's parts, each with its heading: the favourites, the folders, the rest; an open folder or a search is one part. */
+    private fun sections(folders: List<Folders.Folder>, folder: Folders.Folder?): List<Pair<String, List<Item>>> {
+        fun app(pkg: String) = apps.firstOrNull { it.pkg == pkg }?.let { Item(it, null) }
+        if (query.isNotEmpty()) {
+            fun fits(s: String) = fold(s).contains(fold(query))
+            return listOf("Results for “$query” · " to (folders.filter { fits(it.name) }.map { Item(null, it) } + apps.filter { fits(it.label) }.map { Item(it, null) }))
+                .map { (name, items) -> name + items.size to items }
+        }
+        if (folder != null) return listOf("" to folder.apps.mapNotNull { app(it) })
+        val favs = FavStore.get(this, cfg)
+        val first = favs.mapNotNull { t -> if (Folders.isToken(t)) folders.firstOrNull { it.id == Folders.idOf(t) }?.let { Item(null, it) } else app(t) }
+        val inFolders = folders.flatMap { it.apps }.toHashSet()
+        val rest = apps.filter { it.pkg !in inFolders && it.pkg !in favs }.map { Item(it, null) }
+        val other = folders.filter { Folders.token(it.id) !in favs }.map { Item(null, it) }
+        return listOf("Favorites" to first, "Folders" to other, (if (first.isEmpty() && other.isEmpty()) "" else "Other apps") to rest).filter { it.second.isNotEmpty() }
+    }
+
+    /** Without accents and capitals: "fajl" finds "Fájlkezelő". */
+    private fun fold(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+
     /** Builds the grid again; focus goes to [focusKey] (a package or a folder token) when it is there. */
     private fun build(focusKey: String? = null) {
         val folders = Folders.all(this)
         val folder = openFolder?.let { id -> folders.firstOrNull { it.id == id } }
         if (openFolder != null && folder == null) openFolder = null
         frame.titleView.text = Lang.tr(folder?.name ?: "All apps")
-        val items: List<Item> = if (folder != null) {
-            folder.apps.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }.map { Item(it, null) }
-        } else {
-            val inFolders = folders.flatMap { it.apps }.toHashSet()
-            folders.map { Item(null, it) } + apps.filter { it.pkg !in inFolders }.map { Item(it, null) }
-        }
+        search.on = query.isNotEmpty()
+        more.visibility = if (folders.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
-        var row: LinearLayout? = null
         var focusTo: View? = null
         var first: View? = null
-        items.forEachIndexed { i, item ->
-            if (i % columns == 0) {
-                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-                row = r
-                val lp = LinearLayout.LayoutParams(-1, -2)
-                if (i > 0) lp.topMargin = dp(14f)
-                list.addView(r, lp)
-            }
-            val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
-            val tile: View
-            val name: String
-            val key: String
-            if (item.folder != null) {
-                val f = item.folder
-                tile = FolderTile(this, f, f.apps.mapNotNull { p -> apps.firstOrNull { it.pkg == p } })
-                tile.setOnClickListener { openFolder = f.id; build() }
-                tile.setOnLongClickListener { folderMenu(f); true }
-                name = f.name
-                key = Folders.token(f.id)
-            } else {
-                val app = item.app!!
-                tile = AppTile(this, app)
-                tile.setOnClickListener { if (!Apps.launch(this, app.pkg)) toast("Can't open ${app.label}") }
-                tile.setOnLongClickListener { menu(app); true }
-                name = app.label
-                key = app.pkg
-            }
-            if (first == null) first = tile
-            if (key == focusKey) focusTo = tile
-            cell.addView(tile, LinearLayout.LayoutParams(-1, dp(76f)))
-            cell.addView(label(name, 10f, C.TEXT2).apply {
-                maxLines = 1
-                setPadding(dp(2f), dp(6f), 0, 0)
+        for ((name, items) in sections(folders, folder)) {
+            if (name.isNotEmpty()) list.addView(label(name, 15f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = if (list.childCount > 0) dp(20f) else 0; bottomMargin = dp(12f)
             })
-            val lp = LinearLayout.LayoutParams(0, -2, 1f)
-            if (i % columns > 0) lp.leftMargin = dp(12f)
-            row!!.addView(cell, lp)
-        }
-        val rem = items.size % columns
-        if (rem > 0) {
-            for (k in rem until columns) {
-                row!!.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(12f) })
+            items.chunked(columns).forEachIndexed { line, some ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+                for (k in 0 until columns) {
+                    val lp = LinearLayout.LayoutParams(0, -2, 1f).apply { if (k > 0) leftMargin = dp(12f) }
+                    val item = some.getOrNull(k)
+                    if (item == null) { row.addView(View(this), lp.apply { height = 1 }); continue }
+                    val tile = tile(item)
+                    if (first == null) first = tile
+                    if (focusKey != null && focusTo == null && keyOf(item) == focusKey) focusTo = tile
+                    row.addView(cell(tile, item), lp)
+                }
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (line > 0) topMargin = dp(12f) })
             }
         }
-        if (items.isEmpty()) {
-            list.addView(label(if (folder != null) "This folder is empty. Hold OK on an app and choose Add to folder." else "No apps", 12f, C.TEXT2))
+        if (first == null) list.addView(label(when {
+            folder != null -> "This folder is empty. Hold OK on an app and choose Add to folder."
+            query.isNotEmpty() -> "No app with this name"
+            else -> "No apps"
+        }, 13f, C.TEXT2))
+        (focusTo ?: first ?: search).requestFocus()
+    }
+
+    private fun keyOf(item: Item) = item.folder?.let { Folders.token(it.id) } ?: item.app!!.pkg
+
+    private fun tile(item: Item): View {
+        val f = item.folder
+        if (f != null) return FolderTile(this, f, f.apps.mapNotNull { p -> apps.firstOrNull { it.pkg == p } }).apply {
+            setOnClickListener { openFolder(f.id) }
+            setOnLongClickListener { folderMenu(f); true }
         }
-        (focusTo ?: first)?.requestFocus()
+        val app = item.app!!
+        return AppTile(this, app).apply {
+            setOnClickListener { if (!Apps.launch(this@AllAppsActivity, app.pkg)) toast("Can't open ${app.label}") }
+            setOnLongClickListener { menu(app); true }
+        }
+    }
+
+    /** The tile says its name itself; under it once more only when the favourites have theirs too (Settings › Favorites row). */
+    private fun cell(tile: View, item: Item): View {
+        val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        cell.addView(tile, LinearLayout.LayoutParams(-1, dp(76f)))
+        if (cfg.appNames && item.app?.banner != null) cell.addView(label(item.app.label, 12f, C.TEXT2).apply { maxLines = 2; setPadding(dp(2f), dp(6f), 0, 0) })
+        return cell
+    }
+
+    private fun openFolder(id: String) {
+        openFolder = id
+        query = ""
+        build()
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun askSearch() = Popup.text(this, "Search", query, "Name of the app") { v ->
+        query = v
+        openFolder = null
+        build()
+        scroll.scrollTo(0, 0)
+    }
+
+    /** The folders by name; one opens its own menu. */
+    private fun arrange() {
+        val folders = Folders.all(this)
+        Popup.menu(this, Lang.tr("Arrange the folders"), folders.map { it.name }) { i -> folderMenu(folders[i]) }
     }
 
     // ---------- menus ----------
@@ -151,6 +193,7 @@ class AllAppsActivity : PanelActivity() {
                     if (isFav) favs.remove(app.pkg) else favs.add(app.pkg)
                     FavStore.set(this, favs)
                     toast(if (isFav) "Removed from favorites" else "Added to favorites")
+                    build(app.pkg)
                 }
                 "Add to folder", "Move to another folder" -> chooseFolder(app, inFolder?.id)
                 "Take out of the folder" -> {
@@ -188,11 +231,12 @@ class AllAppsActivity : PanelActivity() {
         val items = listOf("Open", if (isFav) "Remove from favorites" else "Add to favorites", "Rename", "Delete folder")
         Popup.menu(this, f.name, items) { which ->
             when (which) {
-                0 -> { openFolder = f.id; build() }
+                0 -> openFolder(f.id)
                 1 -> {
                     if (isFav) favs.remove(token) else favs.add(token)
                     FavStore.set(this, favs)
                     toast(if (isFav) "Removed from favorites" else "Added to favorites")
+                    build(token)
                 }
                 2 -> Popup.text(this, "Rename", f.name, "Name of the folder") { name ->
                     Folders.rename(this, f.id, name)
@@ -209,6 +253,7 @@ class AllAppsActivity : PanelActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_SEARCH) { askSearch(); return true }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             (currentFocus as? AppTile)?.let { menu(it.app); return true }
             (currentFocus as? FolderTile)?.let { folderMenu(it.folder); return true }
@@ -219,6 +264,7 @@ class AllAppsActivity : PanelActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // inside a folder, Back returns to all the apps (to the folder's tile)
+        if (query.isNotEmpty()) { query = ""; build(); return }
         val f = openFolder
         if (f != null) {
             openFolder = null

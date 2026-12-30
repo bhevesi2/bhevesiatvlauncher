@@ -371,4 +371,17 @@ class CoreTest {
         assertEquals(6, Loudness.weights(6).size)
         assertEquals(5, Loudness.sampleTimes(100 * 60_000L).size)
     }
+
+    /** Minutes in Hungarian words. */
+    @Test
+    fun minutesInWords() {
+        Lang.set("hu")
+        try {
+            assertEquals("még 57 perc", Lang.tr("57 min left"))
+            assertEquals("még 1 óra 5 perc", Lang.tr("65 min left"))
+            assertEquals("még 2 óra", Lang.tr("120 min left"))
+            assertEquals("1 óra 40 perc", Lang.tr("1h 40m"))
+            assertEquals("45 perc", Lang.tr("0h 45m"))
+        } finally { Lang.set("en") }
+    }
 }

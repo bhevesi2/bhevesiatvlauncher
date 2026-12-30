@@ -52,7 +52,7 @@ class AppTile(ctx: Context, val app: AppEntry) : FrameLayout(ctx) {
             col.addView(ImageView(ctx).apply { setImageDrawable(app.icon) }, LinearLayout.LayoutParams(ctx.dp(28f), ctx.dp(28f)))
             col.addView(ctx.label(app.label, 10f, C.TEXT, bold = true).apply {
                 setPadding(ctx.dp(4f), ctx.dp(5f), ctx.dp(4f), 0)
-                maxLines = 1
+                maxLines = 2
                 gravity = Gravity.CENTER
             })
             addView(col, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))

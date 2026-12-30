@@ -137,6 +137,8 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     /** All that moves when the page opens. */
     val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     val titleView: TextView get() = head.titleView
+    /** The dark over the background; a page that changes the background makes it lighter. */
+    val veil = View(act).apply { setBackgroundColor(0xC70B0C10.toInt()) }
 
     companion object {
         /** The side padding inside [panel], so a grown tile at the edge is never cut. */
@@ -145,7 +147,7 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
 
     init {
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(act).apply { setBackgroundColor(0xC70B0C10.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(veil, FrameLayout.LayoutParams(-1, -1))
         FocusGlide.install(page)
         if (hint != null) head.status.text = hint
         page.addView(head, head.place())

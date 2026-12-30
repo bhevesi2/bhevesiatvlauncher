@@ -396,6 +396,9 @@ object MediaLib {
         else -> " AND f.source IN (" + only.joinToString(",") { "?" } + ") "
     }
 
+    /** The one to play next of a title's [items]: begun, else the first not watched, else the first. */
+    fun next(items: List<Item>): Int = items.indexOfFirst { it.position > 0 && !it.watched }.takeIf { it >= 0 } ?: items.indexOfFirst { !it.watched }.takeIf { it >= 0 } ?: 0
+
     /** The files of a title: a film's file(s), or a series' episodes in order; [only] as in [titles]. */
     fun items(ctx: Context, t: Title, only: Set<String>? = null): List<Item> {
         val db = Db.of(ctx).readableDatabase

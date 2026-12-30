@@ -22,29 +22,28 @@ Az aláíró kulcs nincs a repóban: a GitHub-build a repó titkaiból veszi (`S
 Everything is edited on the TV: the quick settings (the gear) open the launcher settings.
 Entities are chosen from a searchable list loaded from Home Assistant.
 
-The menu follows what one wants to do, the most used first:
+The menu has four groups; what is set once, if ever, is one level down:
 
-| Entry | What is in it |
-|---|---|
-| Home screen | Buttons in the corners, favorites row, status bar, quick actions, Now playing card, inputs, recommendations; tiles (Standard/Live) and clock |
-| Appearance | Background pictures, darkening, motion, little visitors, Christmas, language |
-| Kids profile | Switch to it, profiles (names, pictures, PIN), allowed apps, app lock, time |
-| Smart home | Home Assistant connection, dashboard, cameras and pop-ups, Today panel, notifications, quick settings lights |
-| Media | Film library, music stories, games |
-| Remote | Colour buttons, gear button, volume buttons |
-| System | Updates, Home button, ADB, memory tier, error log, shortcuts |
-| About | Version, sources |
+| Group | Entry | What is in it |
+|---|---|---|
+| Screen | Home screen and look | Wallpapers, darkening, favorites row, corner buttons, quick actions, status bar, clock and weather, recommendations; Rarely needed: Now playing and Continue cards, tiles (Standard/Live), inputs, wallpapers from a network folder, motion, OLED, animals, Christmas |
+| Content | Films, Music, Photos, Games | What each of them reads and how it shows |
+| At home | Smart home | Home Assistant connection, dashboard, cameras and pop-ups, Today panel, notifications, quick settings lights |
+| | Kids profile | Switch to it, profiles (names, pictures, PIN), allowed apps, app lock, time |
+| This TV | Remote | Colour buttons, gear button, volume buttons |
+| | Storage | Every folder the launcher reads |
+| | System and about | Updates, Home button, ADB, memory tier, language, error log, shortcuts, version, sources |
 
-How the panel works: ▶ from the menu goes to the page's first row, ▲ ▼ stop at either end of a
+How the page works: ▶ from the menu goes to the page's first row, ▲ ▼ stop at either end of a
 column instead of jumping over to the other one, ◀ goes back to the menu; a row with an arrow
 opens a page one level down; up to four choices are a
 row of segments changed with ◀ ▶, more open a page of their own with the chosen one marked. What
-the row under the cursor is for shows at the bottom of the panel. In every list (favorites,
+the row under the cursor is for shows at the bottom of the page. In every list (favorites,
 statuses, quick actions, cameras, allowed apps, dashboard sections, corner buttons) OK on an item
 shows what can be done with it; Move picks it up, ▲ ▼ carry it, OK puts it down and Back puts it
 back. Rarely needed, technical rows are under Advanced, closed. The home screen also opens the
-settings straight at a page: `page` (home, look, kids, smart, media, remote, system, about) and
-`sub` (buttons, favorites, status, scenes, nowplaying, inputs, reco, ha, dashboard, today, notify,
+settings straight at a page: `page` (home, media, music, photos, games, smart, kids, remote, storage, system; look and about still find their rows) and
+`sub` (buttons, favorites, status, scenes, nowplaying, inputs, reco, clock, rare, ha, dashboard, today, notify,
 cameras, qlights, kidsapps) as intent extras.
 
 On the home screen itself, Hold OK on a corner button, the status bar or a quick action opens a
@@ -163,7 +162,7 @@ OK on the gear button shows the log, so a TV without ADB or Home Assistant can s
 
 ## Language
 
-English by default; Settings › Appearance › Language switches the launcher to Hungarian
+English by default; Settings › System and about › Language switches the launcher to Hungarian
 (`"language": "hu"` in config.json). The texts are written in English in the code; `Lang.kt` holds
 their Hungarian, whole texts and patterns for texts with names and numbers in them. Every text
 view the launcher makes (`label`) translates what is set on it, so a new English text simply
@@ -203,7 +202,7 @@ zone is playing or paused; the panel is also under Settings › Home screen › 
 
 ## Folders and moving favourites
 
-On the All apps screen, Hold OK on an app › Add to folder puts it into a folder (an existing one or
+All apps shows the favorites, the folders and the other apps; Search finds one by name. Hold OK on an app › Add to folder puts it into a folder (an existing one or
 a new one, named on the TV's keyboard). Folders come first on that screen; an app in a folder is
 listed only inside it (OK on the folder opens it, Back returns). Hold OK on a folder: add it to the
 favourites, rename it, delete it (its apps stay). On the favourites row a folder opens its apps in a
@@ -242,12 +241,14 @@ pictures on the NAS (see "What is kept where"). The folders are looked through a
 is opened (or from Settings).
 
 The library: the chosen title's backdrop behind its data; rows of posters (Continue watching,
-Recently added, Films, Series, the larger genres); search by title, actor or genre. Where there
+Recently added, the larger genres); the films, the series and the collections each have a tab with a
+grid of their own; search by title, actor or genre. Where there
 is memory to spare the posters turn in space (cover-flow: the focused one comes forward, the ones
 beside it turn in; the other rows dim) and the backdrop drifts. "Library Update" at the top looks through the folders. The 3D effects can be switched off in Settings › Library.
 At the top the film left off last (or the newest) is offered with its own buttons. Filter narrows by
 genre, picture, length and what is not watched yet, and sorts; "What to watch?" picks a few by the
-time there is; films of one collection have a card together.
+time there is; films of one collection have a card together. The home screen has a card for the title begun last
+(`continue_card`): OK plays it on, hold OK opens its page.
 OK on a poster opens the title's page: play, continue, from the start, mark as watched, Soundtrack;
 its drawn title from TMDB, the cast with faces, similar titles of the library; a series shows its
 seasons and episodes. The library behind it is not seen and cannot take the cursor.
@@ -349,7 +350,8 @@ asked again after a restart.
 
 The music button opens the library of Music Assistant or Magnus in the film library's look: the chosen album's,
 artist's or playlist's picture fills the screen behind its name, kind, year, genre and story; the
-covers below in rows that turn in space (the same 3D effects switch, Settings › Library). The story
+covers below in rows that turn in space (the same 3D effects switch, Settings › Library). The albums
+have no such picture: seven covers to a line, with Magnus their genres and the order above them. The story
 and the pictures come from TheAudioDB (its free shared key: biographies, artist photos and wide
 pictures) and Wikipedia (English first, Hungarian only where there is no English; a page is taken only
 if its title is the name and its text is about music). Kept on the NAS in `.meta\music`;
@@ -440,7 +442,7 @@ cheat).
 
 ## Répakaland (easter egg)
 
-Settings › About: press OK on the version number seven times. A small platform game of the
+Settings › System and about: press OK on the version number seven times. A small platform game of the
 launcher's own: the bunny of the home screen's little visitors hops through three levels to its
 burrow, throwing carrots (picked up on the way) at the foxes, the wolves and the bears. The bears
 carry a rifle and climb up and down their ladders; a fox or a wolf goes with one carrot or a jump
@@ -476,7 +478,7 @@ right corner opens Home Assistant's dashboard.
 
 ## Wallpapers from the NAS
 
-Settings › Background › Wallpapers from a network folder: a Windows (SMB) share, e.g.
+Settings › Home screen and look › Rarely needed › Wallpapers from a network folder: a Windows (SMB) share, e.g.
 `\\192.168.2.2\NAS\Wallpapers` (computer, share, folder, user, password; the password stays
 in the TV's config.json like the Home Assistant token). The picture set "Wallpapers (NAS)" then
 shows whatever is in that folder (and two levels of subfolders): the launcher looks again every
@@ -485,12 +487,12 @@ and drops pictures that left the folder. A word in a picture's name or folder gi
 the day — hajnal / dawn / sunrise / reggel, nappal / day, alkony / dusk / sunset / este, éjszaka /
 night — and others suit any time; karácsony / christmas / xmas / advent pictures are used in
 Christmas mode instead of the Christmas illustrations. The pictures of a part of the day take
-turns every hour; Settings › Background › Next wallpaper skips to the next one (any photo set).
+turns every hour; Settings › Home screen and look › Next wallpaper skips to the next one (any photo set).
 Read with smbj (+ Bouncy Castle for NTLM's MD4).
 
 ## Design: Standard and Live
 
-Settings › Background › Design › Home screen chooses between two looks of the home screen.
+Settings › Home screen and look › Rarely needed › Tiles chooses between two looks of the home screen.
 **Standard** keeps the apps' own banners as favourite tiles. **Live** makes the tiles taller
 (about 4:3) and shows on each what the app recommends right now (from Android TV's
 recommendation channels and Continue watching), with the app's banner as a small badge in the
@@ -533,8 +535,8 @@ Settings › Home screen › Clock and weather: digital or analog (`clock`), 24 
 top (`clock_position`: `left`/`center`), and the weather off, in the status bar or large beside the
 clock (`weather_chip`, `weather_place`: `bar`/`clock`).
 
-The status bar is full (name and value) or compact (icon and value; `status_style`:
-`full`/`compact`). The top right corner never runs into the clock: when the full statuses do not
+The status bar is short (numbers without their name, words with it), full (always name and value) or
+compact (icon and value; `status_style`: `short`/`full`/`compact`). The top right corner never runs into the clock: when the full statuses do not
 fit beside it, the bar turns compact by itself, and if that is still too wide the last statuses
 step aside until the screen is built again. In the settings' lists (statuses, quick actions,
 cameras, to-do lists, dashboard items) each entity shows its current value, read from Home
@@ -551,7 +553,7 @@ folders (on the NAS and the USB drives), the wallpapers' folder and the games' f
 NAS. OK on a folder: look inside, check it, change its path or its user and password, rename,
 remove. A new password can be given to every folder on the same NAS with the same user in one go.
 Each folder is still kept where its part keeps it (the library's list, `nas` in `config.json`,
-the games' setting); the Media and Appearance pages link here.
+the games' setting); the pages that use them link here.
 
 The file manager (Settings › Storage › Open the file manager, or Look inside on a folder) only
 looks: folders open, the library's films play, pictures show full screen (◀ ▶ step through the
@@ -603,14 +605,14 @@ really scrolls, and only in the direction it scrolls.
 
 ## Little visitors
 
-Settings › Appearance › Bears and bunnies (Off / A few / Lots) lets a few drawn bears and bunnies
+Settings › Home screen and look › Rarely needed › Bears and bunnies (Off / A few / Lots) lets a few drawn bears and bunnies
 live on the home screen. They walk along the tops of the tiles, chips and buttons and rest now
 and then. Bunnies hop from tile to tile, stop for a carrot, and jump up when the tile under them
 gets focus. Bears waddle, wave, step across small gaps and, to reach another row, set up a
 ladder, climb it and pack it away. They are drawn about thirty times a second and stop whenever
 the home screen is covered.
 
-Settings › Appearance › Christmas swaps them for reindeer with red collars and little bells
+Settings › Home screen and look › Rarely needed › Christmas swaps them for reindeer with red collars and little bells
 (at least a few, even with Bears and bunnies off). They trot along the tiles, leap across gaps
 and nibble at the frost now and then. Every minute or two Santa's sleigh, loaded with presents
 and pulled by two pairs of reindeer, flies across the screen and leaves a trail of gold dust;

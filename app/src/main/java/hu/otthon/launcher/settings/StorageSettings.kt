@@ -38,7 +38,7 @@ class StorageSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     row(name, Lang.tr(pl.use.word) + (if (pl.smb && pl.src.user.isNotBlank()) "  ·  " + pl.src.user else "")) { placeMenu(pl) }
                     note(when (pl.use) {
                         Storage.Use.LIBRARY -> "A folder of the film library."
-                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Appearance › Wallpapers)."
+                        Storage.Use.WALLPAPERS -> "The wallpapers' folder (Home screen and look › Rarely needed)."
                         Storage.Use.GAMES -> "The games' folder."
                     })
                 }

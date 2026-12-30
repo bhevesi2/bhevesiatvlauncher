@@ -11,13 +11,14 @@ import hu.otthon.launcher.core.Release
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.Updates
 
-/** About: the version and the updates. */
+/** About: the version and the updates, the last rows of the system's page. */
 class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = aboutPage()
 
     fun aboutPage() {
         with(ui) {
             val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+            section("About")
             inlineNote("A clean home screen for this TV. No ads, no tracking.")
             // seven presses on the version: Répakaland, the bunny's game
             var presses = 0

@@ -4,7 +4,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The launcher's language: English (the default) or Hungarian, chosen in Settings › Appearance.
+ * The launcher's language: English (the default) or Hungarian, chosen in Settings › System and about.
  * The texts are written in English in the code; [tr] gives the Hungarian of a whole text, or of
  * a text with names and numbers in it ([rules]). Every TextView made with [label] is an [LText],
  * which translates whatever is set on it, so the screens need no changes of their own.
@@ -68,7 +68,7 @@ object Lang {
         "The TV mixes the channels itself" to "A TV maga keveri le a csatornákat",
         "Surround in stereo" to "Térhang két hangfalon",
         "How 5.1 and 7.1 sound reaches two speakers when it is decoded on the TV." to "Így szól az 5.1-es és 7.1-es hang két hangfalon, ha a TV-n dekódoljuk.",
-        "Collections" to "Filmsorozatok",
+        "Collections" to "Gyűjtemények",
         "Continue on any TV" to "Folytatás bármelyik TV-n",
         "Where a film was left and what has been seen, shared through the Network Storage." to "Hol tartasz és mit láttál már: a TV-k a hálózati tárhelyen osztják meg.",
         "Dark background" to "Sötét háttér",
@@ -161,6 +161,29 @@ object Lang {
         "The subtitle could not be downloaded." to "A feliratot nem sikerült letölteni.",
         "Timing" to "Időzítés",
         "Too many questions to OpenSubtitles: try again in a minute." to "Túl sok kérés ment az OpenSubtitlesnek, próbáld újra egy perc múlva.",
+        "Home screen and look" to "Kezdőképernyő és megjelenés",
+        "System and about" to "Rendszer és névjegy",
+        "Screen" to "Képernyő",
+        "Content" to "Tartalom",
+        "This TV" to "Ez a TV",
+        "Rarely needed" to "Ritkán kell",
+        "cards, tiles, motion, animals" to "kártyák, csempék, mozgás, állatkák",
+        "Now playing and Continue cards, inputs, live tiles, wallpapers from a network folder, animations, OLED, animals." to "Most szól és Folytatás kártya, bemenetek, élő csempék, háttérképek hálózati mappából, animációk, OLED, állatkák.",
+        "Cards and tiles" to "Kártyák és csempék",
+        "Continue card" to "Folytatás kártya",
+        "The film or series you began last, beside the Now playing card. OK plays it on, hold OK opens its page." to "Az utoljára elkezdett film vagy sorozat a Most szól kártya mellett. OK: folytatás, hosszú OK: az adatlapja.",
+        "Short" to "Rövid",
+        "Short: numbers without a name, words with it. Full: always name and value. Compact: icon and value." to "Rövid: a számok név nélkül, a szavak névvel. Teljes: mindig név és érték. Tömör: ikon és érték.",
+        "Offer" to "Ajánlat",
+        "Other apps" to "Többi app",
+        "No app with this name" to "Nincs ilyen nevű app",
+        "Name of the app" to "Az app neve",
+        "Arrange the folders" to "Mappák rendezése",
+        "Lists" to "Listák",
+        "By artist" to "Előadó szerint",
+        "By year" to "Év szerint",
+        "Most played first" to "Legtöbbet hallgatott elöl",
+        "The wallpapers' folder (Home screen and look › Rarely needed)." to "A háttérképek mappája (Kezdőképernyő és megjelenés › Ritkán kell).",
         "What to watch?" to "Mit nézzünk ma?",
         "What would you like to hear?" to "Mit szeretnél hallani?",
         "Wish" to "Kívánság",
@@ -1112,7 +1135,6 @@ object Lang {
         "Browse the folders; nothing is changed or deleted." to "A mappák böngészése; semmi nem változik és nem törlődik.",
         "USB drives" to "USB-meghajtók",
         "A folder of the film library." to "A médiatár egyik mappája.",
-        "The wallpapers' folder (Appearance › Wallpapers)." to "A háttérképek mappája (Megjelenés › Háttérképek).",
         "The games' folder." to "A játékok mappája.",
         "Films and series" to "Filmek és sorozatok",
         "Added. The TV must allow the launcher to read all files (done over ADB)." to "Hozzáadva. A TV-nek engedélyeznie kell, hogy a launcher minden fájlt olvasson (ez ADB-n történik).",
@@ -1171,7 +1193,6 @@ object Lang {
         "Beside the clock" to "Az óra mellett",
         "Status bar: small, at the top right. Beside the clock: large." to "Állapotsor: kicsiben, jobb felül. Az óra mellett: nagyban.",
         "Compact" to "Tömör",
-        "Full: name and value. Compact: icon and value." to "Teljes: név és érték. Tömör: ikon és érték.",
         "In the status bar" to "Az állapotsorban",
         "Where the weather shows is set with the clock: Home screen › Clock and weather." to "Hogy hol látszik az időjárás, az órával együtt állítható: Kezdőképernyő › Óra és időjárás.",
         "App names under the tiles" to "Appnevek a csempék alatt",
@@ -1450,9 +1471,13 @@ object Lang {
         "bicycle" to "Kerékpár", "motorcycle" to "Motor", "bird" to "Madár", "package" to "Csomag",
     )
 
+    /** Minutes in words: "57 perc", "1 óra 5 perc". */
+    private fun time(m: Int) = listOf(if (m >= 60) "${m / 60} óra" else "", if (m % 60 > 0 || m < 60) "${m % 60} perc" else "").filter { it.isNotEmpty() }.joinToString(" ")
+
     /** Texts with something in them: whole-text patterns, the parts in brackets kept. */
     private val rules: List<Pair<Regex, (List<String>) -> String>> = listOf(
-        Regex("(\\d+) min left") to { g -> "még ${g[1]} perc" },
+        Regex("(\\d+) min left") to { g -> "még " + time(g[1].toInt()) },
+        Regex("(\\d+)h (\\d+)m") to { g -> time(g[1].toInt() * 60 + g[2].toInt()) },
         Regex("up to (\\d+) min") to { g -> "legfeljebb ${g[1]} perc" },
         Regex("(\\d+) of (\\d+)") to { g -> "${g[1]} / ${g[2]}" },
         Regex("(\\d+) partly") to { g -> "${g[1]} részben" },

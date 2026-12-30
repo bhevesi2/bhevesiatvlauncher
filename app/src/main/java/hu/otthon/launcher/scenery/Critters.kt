@@ -18,7 +18,7 @@ import hu.otthon.launcher.base.LowRam
  * Little bears and bunnies that live on the home screen: they walk along the top edges of the
  * tiles, chips and buttons and rest now and then. Bunnies hop from tile to tile and sometimes
  * stop for a carrot; bears step across small gaps and, to reach another row, set up a ladder,
- * climb it and pack it away. Purely for fun; switched on in Settings › Appearance.
+ * climb it and pack it away. Purely for fun; switched on in Settings › Home screen and look › Rarely needed.
  *
  * [platforms] lists the views they may stand on; it is asked again every couple of seconds.
  *

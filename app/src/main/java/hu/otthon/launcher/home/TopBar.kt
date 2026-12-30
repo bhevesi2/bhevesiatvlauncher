@@ -83,6 +83,8 @@ class TopBar(h: HomeActivity) : HomePart(h) {
 
     /** Statuses with icons and values only: chosen in the settings, or when the full ones do not fit. */
     internal var chipsCompact = false
+    /** Numbers without their name (their icon tells), words with it. */
+    internal var chipsShort = false
 
     internal val chipStates = HashMap<String, org.json.JSONObject>()
 
@@ -92,8 +94,8 @@ class TopBar(h: HomeActivity) : HomePart(h) {
         with(h) {
             val s = chipStates[item.entity]
             return when {
-                s == null -> if (chipsCompact || item.label.isBlank()) "–" else "${item.label} –"
-                chipsCompact -> Fmt.value(item.entity, s)
+                s == null -> if (chipsCompact || chipsShort || item.label.isBlank()) "–" else "${item.label} –"
+                chipsCompact || (chipsShort && s.optString("state").toDoubleOrNull() != null) -> Fmt.value(item.entity, s)
                 else -> Fmt.chip(item, s)
             }
     }
