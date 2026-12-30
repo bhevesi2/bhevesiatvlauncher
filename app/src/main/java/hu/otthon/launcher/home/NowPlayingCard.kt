@@ -33,7 +33,7 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 
-/** The now playing card: what plays where (Magnus, Music Assistant, a media player), its cover and progress, play and pause. */
+/** The now playing card: what plays where (Magnus, Music Assistant, a media player), its cover and progress, play and pause. Closed it is the cover ([OpeningCard]). */
 class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     internal var npPicture: String? = null
 
@@ -57,10 +57,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
 
     private fun buildNowPlayingUnguarded() {
         with(h) {
-            npCard = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9f), dp(9f), dp(11f), dp(9f))
+            val card = OpeningCard(this)
+            npCard = card.apply {
                 background = Look.surface(h, dp(Look.R_TILE).toFloat())
                 visibility = View.GONE
                 // OK plays or pauses; holding OK opens the Music panel with every zone
@@ -71,7 +69,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 Glow.on(this, dp(Look.R_TILE).toFloat())
                 setOnFocusChangeListener { v, f ->
                     paintNowPlaying(f)
-                    Glow.move(v, f, 1.04f)
+                    Look.grow(v, f, 1.04f)
+                    card.open(f)
                 }
                 setOnClickListener { togglePlay() }
                 setOnLongClickListener {
@@ -91,7 +90,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 clipToOutline = true
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             }
-            npCard.addView(npCover, LinearLayout.LayoutParams(dp(48f), dp(48f)))
+            val details = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11f), 0, dp(11f), 0) }
             npLabel = label("", 10f, C.TEXT3)
             npTitle = label("", 14f, C.TEXT, bold = true).apply { maxLines = 1; setPadding(0, dp(2f), 0, 0) }
@@ -101,7 +100,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             npProgress = View(this).apply { background = rounded(C.TEXT, dp(1f).toFloat()) }
             npProgressTrack.addView(npProgress, FrameLayout.LayoutParams(0, dp(2f)))
             col.addView(npProgressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2f)).apply { topMargin = dp(6f) })
-            npCard.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            details.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             npButton = ImageView(this).apply {
                 // only shows the state now: the whole card is the button
                 setImageResource(R.drawable.ic_pause)
@@ -110,7 +109,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 background = rounded(0x33FFFFFF, dp(16f).toFloat())
                 setColorFilter(C.TEXT)
             }
-            npCard.addView(npButton, LinearLayout.LayoutParams(dp(32f), dp(32f)))
+            details.addView(npButton, LinearLayout.LayoutParams(dp(32f), dp(32f)))
+            card.fill(npCover, 54f, 54f, details)
     }
     }
 

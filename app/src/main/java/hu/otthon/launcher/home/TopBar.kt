@@ -21,9 +21,11 @@ import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.lovelace.Lovelace
 import hu.otthon.launcher.LovelaceActivity
 import hu.otthon.launcher.R
+import hu.otthon.launcher.ui.Tone
 import hu.otthon.launcher.ui.chip
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
+import hu.otthon.launcher.ui.rounded
 import hu.otthon.launcher.ui.weatherIcon
 
 /** The top of the home screen: the clock and date, the status chips with their live values, fitting them beside the clock, the names under the buttons. */
@@ -262,6 +264,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
                 h.kidsCtl.updateKids(force = false)
             }
             backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
+            if (Tone.follow(this, cfg)) hint.background = rounded(C.FOCUS_FILL, dp(6f).toFloat())
             // OLED: shift static content by a few pixels every minute (an LCD needs none of it)
             val shifts = arrayOf(0 to 0, 2 to 1, -1 to 2, -2 to -1, 1 to -2, 2 to -1, -1 to -1)
             shiftIndex = if (cfg.pixelShift) (shiftIndex + 1) % shifts.size else 0

@@ -310,7 +310,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         val on = when (band) { AIR -> air; HOME -> home; WORLD -> world; else -> other }
         for (p in listOf(air, home, world, other)) if (!p.isFocused)
             // the open band keeps a light edge, as the tabs do
-            p.background = if (p === on) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.WARM)
+            p.background = if (p === on) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.LIGHT)
                 else rounded(0x1FFFFFFF, context.dp(Look.R_TILE).toFloat())
     }
 

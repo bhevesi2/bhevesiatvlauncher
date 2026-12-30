@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.widget.FrameLayout
@@ -37,7 +39,7 @@ class AppTile(ctx: Context, val app: AppEntry) : FrameLayout(ctx) {
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         background = glass
         FocusGlide.shape(this, radius, 0f)
-        FocusGlide.glow(this)
+        FocusGlide.glow(this, AppColors.of(app))
         val banner = app.banner
         if (banner != null) {
             addView(ImageView(ctx).apply {
@@ -88,10 +90,22 @@ object AppColors {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, w, h)
         d.draw(Canvas(bmp))
-        val px = IntArray(w * h)
-        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        return vivid(bmp) ?: NEUTRAL
+    }
+
+    /** The most vivid colour of a picture (a recommendation's); null for a grey one. */
+    fun of(picture: Bitmap): Int? = try {
+        vivid(Bitmap.createBitmap(40, 22, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawBitmap(picture, null, Rect(0, 0, it.width, it.height), Paint(Paint.FILTER_BITMAP_FLAG))
+        })
+    } catch (e: Exception) { null }
+
+    /** Reads and recycles the small picture [bmp]. */
+    private fun vivid(bmp: Bitmap): Int? {
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
         bmp.recycle()
-        return Vivid.of(px) ?: NEUTRAL
+        return Vivid.of(px)
     }
 }
 

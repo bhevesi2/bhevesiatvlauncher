@@ -47,7 +47,7 @@ fun Context.chip(iconRes: Int, text: String): TextView = label(text, 12f, C.TEXT
     setPadding(0, 0, 0, 0)
 }
 
-/** Focusable pill button: dark glass, lit warm when focused. */
+/** Focusable pill button: dark glass, lit white when focused. */
 fun Context.pill(text: String, iconRes: Int?, glow: Boolean = false, onClick: () -> Unit): TextView {
     val ctx = this
     return label(text, 12f, C.TEXT, bold = true).apply {

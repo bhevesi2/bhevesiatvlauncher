@@ -131,7 +131,7 @@ class MediaActivity : Activity() {
 
         // the rows are drawn only in their own area: scrolled up, they pass under the title and the story, not over them
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = true }
-        head = PageHead(this, "Library")
+        head = PageHead(this, "Library", time = false)
         for ((i, name) in listOf("Offer", "Films", "Series", "Collections").withIndex()) tabs.add(head.tab(name) { openTab(i) }.apply { visibility = View.GONE })
         status = head.status
         // the music that a film stopped: on again with one button

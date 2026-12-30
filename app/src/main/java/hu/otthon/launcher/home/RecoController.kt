@@ -350,7 +350,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 }
                 if (!rows.isNullOrEmpty()) feedLive(rows)
                 if (rows.isNullOrEmpty()) reco.showEmpty()
-                else reco.show(rows)
+                else reco.show(rows, ::glowOf)
                 showMoreHint()
                 if (expanded && currentFocus?.let { isInside(it, recoBox) } != true) reco.firstFocusable?.requestFocus()
             }
@@ -397,8 +397,11 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 recoLoading = false
                 if (!h.kidsCtl.kidsOn) return@run
                 kidsHome.reco.visibility = if (rows.isNullOrEmpty()) View.GONE else View.VISIBLE
-                if (!rows.isNullOrEmpty()) kidsHome.reco.show(rows)
+                if (!rows.isNullOrEmpty()) kidsHome.reco.show(rows, ::glowOf)
             }
     }
     }
+
+    /** The colour of the app a card belongs to; null when the app is not here. */
+    private fun glowOf(pkg: String): Int? = AppColors.known(pkg) ?: Apps.one(h, pkg)?.let { AppColors.of(it) }
 }

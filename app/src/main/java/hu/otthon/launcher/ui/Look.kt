@@ -9,9 +9,9 @@ object C {
     const val TEXT = 0xFFF5F3EE.toInt()
     const val TEXT2 = 0xFFE4E1DA.toInt()
     const val TEXT3 = 0xFFC9C6BE.toInt()
-    /** Text and icons on the warm fill. */
-    const val DARK = 0xFF1C1006.toInt()
-    const val DARK2 = 0xFF4B3411.toInt()
+    /** Text and icons on the lit fill. */
+    const val DARK = 0xFF16130F.toInt()
+    const val DARK2 = 0xFF47423A.toInt()
     const val GLASS = 0x8C0A0A0E.toInt()
     const val GLASS_SOFT = 0x730A0A0E.toInt()
     const val PANEL = 0xE60E0F13.toInt()
@@ -19,20 +19,21 @@ object C {
     const val ROW = 0x12FFFFFF
     const val BORDER = 0x1FFFFFFF
     /**
-     * The one cursor of the launcher, in the light of a radio's scale: a filled control is lit
-     * from [FOCUS_TOP] to [FOCUS_LOW] ([FOCUS_FILL]: the same in one colour, for drawings), a
-     * picture has a frame and a glow in [WARM]. The open tab is marked with it too.
+     * The one cursor of the launcher, white in the colour temperature of the time of day ([Tone]):
+     * a filled control is lit from [FOCUS_TOP] to [FOCUS_LOW] ([FOCUS_FILL]: the same in one
+     * colour, for drawings), a picture has a frame and a glow in [LIGHT]. The open tab is marked
+     * with it too. An app's card glows in the app's own colour instead.
      */
-    const val FOCUS_TOP = 0xFFFFF0C2.toInt()
-    const val FOCUS_LOW = 0xFFF7C76C.toInt()
-    const val FOCUS_FILL = 0xFFFBDB97.toInt()
-    const val WARM = 0xFFFFBE55.toInt()
+    val FOCUS_TOP get() = Tone.now.top
+    val FOCUS_LOW get() = Tone.now.low
+    val FOCUS_FILL get() = Tone.now.fill
+    val LIGHT get() = Tone.now.light
     const val ON = 0xFF9FE1CB.toInt()
 }
 
 /**
  * The look of the home screen's controls, in the manner of Google TV: round icon buttons, pills
- * and a status capsule, all on the same dark frosted glass; the focused one is lit warm (the
+ * and a status capsule, all on the same dark frosted glass; the focused one is lit white (the
  * gliding cursor) and grows a little.
  */
 object Look {
@@ -59,12 +60,12 @@ object Look {
     fun pillRadius(ctx: Context): Float = ctx.dp(if (round) 24f else R_TILE).toFloat()
     const val R_PANEL = 12f
 
-    /** A lit control: the warm fill of the cursor. */
-    fun warm(radius: Float): GradientDrawable =
+    /** A lit control: the white fill of the cursor. */
+    fun lit(radius: Float): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(C.FOCUS_TOP, C.FOCUS_LOW)).apply { cornerRadius = radius }
 
     /** The frame of a picture under the cursor, for pages without a gliding one ([FocusGlide]). */
-    fun frame(ctx: Context, radius: Float): GradientDrawable = rounded(0, radius, ctx.dp(3f), C.WARM)
+    fun frame(ctx: Context, radius: Float): GradientDrawable = rounded(0, radius, ctx.dp(3f), C.LIGHT)
 
     /** Controls on the background: dark glass, no frame (a frame on everything looks busy). */
     fun surface(ctx: Context, radius: Float): GradientDrawable = rounded(SURFACE_SOLID, radius)

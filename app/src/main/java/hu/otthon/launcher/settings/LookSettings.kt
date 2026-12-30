@@ -8,6 +8,7 @@ import hu.otthon.launcher.storage.NasWallpapers
 import hu.otthon.launcher.core.Phase
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Schema
+import hu.otthon.launcher.ui.Tone
 import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.SliderRow
@@ -35,10 +36,12 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 row("Next wallpaper") {
                     Backgrounds.next(this)
                     backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
+                    peek()
                 }
             }
             add(SliderRow(this, "Darkening", cfg.dim, 0f, 0.9f, 0.05f, { "${Math.round(it * 100)}%" }) { v ->
                 backdrop.setDim(v)
+                peek()
                 ConfigStore.edit(this) { Schema.dim.put(it, v) }
             })
     }
@@ -53,6 +56,8 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
             add(SegmentRow(this, "Preview", listOf("Auto", "Dawn", "Day", "Dusk", "Night"), if (previewed == null) 0 else phases.indexOf(previewed) + 1) { i ->
                 Prefs.setPhaseOverride(this, if (i == 0) null else phases[i - 1])
                 backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
+                Tone.follow(this, cfg)
+                peek()
             })
             note("A preview lasts 10 minutes, then the picture follows the sun again.")
             section("Motion")

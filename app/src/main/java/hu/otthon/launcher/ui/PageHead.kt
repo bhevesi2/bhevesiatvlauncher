@@ -16,9 +16,9 @@ import hu.otthon.launcher.core.Lang
 /**
  * The one header of every page: the page's name and its tabs on the left; on the right, always in
  * this order, what belongs to the page, search, filter, the three dots (what is seldom needed) and
- * the clock. A page shows only those it has, the ones it has are always at the same place.
+ * the clock ([time] false: none). A page shows only those it has, always at the same place.
  */
-class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
+class PageHead(private val act: Activity, title: String, time: Boolean = true) : LinearLayout(act) {
     companion object {
         /** The page's side margin, the header's distance from the top and its height, in dp. */
         const val SIDE = 48f
@@ -33,7 +33,8 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
     private val own = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
     private val tools = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
     private val clock = act.label("", 16f, C.TEXT, light = true)
-    private var clockFormat = Lang.dtf(if (Config.load(act).clock24) "HH:mm" else "h:mm")
+    private val cfg = Config.load(act)
+    private var clockFormat = Lang.dtf(if (cfg.clock24) "HH:mm" else "h:mm")
     /** The clock follows a setting changed on the page itself. */
     fun clock24(on: Boolean) { clockFormat = Lang.dtf(if (on) "HH:mm" else "h:mm"); tick() }
     private val tabs = ArrayList<Tab>()
@@ -50,7 +51,7 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
         addView(status, LayoutParams(-2, -2).apply { rightMargin = act.dp(12f) })
         addView(own)
         addView(tools)
-        addView(clock, LayoutParams(-2, -2).apply { leftMargin = act.dp(10f) })
+        if (time) addView(clock, LayoutParams(-2, -2).apply { leftMargin = act.dp(10f) })
         tick()
     }
 
@@ -63,7 +64,9 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
 
     private val beat = Runnable { tick() }
 
+    /** Every minute: the clock, and the cursor's white by the time of day. */
     fun tick() {
+        Tone.follow(act, cfg)
         clock.text = java.time.ZonedDateTime.now().format(clockFormat)
         removeCallbacks(beat)
         if (isAttachedToWindow) postDelayed(beat, 60_000L - System.currentTimeMillis() % 60_000L)
@@ -78,7 +81,7 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
     private inner class Tab(text: String) : LText(act) {
         var on = false
             set(v) { field = v; paint() }
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WARM }
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG)
 
         init {
             this.text = text
@@ -105,6 +108,7 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
             super.onDraw(c)
             if (!on || isFocused) return
             val h = act.dp(2f).toFloat()
+            line.color = C.LIGHT
             c.drawRoundRect(paddingLeft.toFloat(), height - 3 * h, (width - paddingRight).toFloat(), height - 2 * h, h, h, line)
         }
     }
@@ -149,9 +153,9 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
     }
 }
 
-/** An icon button of the header; [on]: a warm dot says that it is at work (a filter is set). */
+/** An icon button of the header; [on]: a dot says that it is at work (a filter is set). */
 class HeadButton(private val act: Activity, icon: Int, name: String) : ImageView(act) {
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.WARM }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.LIGHT }
     var on = false
         set(v) { field = v; invalidate() }
 
@@ -176,7 +180,7 @@ class HeadButton(private val act: Activity, icon: Int, name: String) : ImageView
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         if (!on) return
-        dot.color = if (isFocused) C.DARK else C.WARM
+        dot.color = if (isFocused) C.DARK else C.LIGHT
         val r = act.dp(3f).toFloat()
         c.drawCircle(width - r * 2.6f, r * 2.6f, r, dot)
     }

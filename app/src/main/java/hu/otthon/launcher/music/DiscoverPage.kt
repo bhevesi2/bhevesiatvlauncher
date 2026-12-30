@@ -104,7 +104,7 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
 
     private fun paint() = pills.forEachIndexed { i, p ->
         // the open view keeps a light edge, as the tabs do
-        if (!p.isFocused) p.background = if (i == chosen) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.WARM)
+        if (!p.isFocused) p.background = if (i == chosen) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.LIGHT)
             else Look.surface(context, context.dp(Look.R_TILE).toFloat())
     }
 

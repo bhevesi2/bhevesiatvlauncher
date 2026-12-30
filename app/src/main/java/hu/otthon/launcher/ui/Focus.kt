@@ -30,17 +30,17 @@ import hu.otthon.launcher.base.Motion
 
 /**
  * The home screen's cursor on a control that is not a picture (a round button, a pill, the status
- * capsule, the music card): the warm fill with a soft glow around it, the control growing a
+ * capsule, the music card): the white fill with a soft glow around it, the control growing a
  * little, its neighbours stepping aside.
  */
 object Glow {
     fun on(v: View, radius: Float) {
         FocusGlide.shape(v, radius, 0f)
-        FocusGlide.glow(v, C.WARM, frame = false)
+        FocusGlide.glow(v, frame = false)
     }
 
     /** The background of a control while it has focus. */
-    fun lit(radius: Float): Drawable = Look.warm(radius)
+    fun lit(radius: Float): Drawable = Look.lit(radius)
 
     /** The grow and the neighbours' step aside, as on the app row. */
     fun move(v: View, focused: Boolean, by: Float = Look.GROW) {
@@ -76,18 +76,21 @@ object Neighbors {
 }
 
 /**
- * The focus cursor. One warm light per screen glides from the control that had focus to the
+ * The focus cursor. One white light per screen glides from the control that had focus to the
  * one that has it now, instead of each control lighting up on its own. It is painted as part
  * of the host's background, so it lies under the controls: a focused control only makes its
  * own background transparent and its text dark (see [fill]).
  */
 class FocusGlide private constructor(private val host: View) {
     private class Shape(val radius: Float, val outset: Float) {
-        /** 0: the warm fill. Otherwise the cursor is a soft glow of this colour around the control. */
-        var glow = 0
+        /** The cursor is a soft glow around the control instead of the white fill. */
+        var glows = false
+        /** The glow's own colour; null: the white of the time of day. */
+        var own: Int? = null
+        val glow: Int get() = if (glows) own ?: C.LIGHT else 0
         /** At Christmas, the string of fairy lights around it (the pictures); false: the plain glow. */
         var lights = true
-        /** A warm frame around it, inside the glow (the pictures). */
+        /** A white frame around it, inside the glow (the pictures that are not an app's card). */
         var frame = false
     }
 
@@ -115,10 +118,14 @@ class FocusGlide private constructor(private val host: View) {
             0xFFFF3B30.toInt(), 0xFFFFC52E.toInt(), 0xFF34C759.toInt(), 0xFF3D8BFF.toInt(), 0xFFFF8A1F.toInt()
         )
 
-        /** Makes the cursor a soft glow of [color] around [v] instead of the warm fill under it. */
-        fun glow(v: View, color: Int = C.WARM, lights: Boolean = true, frame: Boolean = true) {
+        /**
+         * Makes the cursor a soft glow around [v] instead of the white fill under it. With a
+         * [color] of its own (an app's card) there is only the glow, without the white frame.
+         */
+        fun glow(v: View, color: Int? = null, lights: Boolean = true, frame: Boolean = color == null) {
             shapes[v]?.let {
-                it.glow = color
+                it.glows = true
+                it.own = color
                 it.lights = lights
                 it.frame = frame
             }
@@ -161,19 +168,21 @@ class FocusGlide private constructor(private val host: View) {
             return false
         }
 
-        /** Background of a focused control: nothing under a cursor, the warm fill otherwise. */
+        /** Background of a focused control: nothing under a cursor, the white fill otherwise. */
         fun fill(v: View, radius: Float): Drawable =
-            if (covers(v)) rounded(Color.TRANSPARENT, radius) else Look.warm(radius)
+            if (covers(v)) rounded(Color.TRANSPARENT, radius) else Look.lit(radius)
     }
 
-    /** The warm fill, one unit high; moved and stretched onto the cursor for every drawing. */
-    private val fillShader = LinearGradient(0f, 0f, 0f, 1f, C.FOCUS_TOP, C.FOCUS_LOW, Shader.TileMode.CLAMP)
+    /** The white fill, one unit high; moved and stretched onto the cursor for every drawing. */
+    private var fillTone = Tone.now
+    private var fillShader = shaderOf(fillTone)
     private val fillMatrix = Matrix()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = fillShader }
+
+    private fun shaderOf(t: Tone) = LinearGradient(0f, 0f, 0f, 1f, t.top, t.low, Shader.TileMode.CLAMP)
     private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = host.resources.displayMetrics.density * 3.5f
-        color = C.WARM
     }
     private val frameRect = RectF()
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -498,6 +507,7 @@ class FocusGlide private constructor(private val host: View) {
                     val o = framePaint.strokeWidth / 2 - dens * 0.5f
                     frameRect.set(now)
                     frameRect.inset(-o, -o)
+                    framePaint.color = C.LIGHT
                     framePaint.alpha = (nowGlow * fade * 255).toInt()
                     canvas.drawRoundRect(frameRect, nowRadius + o, nowRadius + o, framePaint)
                 }
@@ -506,6 +516,11 @@ class FocusGlide private constructor(private val host: View) {
             if (nowGlow < 1f) {
                 val save = canvas.save()
                 if (clipped) canvas.clipRect(clip)
+                if (fillTone != Tone.now) {
+                    fillTone = Tone.now
+                    fillShader = shaderOf(fillTone)
+                    paint.shader = fillShader
+                }
                 fillMatrix.setScale(1f, now.height())
                 fillMatrix.postTranslate(0f, now.top)
                 fillShader.setLocalMatrix(fillMatrix)
