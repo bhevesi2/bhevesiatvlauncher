@@ -455,8 +455,8 @@ class MusicTest {
         assertNull(station(a))
         press(a, KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(1, asked.count { it.optString("op") == "play" })
-        // down to the keys of the favourites, back to the scale
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        // down over the panel to the keys of the favourites, back to the scale
+        repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_DOWN) }
         assertEquals("Jazzy", station(a))
         assertTrue(dial(a)!!.back())
         assertFalse(dial(a)!!.back())
@@ -469,7 +469,7 @@ class MusicTest {
         val (c, a) = radio()
         until("the scale") { dial(a)?.strip?.spots?.size == 3 }
         fun under() = dial(a)!!.strip.spots.firstOrNull { it.key == dial(a)!!.under }?.name
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_DOWN) }
         // on the air under another address
         repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
         assertEquals("Kossuth", under())
@@ -485,6 +485,30 @@ class MusicTest {
         repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
         press(a, KeyEvent.KEYCODE_DPAD_CENTER)
         until("the world's scale") { !dial(a)!!.strip.air && under() == "Oslo" }
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun thePanelOfTheRadio() {
+        internet = true
+        val (c, a) = radio()
+        until("the scale") { dial(a)?.strip?.spots?.size == 3 }
+        repeat(3) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        // the heart first; it is about the station under the needle, and plays nothing
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("it is kept") { asked.any { it.optString("op") == "radio-keep" } }
+        assertEquals("http://r/Kossuth", last("radio-keep").getJSONObject("station").optString("url"))
+        assertTrue(asked.none { it.optString("op") == "play" })
+        // the switch: to the internet and back, and the cursor stays on it
+        repeat(3) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the internet") { !dial(a)!!.strip.air && dial(a)!!.strip.spots.isNotEmpty() }
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the air") { dial(a)!!.strip.air }
+        assertTrue(dial(a)!!.part >= 0)
+        assertTrue(dial(a)!!.back())
+        assertFalse(dial(a)!!.back())
         c.pause().stop().destroy()
     }
 
