@@ -47,17 +47,14 @@ object Look {
     const val IMAGE_GROW = 1.06f
 
     /**
-     * Corner radii, in dp: list rows and small parts; controls, tiles and pictures; panels.
+     * Corner radii, in dp: list rows and small parts; tiles and pictures; panels.
      * Small and the same everywhere, so nothing looks soft or bubbly next to anything else.
      */
     const val R_SMALL = 6f
     const val R_TILE = 8f
 
-    /** Round pills and capsules, to go with the expanding corner buttons (from the settings). */
-    @Volatile var round = false
-
-    /** The corner radius of a pill or capsule: fully round with the expanding buttons. */
-    fun pillRadius(ctx: Context): Float = ctx.dp(if (round) 24f else R_TILE).toFloat()
+    /** The corner radius of everything that is a button, a tab, a chip or a capsule: fully round. */
+    fun pillRadius(ctx: Context): Float = ctx.dp(30f).toFloat()
     const val R_PANEL = 12f
 
     /** A lit control: the white fill of the cursor. */
@@ -70,8 +67,12 @@ object Look {
     /** Controls on the background: dark glass, no frame (a frame on everything looks busy). */
     fun surface(ctx: Context, radius: Float): GradientDrawable = rounded(SURFACE_SOLID, radius)
 
-    /** A little denser than the old framed glass, since it has no edge any more. */
-    const val SURFACE_SOLID = 0x8C0B0D12.toInt()
+    /** One of several buttons, the [chosen] one with a light edge. */
+    fun choice(ctx: Context, chosen: Boolean): GradientDrawable =
+        if (chosen) rounded(SURFACE_SOLID, pillRadius(ctx), ctx.dp(2f), C.LIGHT) else surface(ctx, pillRadius(ctx))
+
+    /** Grey glass: dark enough on a bright photo, and its edge still seen on a black page. */
+    const val SURFACE_SOLID = 0xA6262A33.toInt()
 
     /** Every floating panel: settings, quick settings, pop-ups, pickers. */
     fun panel(ctx: Context): GradientDrawable = rounded(C.PANEL, ctx.dp(R_PANEL).toFloat())

@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
@@ -74,19 +75,19 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
         // the words above and below stay readable over whatever moves there
         addView(View(ctx).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xD9070817.toInt(), 0x00070817)) }, LayoutParams(-1, ctx.dp(84f)))
         addView(shade, LayoutParams(-1, ctx.dp(120f), Gravity.BOTTOM))
-        val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(ctx.dp(44f), ctx.dp(26f), ctx.dp(44f), 0) }
+        val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(ctx.dp(Edge.SIDE), ctx.dp(Edge.TOP), ctx.dp(Edge.SIDE), 0) }
         NAMES.forEachIndexed { i, n ->
             val p = ctx.pill(n, null) { choose(i); view?.requestFocus() }
             val painted = p.onFocusChangeListener
             p.setOnFocusChangeListener { v, f -> painted?.onFocusChange(v, f); if (!f) paint() }
             pills.add(p)
-            head.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = ctx.dp(6f) })
+            head.addView(p, LinearLayout.LayoutParams(-2, ctx.dp(Edge.HEAD)).apply { if (i > 0) leftMargin = ctx.dp(6f) })
         }
-        head.addView(filter, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(18f) })
+        head.addView(filter, LinearLayout.LayoutParams(-2, ctx.dp(Edge.HEAD)).apply { leftMargin = ctx.dp(18f) })
         head.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         head.addView(corner)
         clipChildren = false
-        addView(head, LayoutParams(-1, ctx.dp(66f)))
+        addView(head, LayoutParams(-1, ctx.dp(Edge.TOP + Edge.HEAD)))
         // the page hides the screen's own cursor: the buttons have one here
         FocusGlide.install(head)
         addView(message, LayoutParams(-2, -2, Gravity.CENTER))
@@ -95,7 +96,7 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
         words.addView(under, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(5f) })
         low.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
         low.addView(hint, LinearLayout.LayoutParams(ctx.dp(330f), -2).apply { leftMargin = ctx.dp(24f) })
-        addView(low, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(ctx.dp(44f), 0, ctx.dp(44f), ctx.dp(26f)) })
+        addView(low, LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(ctx.dp(Edge.SIDE), 0, ctx.dp(Edge.SIDE), ctx.dp(Edge.BOTTOM)) })
         paint()
     }
 
@@ -104,8 +105,7 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
 
     private fun paint() = pills.forEachIndexed { i, p ->
         // the open view keeps a light edge, as the tabs do
-        if (!p.isFocused) p.background = if (i == chosen) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.LIGHT)
-            else Look.surface(context, context.dp(Look.R_TILE).toFloat())
+        if (!p.isFocused) p.background = Look.choice(context, i == chosen)
     }
 
     fun say(text: String) {

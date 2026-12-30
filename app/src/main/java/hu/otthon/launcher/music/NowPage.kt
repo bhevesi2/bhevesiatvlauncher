@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.Edge
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -112,7 +113,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0x9908090D.toInt(), 0x3D08090D, 0x0008090D))
         }, LayoutParams(-1, -1))
 
-        content.setPadding(ctx.dp(56f), ctx.dp(32f), ctx.dp(56f), ctx.dp(44f))
+        content.setPadding(ctx.dp(Edge.SIDE), ctx.dp(Edge.TOP), ctx.dp(Edge.SIDE), ctx.dp(Edge.BOTTOM))
         addView(content, LayoutParams(-1, -1))
         clipChildren = false
 
@@ -491,12 +492,12 @@ internal fun roundButton(ctx: Context, icon: Int?, name: String, onClick: () -> 
     isFocusable = true
     isClickable = true
     contentDescription = name
-    val normal = Look.surface(ctx, ctx.dp(Look.R_TILE).toFloat())
+    val normal = Look.surface(ctx, Look.pillRadius(ctx))
     background = normal
     setColorFilter(C.TEXT)
-    FocusGlide.shape(this, ctx.dp(Look.R_TILE).toFloat())
+    FocusGlide.shape(this, Look.pillRadius(ctx))
     setOnFocusChangeListener { v, f ->
-        background = if (f) FocusGlide.fill(this, ctx.dp(Look.R_TILE).toFloat()) else normal
+        background = if (f) FocusGlide.fill(this, Look.pillRadius(ctx)) else normal
         setColorFilter(if (f) C.DARK else C.TEXT)
         Look.grow(v, f)
     }

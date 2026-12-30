@@ -1,5 +1,7 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
+import hu.otthon.launcher.ui.PanelFrame
 import android.app.Activity
 import android.app.Dialog
 import android.graphics.Bitmap
@@ -295,9 +297,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         backdrop = Backdrop(this)
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         panel = FrameLayout(this).apply {
-            background = Look.panel(this@LovelaceActivity)
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            setBackgroundColor(PanelFrame.VEIL)
         }
         wall = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
         panel.addView(wall, FrameLayout.LayoutParams(-1, -1))
@@ -316,27 +316,22 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         header.addView(link)
         clock = label("", 12f, C.TEXT2)
         header.addView(clock)
-        col.addView(header, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(22f)
-            rightMargin = dp(22f)
-            topMargin = dp(14f)
+        col.addView(header, LinearLayout.LayoutParams(-1, dp(Edge.HEAD)).apply {
+            leftMargin = dp(Edge.SIDE)
+            rightMargin = dp(Edge.SIDE)
+            topMargin = dp(Edge.TOP)
         })
-        message = label("", 12f, C.TEXT2).apply { setPadding(dp(22f), dp(20f), dp(22f), 0); visibility = View.GONE }
+        message = label("", 12f, C.TEXT2).apply { setPadding(dp(Edge.SIDE), dp(20f), dp(Edge.SIDE), 0); visibility = View.GONE }
         col.addView(message)
         scroll = ColScroller(this).apply {
             clipToPadding = false
-            setPadding(dp(22f), dp(10f), dp(22f), dp(22f))
+            setPadding(dp(Edge.SIDE), dp(10f), dp(Edge.SIDE), dp(22f))
         }
         body = FrameLayout(this)
         scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
         col.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(30f)
-            rightMargin = dp(30f)
-            topMargin = dp(24f)
-            bottomMargin = dp(24f)
-        })
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         animateIn(panel)
     }
@@ -582,7 +577,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         v.optJSONObject("header")?.optJSONObject("card")?.let { hc ->
             cards.build(hc)?.let { col.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10f) }) }
         }
-        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density - 104f
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density - 2 * Edge.SIDE
         val fit = Math.max(1, ((widthDp + 16f) / (250f + 16f)).toInt())
         when (v.optString("type", if (v.has("sections")) "sections" else "masonry")) {
             "sections" -> {

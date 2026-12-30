@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.Edge
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -65,13 +66,13 @@ internal class StationList(ctx: Context, logos: Logos, private val does: Does) :
         top += (start - top) * ease(dt, 14f)
         if (abs(start - top) < .01f) top = start.toFloat()
         val gap = 10 * d
-        val wide = (w - 88 * d - gap) / 2
+        val wide = (w - 2 * Edge.SIDE * d - gap) / 2
         c.save()
         c.clipRect(0f, head - 4 * d, w, h - foot + 2 * d)
         val a = (top.toInt() * 2).coerceAtLeast(0)
         for (i in a until minOf(rows.size, a + (fits + 2) * 2)) {
             val r = rows[i]
-            val x = 44 * d + (i % 2) * (wide + gap)
+            val x = Edge.SIDE * d + (i % 2) * (wide + gap)
             val y = head + (i / 2 - top) * high
             val on = isFocused && i == cursor
             val plays = r.station != null && live == r.station.url
@@ -92,7 +93,7 @@ internal class StationList(ctx: Context, logos: Logos, private val does: Does) :
             if (liked) heart(c, x + wide - 26 * d, y + 21 * d, 15 * d, if (on) 0xFFB9741A.toInt() else AMBER)
         }
         c.restore()
-        if (note.isNotEmpty()) write(c, tr(note), w / 2, h / 2, 17 * d, C.TEXT2, align = Paint.Align.CENTER, wide = w - 88 * d)
+        if (note.isNotEmpty()) write(c, tr(note), w / 2, h / 2, 17 * d, C.TEXT2, align = Paint.Align.CENTER, wide = w - 2 * Edge.SIDE * d)
         val hint = if (station == null) "" else listOf(if (live == station?.url) "OK: stop" else "OK: play", "hold OK: more").joinToString("  ·  ") { tr(it) }
         write(c, hint, w / 2, h - 14 * d, 12 * d, 0xB3FFFFFF.toInt(), align = Paint.Align.CENTER)
         return top != start.toFloat()

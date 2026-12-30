@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -168,7 +169,7 @@ class MediaActivity : Activity() {
         hero.addView(heroText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         offerButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         hero.addView(offerButtons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16f) })
-        page.addView(hero, LinearLayout.LayoutParams(dp(580f), dp(LOW)).apply { leftMargin = dp(48f); topMargin = dp(10f) })
+        page.addView(hero, LinearLayout.LayoutParams(dp(580f), dp(LOW)).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(10f) })
 
         scroll = ColScroller(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false }
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(6f), 0, dp(40f)) }
@@ -296,7 +297,7 @@ class MediaActivity : Activity() {
         tonight?.let { (minutes, seed) ->
             val picks = of(FilmList.tonight(films, minutes, seed))
             addRow(Lang.tr("For tonight") + (if (minutes != null) " · " + Lang.tr("up to $minutes min") else ""), picks)
-            if (picks.isEmpty()) rows.addView(label("Nothing unseen fits in this time.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(16f) })
+            if (picks.isEmpty()) rows.addView(label("Nothing unseen fits in this time.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(16f) })
         }
         if (tab == 3 && !special()) {
             // the films that belong together, a card for each group
@@ -310,7 +311,7 @@ class MediaActivity : Activity() {
             val name = if (filter == base()) "" else (if (filter.collection != null) collectionName else describe(filter)) + " · ${some.size}"
             some.chunked(GRID).forEachIndexed { i, line -> addRow(if (i == 0) name else "", line, grid = true) }
             if (focusKey == null) some.firstOrNull()?.let { hero(it) }
-            if (some.isEmpty()) rows.addView(label("Nothing in the library fits this filter.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(16f) })
+            if (some.isEmpty()) rows.addView(label("Nothing in the library fits this filter.", 14f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(16f) })
             offer(null)
         } else {
             val going = titles.filter { it.going }.sortedByDescending { it.played }
@@ -324,7 +325,7 @@ class MediaActivity : Activity() {
         if (MediaLib.tmdbKey(this).isNotBlank()) {
             rows.addView(label("Film data and pictures: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. " +
                 "Where TMDB has nothing: series from TVmaze, films from Wikipedia (CC BY-SA).", 11f, 0xFF8C8C8C.toInt()),
-                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(18f) })
+                LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(18f) })
         }
         if (details != null) return
         val all = allCards()
@@ -484,7 +485,7 @@ class MediaActivity : Activity() {
         val b = pill(button)
         b.setOnClickListener { action() }
         box.addView(b, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14f) })
-        rows.addView(box, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(20f) })
+        rows.addView(box, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(20f) })
         b.requestFocus()
         heroTitle.text = ""
         heroMeta.text = ""
@@ -497,10 +498,10 @@ class MediaActivity : Activity() {
     private fun addRow(into: LinearLayout, name: String, list: List<MediaLib.Title>, wide: Boolean = false, grid: Boolean = false) {
         if (list.isEmpty()) return
         val own = into !== rows
-        val side = if (own) 0 else dp(48f)
+        val side = if (own) 0 else dp(Edge.SIDE)
         if (name.isNotEmpty()) into.addView(label(name, 15f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = side; topMargin = dp(10f) })
         val rs = RowScroller(this)
-        rs.setPadding(side, dp(if (!grid) 12f else if (name.isNotEmpty()) 16f else 8f), dp(48f), dp(if (grid) 6f else 16f))
+        rs.setPadding(side, dp(if (!grid) 12f else if (name.isNotEmpty()) 16f else 8f), dp(Edge.SIDE), dp(if (grid) 6f else 16f))
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         val w = if (wide) 224f else 112f
         val h = if (wide) 126f else 168f
@@ -707,11 +708,11 @@ class MediaActivity : Activity() {
         val again = detailsTitle?.key == t.key
         closeDetails(focus = false)
         val panel = ColScroller(this).apply {
-            setPadding(dp(48f), 0, 0, 0)
+            setPadding(dp(Edge.SIDE), 0, 0, 0)
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF70B0C10.toInt(), 0xE60B0C10.toInt(), 0x990B0C10.toInt()))
             isClickable = true
         }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(36f), 0, dp(36f)) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(Edge.TOP), 0, dp(Edge.BOTTOM)) }
         panel.addView(col, FrameLayout.LayoutParams(-1, -2))
         val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START }
         val name = label(t.title, 28f, C.TEXT, bold = true)
@@ -779,7 +780,7 @@ class MediaActivity : Activity() {
             }
             val tabRow = RowScroller(this).apply { addView(tabs) }
             col.addView(tabRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18f) })
-            col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f); rightMargin = dp(48f) })
+            col.addView(list, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f); rightMargin = dp(Edge.SIDE) })
             showSeason(nextItem.season ?: seasons.firstOrNull() ?: 1)
         }
         addCast(col, t)
@@ -834,7 +835,7 @@ class MediaActivity : Activity() {
             if (p.part.isNotBlank()) one.addView(words(p.part, 11f, C.TEXT2, false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f) })
             line.addView(one, LinearLayout.LayoutParams(dp(104f), -2).apply { rightMargin = dp(6f) })
         }
-        col.addView(RowScroller(this).apply { setPadding(0, dp(6f), dp(48f), dp(6f)); addView(line) }, LinearLayout.LayoutParams(-1, -2))
+        col.addView(RowScroller(this).apply { setPadding(0, dp(6f), dp(Edge.SIDE), dp(6f)); addView(line) }, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun lookFor(text: String) {

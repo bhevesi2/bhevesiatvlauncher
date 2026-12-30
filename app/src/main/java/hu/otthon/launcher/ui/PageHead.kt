@@ -19,13 +19,6 @@ import hu.otthon.launcher.core.Lang
  * the clock ([time] false: none). A page shows only those it has, always at the same place.
  */
 class PageHead(private val act: Activity, title: String, time: Boolean = true) : LinearLayout(act) {
-    companion object {
-        /** The page's side margin, the header's distance from the top and its height, in dp. */
-        const val SIDE = 48f
-        const val TOP = 24f
-        const val HEIGHT = 36f
-    }
-
     val titleView: TextView = act.label(title, 19f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = act.dp(420f) }
     /** A word about what the page is doing, or a hint; small, beside the buttons. */
     val status: TextView = act.label("", 12f, C.TEXT2).apply { maxLines = 1 }
@@ -56,7 +49,7 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
     }
 
     /** Where the header goes in a page that is a column. */
-    fun place(side: Float = SIDE, top: Float = TOP) = LayoutParams(-1, act.dp(HEIGHT)).apply {
+    fun place(side: Float = Edge.SIDE, top: Float = Edge.TOP) = LayoutParams(-1, act.dp(Edge.HEAD)).apply {
         leftMargin = act.dp(side); rightMargin = act.dp(side); topMargin = act.dp(top)
     }
 
@@ -93,13 +86,13 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
             isFocusable = true
             isClickable = true
             setPadding(act.dp(9f), 0, act.dp(9f), 0)
-            FocusGlide.shape(this, act.dp(Look.R_TILE).toFloat())
+            FocusGlide.shape(this, Look.pillRadius(act))
             setOnFocusChangeListener { _, _ -> paint() }
             paint()
         }
 
         private fun paint() {
-            background = if (isFocused) FocusGlide.fill(this, act.dp(Look.R_TILE).toFloat()) else null
+            background = if (isFocused) FocusGlide.fill(this, Look.pillRadius(act)) else null
             setTextColor(if (isFocused) C.DARK else if (on) C.TEXT else C.TEXT3)
             invalidate()
         }
@@ -132,7 +125,7 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
     // ---------- the right side ----------
 
     /** Something of the page's own, before the common buttons. */
-    fun <V : View> add(v: V, width: Int = -2, height: Int = act.dp(HEIGHT)): V {
+    fun <V : View> add(v: V, width: Int = -2, height: Int = act.dp(Edge.HEAD)): V {
         own.addView(v, LayoutParams(width, height).apply { rightMargin = act.dp(6f) })
         return v
     }
@@ -148,40 +141,22 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
         b.setOnClickListener { onClick() }
         slots[slot]?.let { tools.removeView(it) }
         slots[slot] = b
-        tools.addView(b, (0 until slot).count { slots[it] != null }, LayoutParams(act.dp(HEIGHT), act.dp(HEIGHT)).apply { leftMargin = act.dp(6f) })
+        tools.addView(b, (0 until slot).count { slots[it] != null }, LayoutParams(-2, act.dp(Edge.HEAD)).apply { leftMargin = act.dp(6f) })
         return b
     }
 }
 
-/** An icon button of the header; [on]: a dot says that it is at work (a filter is set). */
-class HeadButton(private val act: Activity, icon: Int, name: String) : ImageView(act) {
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.LIGHT }
+/** A function button of the header; [on]: a dot says that it is at work (a filter is set). */
+class HeadButton(act: Activity, icon: Int, name: String) : OpenButton(act, icon, name) {
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     var on = false
         set(v) { field = v; invalidate() }
 
-    init {
-        setImageResource(icon)
-        val p = act.dp(8.5f)
-        setPadding(p, p, p, p)
-        isFocusable = true
-        isClickable = true
-        contentDescription = Lang.tr(name)
-        FocusGlide.shape(this, act.dp(Look.R_TILE).toFloat())
-        paint(false)
-        setOnFocusChangeListener { _, f -> paint(f) }
-    }
-
-    private fun paint(f: Boolean) {
-        val r = act.dp(Look.R_TILE).toFloat()
-        background = if (f) FocusGlide.fill(this, r) else Look.surface(act, r)
-        setColorFilter(if (f) C.DARK else C.TEXT)
-    }
-
-    override fun onDraw(c: Canvas) {
-        super.onDraw(c)
+    override fun dispatchDraw(c: Canvas) {
+        super.dispatchDraw(c)
         if (!on) return
         dot.color = if (isFocused) C.DARK else C.LIGHT
-        val r = act.dp(3f).toFloat()
-        c.drawCircle(width - r * 2.6f, r * 2.6f, r, dot)
+        val r = context.dp(3f).toFloat()
+        c.drawCircle(picture.right + r, picture.top.toFloat(), r, dot)
     }
 }

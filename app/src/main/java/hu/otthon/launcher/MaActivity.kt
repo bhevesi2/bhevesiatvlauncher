@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
@@ -155,7 +156,7 @@ class MaActivity : PanelActivity() {
     private val TABS = listOf("Home", "Albums", "Artists", "Lists", "Radio")
     private val TYPES = listOf("", "album", "artist", "playlist", "radio")
     private val ALBUMS = 1
-    private val SIDE = PageHead.SIDE
+    private val SIDE = Edge.SIDE
     /** Lines of covers kept above and below the cursor in a long grid. */
     private val FAR = 9
 
@@ -275,7 +276,7 @@ class MaActivity : PanelActivity() {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
-        setPadding(dp(SIDE), dp(PageHead.TOP), dp(SIDE), 0)
+        setPadding(dp(SIDE), dp(Edge.TOP), dp(SIDE), 0)
         addView(head, head.place(0f, 0f))
     }
 
@@ -285,8 +286,8 @@ class MaActivity : PanelActivity() {
     /** The top right corner of a page: what plays (opens Now playing) and the player. */
     private fun corner(withChip: Boolean): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        if (withChip) box.addView(nowChip(190f), LinearLayout.LayoutParams(-2, dp(PageHead.HEIGHT)).apply { rightMargin = dp(8f) })
-        box.addView(playerPill(), LinearLayout.LayoutParams(-2, dp(PageHead.HEIGHT)))
+        if (withChip) box.addView(nowChip(190f), LinearLayout.LayoutParams(-2, dp(Edge.HEAD)).apply { rightMargin = dp(8f) })
+        box.addView(playerPill(), LinearLayout.LayoutParams(-2, dp(Edge.HEAD)))
         return box
     }
 
@@ -303,7 +304,7 @@ class MaActivity : PanelActivity() {
     private inner class NowChip(widest: Float) : LinearLayout(this@MaActivity) {
         val cover = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(0xFF2A2C36.toInt(), dp(6f).toFloat())
+            background = rounded(0xFF2A2C36.toInt(), dp(14f).toFloat())
             clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         }
@@ -320,18 +321,18 @@ class MaActivity : PanelActivity() {
             isFocusable = true
             isClickable = true
             contentDescription = "Now playing"
-            setPadding(dp(5f), 0, dp(14f), 0)
-            addView(cover, LayoutParams(dp(26f), dp(26f)))
+            setPadding(dp(6f), 0, dp(14f), 0)
+            addView(cover, LayoutParams(dp(28f), dp(28f)))
             addView(bars, LayoutParams(dp(12f), dp(12f)).apply { leftMargin = dp(9f) })
             addView(text, LayoutParams(-2, -2).apply { leftMargin = dp(7f) })
-            FocusGlide.shape(this, dp(Look.R_TILE).toFloat())
+            FocusGlide.shape(this, Look.pillRadius(this@MaActivity))
             paint(false)
             setOnFocusChangeListener { _, f -> paint(f) }
             setOnClickListener { openNow() }
         }
 
         private fun paint(f: Boolean) {
-            background = if (f) FocusGlide.fill(this, dp(Look.R_TILE).toFloat()) else Look.surface(context, dp(Look.R_TILE).toFloat())
+            background = if (f) FocusGlide.fill(this, Look.pillRadius(this@MaActivity)) else Look.surface(context, Look.pillRadius(this@MaActivity))
             text.setTextColor(if (f) C.DARK else C.TEXT)
             bars.color = if (f) C.DARK else C.ON
         }
@@ -428,7 +429,7 @@ class MaActivity : PanelActivity() {
 
     /** One genre over the albums, the chosen one in a frame of the cursor's light; "": all of them. */
     private inner class GenreChip(val name: String) : TextView(this@MaActivity) {
-        private val radius = dp(Look.R_TILE).toFloat()
+        private val radius = Look.pillRadius(this@MaActivity)
 
         init {
             text = name.ifEmpty { Lang.tr("All") }

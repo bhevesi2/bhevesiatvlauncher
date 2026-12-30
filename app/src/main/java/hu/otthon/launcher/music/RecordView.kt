@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.Edge
 import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Canvas
@@ -331,6 +332,6 @@ internal class RecordView(ctx: Context, covers: Covers, albums: List<MapAlbum>) 
         text.typeface = android.graphics.Typeface.DEFAULT; text.style = Paint.Style.FILL; text.textAlign = Paint.Align.LEFT
         text.textSize = 12 * d; text.color = 0xFFC9C6BE.toInt()
         val lines = tr(if (song < 0) "OK: play the album\nDown: its songs\nHold OK: more" else "OK: play from here\nBack: to the covers").split("\n")
-        lines.forEachIndexed { i, s -> c.drawText(s, 44 * d, (92 + i * 17) * d, text) }
+        lines.forEachIndexed { i, s -> c.drawText(s, Edge.SIDE * d, (92 + i * 17) * d, text) }
     }
 }

@@ -1,5 +1,8 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.R
+import hu.otthon.launcher.ui.HeadButton
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.graphics.Bitmap
 import android.text.TextUtils
@@ -15,7 +18,6 @@ import hu.otthon.launcher.core.Radio
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.core.Strip
 import hu.otthon.launcher.core.Tower
-import hu.otthon.launcher.media.searchIcon
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.Look
@@ -114,16 +116,16 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         isClickable = true
         setBackgroundColor(0xFF1A1B1E.toInt())
         addView(stage, LayoutParams(-1, -1))
-        val head = LinearLayout(screen).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(screen.dp(44f), screen.dp(26f), screen.dp(44f), 0) }
-        fun put(v: View, left: Float) = head.addView(v, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = screen.dp(left) })
+        val head = LinearLayout(screen).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false; setPadding(screen.dp(Edge.SIDE), screen.dp(Edge.TOP), screen.dp(Edge.SIDE), 0) }
+        fun put(v: View, left: Float) = head.addView(v, LinearLayout.LayoutParams(-2, screen.dp(Edge.HEAD)).apply { leftMargin = screen.dp(left) })
         put(air, 0f); put(home, 6f); put(world, 6f); put(other, 6f)
         put(narrow, 16f)
-        head.addView(roundButton(screen, null, "Search") { typed() }.apply { setImageDrawable(searchIcon()) }, LinearLayout.LayoutParams(screen.dp(36f), screen.dp(36f)).apply { leftMargin = screen.dp(6f) })
+        head.addView(HeadButton(screen, R.drawable.ic_search, "Search").apply { setOnClickListener { typed() } }, LinearLayout.LayoutParams(-2, screen.dp(Edge.HEAD)).apply { leftMargin = screen.dp(6f) })
         put(clear, 6f); put(change, 6f)
         head.addView(View(screen), LinearLayout.LayoutParams(0, 1, 1f))
         head.addView(corner)
         clipChildren = false
-        addView(head, LayoutParams(-1, screen.dp(66f)))
+        addView(head, LayoutParams(-1, screen.dp(Edge.TOP + Edge.HEAD)))
         // the page hides the screen's own cursor: the buttons have one here
         FocusGlide.install(head)
         place()
@@ -314,6 +316,8 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
 
     private fun paint() {
         air.visibility = if (tower == null && airAsked) GONE else VISIBLE
+        // the first of the line starts at the edge, whichever it is
+        home.layoutParams = (home.layoutParams as? LinearLayout.LayoutParams)?.apply { leftMargin = if (air.visibility == GONE) 0 else context.dp(6f) }
         air.text = tower?.let { "FM · ${it.place}" } ?: "FM"
         other.text = if (land.isNotEmpty() && band == land && band != HOME) landOf(land) else "Another country…"
         narrow.text = if (band == AIR) "Town" else Radio.KINDS.first { it.first == kind }.second
@@ -322,8 +326,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         val on = when (band) { AIR -> air; HOME -> home; WORLD -> world; else -> other }
         for (p in listOf(air, home, world, other)) if (!p.isFocused)
             // the open band keeps a light edge, as the tabs do
-            p.background = if (p === on) rounded(Look.SURFACE_SOLID, context.dp(Look.R_TILE).toFloat(), context.dp(2f), C.LIGHT)
-                else rounded(0x1FFFFFFF, context.dp(Look.R_TILE).toFloat())
+            p.background = Look.choice(context, p === on)
     }
 
     private fun menu(s: Station) {

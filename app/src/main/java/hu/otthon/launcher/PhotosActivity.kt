@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -145,7 +146,7 @@ class PhotosActivity : Activity() {
         heroMeta = label("", 12f, C.TEXT2).apply { maxLines = 2 }
         hero.addView(heroTitle)
         hero.addView(heroMeta, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
-        page.addView(hero, LinearLayout.LayoutParams(dp(620f), dp(110f)).apply { leftMargin = dp(48f); topMargin = dp(14f) })
+        page.addView(hero, LinearLayout.LayoutParams(dp(620f), dp(110f)).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(14f) })
 
         scroll = ColScroller(this).apply { isVerticalScrollBarEnabled = false; clipChildren = false; clipToPadding = false }
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(6f), 0, dp(60f)) }
@@ -284,7 +285,7 @@ class PhotosActivity : Activity() {
         box.addView(b, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14f) })
         // in place of the rows, not among them
         scroll.visibility = View.GONE
-        page.addView(box, page.indexOfChild(scroll), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(20f) })
+        page.addView(box, page.indexOfChild(scroll), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(20f) })
         emptyBox = box
         b.requestFocus()
         heroTitle.text = ""
@@ -300,12 +301,12 @@ class PhotosActivity : Activity() {
     // ---------- the rows ----------
 
     private fun header(name: String) {
-        rows.addView(label(name, 13f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(10f) })
+        rows.addView(label(name, 13f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(10f) })
     }
 
     private fun newLine(): Pair<RowScroller, LinearLayout> {
         val rs = RowScroller(this)
-        rs.setPadding(dp(48f), dp(12f), dp(48f), dp(16f))
+        rs.setPadding(dp(Edge.SIDE), dp(12f), dp(Edge.SIDE), dp(16f))
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false; clipToPadding = false }
         rs.addView(line, FrameLayout.LayoutParams(-2, cardH))
         rows.addView(rs, LinearLayout.LayoutParams(-1, -2))
@@ -682,9 +683,9 @@ class PhotosActivity : Activity() {
         val clear = pill("Clear the search")
         clear.setOnClickListener { clearSearch() }
         bar.addView(clear, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16f) })
-        rows.addView(bar, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(6f) })
+        rows.addView(bar, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(6f) })
         if (found.assets.isEmpty()) {
-            rows.addView(label("Nothing found. Other words, or fewer filters?", 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(14f) })
+            rows.addView(label("Nothing found. Other words, or fewer filters?", 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(Edge.SIDE); topMargin = dp(14f) })
             heroTitle.text = ""
             heroMeta.text = ""
             clear.requestFocus()

@@ -73,8 +73,8 @@ object Popup {
         val (d, panel, root) = shell(act, "More", 280f)
         root.setBackgroundColor(0x66000000)
         panel.layoutParams = FrameLayout.LayoutParams(act.dp(280f), -2, Gravity.TOP or Gravity.END).apply {
-            topMargin = act.dp(PageHead.TOP + PageHead.HEIGHT + 8f)
-            rightMargin = act.dp(PageHead.SIDE)
+            topMargin = act.dp(Edge.TOP + Edge.HEAD + 8f)
+            rightMargin = act.dp(Edge.SIDE)
         }
         items.forEachIndexed { i, (name, run) ->
             val row = RowView(act, name)

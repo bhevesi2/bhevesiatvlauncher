@@ -1,5 +1,6 @@
 package hu.otthon.launcher.kids
 
+import hu.otthon.launcher.ui.Edge
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
@@ -115,10 +116,10 @@ class KidsHome(private val act: Activity, private val onBonus: () -> Unit = {}, 
 
     init {
         clipChildren = false
-        val side = act.dp(56f)
+        val side = act.dp(Edge.SIDE)
         main.orientation = LinearLayout.VERTICAL
         main.clipChildren = false
-        main.setPadding(0, act.dp(30f), 0, act.dp(16f))
+        main.setPadding(0, act.dp(Edge.TOP), 0, act.dp(16f))
         addView(main, LayoutParams(-1, -1))
 
         val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

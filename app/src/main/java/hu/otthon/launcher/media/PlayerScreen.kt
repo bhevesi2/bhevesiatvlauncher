@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -65,7 +66,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
     private val bar = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
-        setPadding(dp(48f), dp(40f), dp(48f), dp(28f))
+        setPadding(dp(Edge.SIDE), dp(40f), dp(Edge.SIDE), dp(Edge.BOTTOM))
         background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
     }
 
@@ -110,10 +111,10 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         pauseWords.addView(pauseTitle)
         for ((v, gap) in listOf(pauseMeta to 10f, pauseEpisode to 18f, pauseStory to 10f, pauseCast to 16f))
             pauseWords.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(gap) })
-        pause.addView(pauseWords, FrameLayout.LayoutParams(dp(560f), -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { leftMargin = dp(64f) })
+        pause.addView(pauseWords, FrameLayout.LayoutParams(dp(560f), -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { leftMargin = dp(Edge.SIDE) })
         pauseSide.addView(pauseClock)
         pauseSide.addView(pauseLeft, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4f) })
-        pause.addView(pauseSide, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(40f); rightMargin = dp(56f) })
+        pause.addView(pauseSide, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(Edge.TOP); rightMargin = dp(Edge.SIDE) })
         root.addView(pause, FrameLayout.LayoutParams(-1, -1))
 
         bar.addView(titleText)
@@ -143,7 +144,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         words.addView(nextName, LinearLayout.LayoutParams(dp(210f), -2).apply { topMargin = dp(4f) })
         words.addView(act.label("OK play · Back hide", 12f, C.TEXT2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6f) })
         nextCard.addView(words, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(14f) })
-        root.addView(nextCard, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(48f); bottomMargin = dp(48f) })
+        root.addView(nextCard, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(Edge.SIDE); bottomMargin = dp(Edge.BOTTOM) })
     }
 
     // ---------- the film ----------

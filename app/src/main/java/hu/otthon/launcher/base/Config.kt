@@ -172,7 +172,6 @@ data class Config(
             val animations = S.animations.get(json)
             Motion.level = when (animations) { "off" -> Motion.OFF; "reduced" -> Motion.REDUCED; else -> Motion.FULL }
             festive = S.christmas.get(json)
-            hu.otthon.launcher.ui.Look.round = S.buttonExpand.get(json)
             Lang.set(S.language.get(json))
             return Config(
                 haUrl = S.haUrl.get(json),

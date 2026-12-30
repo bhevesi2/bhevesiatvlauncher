@@ -511,7 +511,11 @@ colour, a recommendation in the colour of its picture, without the frame. On the
 Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`).
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
-order (the library and the music screen have no clock). The launcher's own pages have no text under 12 sp (24 pixels of 1080).
+order (the library and the music screen have no clock). The launcher's own
+pages have no text under 12 sp (24 pixels of 1080).
+Everything sits at the same distance from the edges of the screen on the home screen and on every
+page (`Edge`), and every function button is the same round one, opening into an oval with its name
+(`OpenButton`); pills, tabs and chips are fully round (`Look.pillRadius`).
 
 ## Home screen corners, favorites row, clock
 
@@ -527,7 +531,7 @@ takes its place. In `config.json`: `home_bottom` and `home_top` (lists of `apps`
 are as before.
 
 The corner buttons and the quick actions are round icons that open into ovals with the name beside
-the icon under the cursor, with round pills and capsules to match (`button_expand`, the default).
+the icon under the cursor, (`button_expand`, the default).
 Settings › Home screen › Buttons in the corners › Button names can choose plain icons or the short
 name under each button (`button_labels`) instead. Settings › Home screen › Favorites row shows or hides the row of
 apps (`favorites_row`, the favorites are kept) and can put the apps' names under the tiles

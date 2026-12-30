@@ -1,5 +1,6 @@
 package hu.otthon.launcher.home
 
+import hu.otthon.launcher.ui.Edge
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.content.Context
@@ -216,9 +217,9 @@ object QuickPanel {
             content.background = Look.panel(ctx)
             content.setPadding(ctx.dp(20f), ctx.dp(18f), ctx.dp(20f), ctx.dp(18f))
             addView(content, LayoutParams(-1, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                topMargin = ctx.dp(26f)
-                bottomMargin = ctx.dp(26f)
-                rightMargin = ctx.dp(30f)
+                topMargin = ctx.dp(Edge.TOP)
+                bottomMargin = ctx.dp(Edge.TOP)
+                rightMargin = ctx.dp(Edge.SIDE)
             })
             FocusGlide.install(content)
 

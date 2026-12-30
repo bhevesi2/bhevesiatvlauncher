@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.Intent
@@ -65,11 +66,11 @@ class GamesActivity : PanelActivity() {
         head.more { listOf("Controllers" to { open(Intent(this, ControllersActivity::class.java)) }) }
         FocusGlide.install(head)
         page.addView(head, head.place())
-        message = label("", 12f, C.TEXT2).apply { setPadding(dp(PageHead.SIDE), dp(16f), dp(PageHead.SIDE), 0); visibility = View.GONE }
+        message = label("", 12f, C.TEXT2).apply { setPadding(dp(Edge.SIDE), dp(16f), dp(Edge.SIDE), 0); visibility = View.GONE }
         page.addView(message)
         val scroll = ColScroller(this).apply {
             clipToPadding = false
-            setPadding(dp(PageHead.SIDE), dp(14f), dp(PageHead.SIDE), dp(24f))
+            setPadding(dp(Edge.SIDE), dp(14f), dp(Edge.SIDE), dp(24f))
         }
         grid = EvenGrid(this, 6, square = false)
         FocusGlide.install(grid)
