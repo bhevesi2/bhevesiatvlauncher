@@ -181,6 +181,9 @@ class CinemaTest {
 
         try { until("the offer") { onText("Continue") } } catch (e: AssertionError) { throw AssertionError("focus on ${focus()}; " + a.shown().filterIsInstance<TextView>().map { it.text }, e) }
         assertTrue(a.says("The Silent Harbour"))
+        // the cursor glides between the buttons; the posters keep a frame of their own
+        assertTrue(hu.otthon.launcher.ui.FocusGlide.covers(focus()!!))
+        assertTrue(a.shown().filterIsInstance<PosterCard>().none { hu.otthon.launcher.ui.FocusGlide.covers(it) })
         until("pictures") { idle(300); true }
         repeat(20) { Thread.sleep(30); idle(100) }
         shot(a.window.decorView, "library-offer")

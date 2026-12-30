@@ -31,6 +31,7 @@ import hu.otthon.launcher.music.FilmMusic
 import hu.otthon.launcher.music.MagnusServer
 import hu.otthon.launcher.music.MusicTrouble
 import hu.otthon.launcher.ui.HeadButton
+import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.PageHead
 import hu.otthon.launcher.ui.pill
@@ -132,6 +133,8 @@ class MediaActivity : Activity() {
 
         // the rows are drawn only in their own area: scrolled up, they pass under the title and the story, not over them
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = true }
+        // the cursor glides between the buttons; the pictures have a frame of their own
+        FocusGlide.install(page)
         head = PageHead(this, "Library", time = false)
         for ((i, name) in listOf("Offer", "Films", "Series", "Collections").withIndex()) tabs.add(head.tab(name) { openTab(i) }.apply { visibility = View.GONE })
         status = head.status
@@ -712,6 +715,7 @@ class MediaActivity : Activity() {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xF70B0C10.toInt(), 0xE60B0C10.toInt(), 0x990B0C10.toInt()))
             isClickable = true
         }
+        FocusGlide.install(panel)
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setPadding(0, dp(Edge.TOP), 0, dp(Edge.BOTTOM)) }
         panel.addView(col, FrameLayout.LayoutParams(-1, -2))
         val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START }

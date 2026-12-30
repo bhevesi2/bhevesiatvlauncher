@@ -137,7 +137,7 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     /** All that moves when the page opens. */
     val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     val titleView: TextView get() = head.titleView
-    /** The dark over the background; the settings and the cameras are darker still ([DARKER]). */
+    /** The dark over the background; the cameras are darker still ([DARKER]), the settings darkest ([DARKEST]). */
     val veil = View(act).apply { setBackgroundColor(VEIL) }
 
     companion object {
@@ -147,6 +147,8 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
         val VEIL = 0xC70B0C10.toInt()
         /** The dark behind small text and pictures: the wallpaper is only a hint. */
         val DARKER = 0xDA0B0C10.toInt()
+        /** The dark behind long lists of words. */
+        val DARKEST = 0xF00B0C10.toInt()
     }
 
     init {
