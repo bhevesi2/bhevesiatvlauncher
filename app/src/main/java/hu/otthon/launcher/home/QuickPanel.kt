@@ -24,6 +24,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Date
+import org.json.JSONArray
+import org.json.JSONObject
 import hu.otthon.launcher.tv.Adb
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
@@ -41,6 +43,7 @@ import hu.otthon.launcher.kids.KidsLook
 import hu.otthon.launcher.scenery.LandscapeView
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.OpenButton
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.PopupService
@@ -48,6 +51,7 @@ import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.RowView
 import hu.otthon.launcher.tv.RunningApps
+import hu.otthon.launcher.core.RoomLights
 import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.SettingsKey
@@ -58,9 +62,8 @@ import hu.otthon.launcher.ui.rounded
 
 /**
  * Quick settings, in the manner of Google TV's panel: it slides in from the right over whatever
- * is on screen (a film keeps playing under it), with the time, the profile, and tiles for
- * Picture, Sound, Inputs, Network, Screen saver, Sleep timer, Turn off and the launcher's
- * settings, and all of the TV's settings at the bottom. The remote's gear button opens and
+ * is on screen (a film keeps playing under it), with the time and the power button, the TV's own
+ * things as round buttons, the room's lamps as sliders, a camera and the notifications. The remote's gear button opens and
  * closes it; Back closes it; it closes itself after half a minute without a key.
  *
  * From the button service it is an accessibility overlay (no extra permission needed); from the
@@ -70,6 +73,8 @@ object QuickPanel {
     private val main = Handler(Looper.getMainLooper())
     /** How many of the last day's notifications show in the panel itself; the rest on their own page. */
     private const val INLINE = 4
+    /** The row of all the room's lamps, beside the lamps' own names. */
+    private const val ALL = ""
     private var root: View? = null
     private var wm: WindowManager? = null
     private var shownAt = 0L
@@ -110,12 +115,12 @@ object QuickPanel {
         val manager = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val view = Panel(ctx, cfg)
         val lp = WindowManager.LayoutParams(
-            ctx.dp(340f + 30f), WindowManager.LayoutParams.MATCH_PARENT, type,
+            ctx.dp(QuickLook.WIDTH + Edge.SIDE), WindowManager.LayoutParams.MATCH_PARENT, type,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.END or Gravity.TOP
-            dimAmount = 0.35f
+            dimAmount = 0.4f
         }
         try {
             manager.addView(view, lp)
@@ -200,39 +205,49 @@ object QuickPanel {
 
     // ---------- the panel ----------
 
-    /**
-     * The panel: made of the same parts as the settings screen (its panel, its title, its rows,
-     * its section headings and its cursor), so the two look like one thing. The TV and Home
-     * sections are tiles two to a line, each with its name and what it is set to now.
-     */
+    /** The room's lamps as they were last seen: shown at once, until Home Assistant answers. */
+    private var lastLights: RoomLights? = null
+
+    /** The panel. Its lists (inputs, running apps, power…) open in its place, made of the settings' rows. */
     private class Panel(private val ctx: Context, private val cfg: Config) : FrameLayout(ctx) {
         private val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         private var inSub = false
         private var popupsOn = cfg.popups
         private val ha: HaApi? = cfg.client()
+        private val power = OpenButton(ctx, R.drawable.ic_power, "Power").apply { setOnClickListener { showPower() } }
+        /** Which of the round buttons opened the list that is shown: the cursor goes back to it. */
+        private var openedBy = 0
+        // above init, which already fills the panel
+        private var lightsBox: LinearLayout? = null
+        private val sliders = LinkedHashMap<String, LampSlider>()
+        private var inboxBox: LinearLayout? = null
+        private var inboxTitle: TextView? = null
+        private var inboxAll = false
 
         init {
             isFocusable = false
-            content.background = Look.panel(ctx)
-            content.setPadding(ctx.dp(20f), ctx.dp(18f), ctx.dp(20f), ctx.dp(18f))
-            addView(content, LayoutParams(-1, -2, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            content.background = rounded(QuickLook.PANEL, ctx.dp(14f).toFloat())
+            val pad = ctx.dp(QuickLook.PAD)
+            content.setPadding(pad, pad, pad, pad)
+            addView(content, LayoutParams(-1, -2, Gravity.END or Gravity.TOP).apply {
                 topMargin = ctx.dp(Edge.TOP)
                 bottomMargin = ctx.dp(Edge.TOP)
                 rightMargin = ctx.dp(Edge.SIDE)
             })
             FocusGlide.install(content)
 
-            // the title like the settings screen's, the time under it; the kids' bubble on the right
             val head = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val titles = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            titles.addView(ctx.label("Quick settings", 17f, C.TEXT, bold = true))
-            titles.addView(ctx.label(Lang.sdf("HH:mm · EEEE").format(Date()), 11f, C.TEXT3),
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(3f) })
-            head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-            head.addView(powerButton(), LinearLayout.LayoutParams(ctx.dp(46f), ctx.dp(46f)))
-            if (cfg.kids.on) head.addView(kidsBubble(), LinearLayout.LayoutParams(ctx.dp(46f), ctx.dp(46f)).apply { leftMargin = ctx.dp(10f) })
-            content.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ctx.dp(4f) })
+            head.addView(ctx.label(Lang.sdf("HH:mm").format(Date()), 32f, C.TEXT).apply {
+                typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                includeFontPadding = false
+            })
+            head.addView(ctx.label(java.time.ZonedDateTime.now().format(Lang.dtf("EEEE, MMMM d")), 12f, C.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = ctx.dp(10f) })
+            val round = ctx.dp(Edge.HEAD)
+            head.addView(power, LinearLayout.LayoutParams(-2, round))
+            if (cfg.kids.on) head.addView(kidsBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
+            content.addView(head, LinearLayout.LayoutParams(-1, round).apply { bottomMargin = ctx.dp(11f) })
             // the list scrolls when it is taller than the screen (the notifications are at its bottom)
             val scroller = ColScroller(ctx)
             scroller.addView(list, LayoutParams(-1, -2))
@@ -248,30 +263,6 @@ object QuickPanel {
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
             if (Inbox.onChange != null) Inbox.onChange = null
-        }
-
-        /** The round power button beside the profile: turn off or restart. */
-        private fun powerButton(): View = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_power)
-            imageTintList = android.content.res.ColorStateList.valueOf(C.TEXT)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            val pad = ctx.dp(12f)
-            setPadding(pad, pad, pad, pad)
-            isFocusable = true
-            isClickable = true
-            contentDescription = "Power"
-            val round = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(C.ROW)
-            }
-            background = round
-            FocusGlide.shape(this, -1f)
-            setOnFocusChangeListener { v, f ->
-                (v as ImageView).imageTintList = android.content.res.ColorStateList.valueOf(if (f) C.DARK else C.TEXT)
-                round.setColor(if (f) C.TEXT else C.ROW)
-                Look.grow(v, f, 1.08f)
-            }
-            setOnClickListener { showPower() }
         }
 
         /** The kids' picture in a bubble: one press, and the TV is theirs. Easy to spot for a child. */
@@ -324,10 +315,10 @@ object QuickPanel {
             return super.dispatchKeyEvent(event)
         }
 
+        /** The title of a list that took the panel's place. */
         private fun section(title: String) {
-            list.addView(ctx.label(title, 11f, C.TEXT2, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = ctx.dp(14f)
-                bottomMargin = ctx.dp(2f)
+            list.addView(ctx.label(title, 17f, C.TEXT, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
+                bottomMargin = ctx.dp(6f)
                 leftMargin = ctx.dp(2f)
             })
         }
@@ -339,77 +330,103 @@ object QuickPanel {
             return r
         }
 
-        /** Tiles two to a line, into [into] (the panel's list unless said otherwise). */
-        private fun grid(tiles: List<Tile>, into: LinearLayout = list) {
-            var line: LinearLayout? = null
-            tiles.forEachIndexed { i, t ->
-                val row = line.takeIf { i % 2 == 1 } ?: LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }.also {
-                    line = it
-                    into.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(4f) })
-                }
-                row.addView(t, LinearLayout.LayoutParams(0, ctx.dp(54f), 1f).apply { if (i % 2 == 1) leftMargin = ctx.dp(4f) })
-            }
-            if (tiles.size % 2 == 1) line?.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = ctx.dp(4f) })
-        }
+        /** A heading in the panel itself. */
+        private fun heading(title: String): TextView = ctx.label(title, 12f, C.TEXT2, bold = true)
+
+        private fun below(gap: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(gap) }
 
         private fun showMain() {
             inSub = false
             inboxAll = false
             list.removeAllViews()
-            section("TV")
-            val inputs = Inputs.visible(ctx, cfg)
-            val inputsTile = Tile("Inputs", if (inputs.isEmpty()) "TV" else "TV + ${inputs.size} HDMI") { showInputs() }
-            val netTile = Tile("Network", network()) {
-                open(ctx, Intent(android.provider.Settings.ACTION_WIFI_SETTINGS), Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+
+            val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            fun button(icon: Int, name: String, onClick: (OpenButton) -> Unit): OpenButton {
+                val i = buttons.childCount
+                val b = OpenButton(ctx, icon, name)
+                b.setOnClickListener { openedBy = i; onClick(b) }
+                buttons.addView(b, LinearLayout.LayoutParams(-2, ctx.dp(Edge.HEAD)).apply { if (i > 0) leftMargin = ctx.dp(QuickLook.GAP) })
+                return b
             }
-            val sleepTile = Tile("Sleep timer", SleepTimer.describe(ctx)) { t -> t.value(SleepTimer.next(ctx)) }
-            val appsTile = Tile("Running apps", "See and close") { showRunning() }
-            grid(listOf(inputsTile, netTile, sleepTile, appsTile))
+            val inputs = Inputs.visible(ctx, cfg)
+            button(R.drawable.ic_input, "Inputs") { showInputs() }.state(if (inputs.isEmpty()) "TV" else "TV + ${inputs.size} HDMI")
+            fun sleep(b: OpenButton, v: String) = b.state(v, if (v == "Off") null else QuickLook.ACTIVE)
+            sleep(button(R.drawable.ic_moon, "Sleep timer") { b -> sleep(b, SleepTimer.next(ctx)) }, SleepTimer.describe(ctx))
+            button(R.drawable.ic_wifi, "Network") {
+                open(ctx, Intent(android.provider.Settings.ACTION_WIFI_SETTINGS), Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+            }.state(network())
+            val running = button(R.drawable.ic_grid, "Running apps") { showRunning() }
+            button(R.drawable.ic_gear, "Settings") { showSettings() }
+            list.addView(buttons, LinearLayout.LayoutParams(-1, -2))
             // how many are running: one question to the TV over Home Assistant
             val c = cfg
             Bg.slow({ RunningApps.list(ctx, c) }) { apps ->
-                if (apps != null) appsTile.value(if (apps.isEmpty()) "None" else if (apps.size == 1) "1 app" else "${apps.size} apps")
+                if (apps != null) running.state(if (apps.isEmpty()) "None" else if (apps.size == 1) "1 app" else "${apps.size} apps")
             }
 
+            sliders.clear()
             if (ha != null) {
-                section("Home")
-                val home = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                list.addView(home, LinearLayout.LayoutParams(-1, -2))
-                loadHome(home)
+                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                list.addView(box, LinearLayout.LayoutParams(-1, -2))
+                lightsBox = box
+                lastLights?.let { showLights(it, 0L) }
+                askLights()
+                cameras(ha)
             }
-
-            section("Settings")
-            row("Launcher settings") { open(ctx, Intent(ctx, SettingsActivity::class.java)) }
-            row("All TV settings") { open(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) }
 
             val items = Inbox.list(ctx)
-            inboxTitle = ctx.label(if (items.isEmpty()) "Notifications" else "Notifications · ${items.size}", 11f, C.TEXT2, bold = true)
-            list.addView(inboxTitle, LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = ctx.dp(14f)
-                bottomMargin = ctx.dp(2f)
-                leftMargin = ctx.dp(2f)
-            })
+            inboxTitle = heading("")
+            list.addView(inboxTitle, below(11f))
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             list.addView(box, LinearLayout.LayoutParams(-1, -2))
             inboxBox = box
             fillInbox(box, items, INLINE)
+            post { (buttons.getChildAt(openedBy) ?: firstInList())?.requestFocus() }
+        }
+
+        /** Everything that is set on a page of its own: the launcher's and the TV's. */
+        private fun showSettings() {
+            inSub = true
+            list.removeAllViews()
+            section("Settings")
+            row("Launcher settings") { open(ctx, Intent(ctx, SettingsActivity::class.java)) }
+            row("All TV settings") { open(ctx, Intent(android.provider.Settings.ACTION_SETTINGS)) }
             post { firstInList()?.requestFocus() }
+        }
+
+        /** The first camera's picture, and beside it the switch of the camera pop-ups. */
+        private fun cameras(client: HaApi) {
+            val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            cfg.cameras.firstOrNull()?.let { cam ->
+                val n = cfg.cameras.size
+                val tile = CameraTile(ctx, cam.label.ifBlank { "Cameras" }, if (n > 1) "$n cameras" else null)
+                tile.setOnClickListener { open(ctx, Intent(ctx, CamerasActivity::class.java)) }
+                line.addView(tile, LinearLayout.LayoutParams(0, ctx.dp(66f), 1.25f))
+                Bg.run({ client.bitmap("/api/camera_proxy/${cam.entity}", 400) }) { b -> if (b != null) tile.show(b) }
+            }
+            // the pop-ups on or off; the alerts still go into the list below
+            if (cfg.popupTriggers.isNotEmpty()) {
+                val tile = SwitchTile(ctx, R.drawable.ic_bell, "Camera alerts")
+                tile.show(popupsOn)
+                tile.setOnClickListener {
+                    popupsOn = !popupsOn
+                    val on = popupsOn
+                    ConfigStore.edit(ctx) { r -> Schema.popups.put(r, on) }
+                    PopupService.sync(ctx)
+                    tile.show(on)
+                }
+                line.addView(tile, LinearLayout.LayoutParams(0, ctx.dp(66f), 1f).apply { if (line.childCount > 0) leftMargin = ctx.dp(QuickLook.GAP) })
+            }
+            if (line.childCount > 0) list.addView(line, below(11f))
         }
 
         // ---------- notifications and camera alerts of the last day ----------
 
-        private var inboxBox: LinearLayout? = null
-        private var inboxTitle: TextView? = null
-        private var inboxAll = false
-
-        /** The newest [limit] entries into [box], each with a ✕; below them "All" or "Clear all". */
+        /** The newest [limit] entries into [box]; below them "All" or "Clear all". Without any, nothing is shown. */
         private fun fillInbox(box: LinearLayout, items: List<Inbox.Item>, limit: Int) {
             box.removeAllViews()
-            inboxTitle?.text = if (items.isEmpty()) "Notifications" else "Notifications · ${items.size}"
-            if (items.isEmpty()) {
-                box.addView(ctx.label("Nothing in the last 24 hours.", 11f, C.TEXT3).apply { setPadding(ctx.dp(2f), ctx.dp(6f), 0, 0) })
-                return
-            }
+            inboxTitle?.text = if (items.size > 1) "Notifications · ${items.size}" else "Notifications"
+            inboxTitle?.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
             for (it in items.take(limit)) inboxRow(box, it)
             if (items.size > limit) {
                 val r = RowView(ctx, "All notifications", "${items.size} items")
@@ -428,18 +445,14 @@ object QuickPanel {
             inboxAll = true
             list.removeAllViews()
             val items = Inbox.list(ctx)
-            inboxTitle = ctx.label("Notifications · ${items.size}", 11f, C.TEXT2, bold = true)
-            list.addView(inboxTitle, LinearLayout.LayoutParams(-2, -2).apply {
-                topMargin = ctx.dp(14f)
-                bottomMargin = ctx.dp(2f)
-                leftMargin = ctx.dp(2f)
-            })
+            inboxTitle = ctx.label("Notifications · ${items.size}", 17f, C.TEXT, bold = true)
+            list.addView(inboxTitle, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = ctx.dp(6f); leftMargin = ctx.dp(2f) })
             if (items.size > 1) row("Clear all", "${items.size} items") { Inbox.clear(ctx); showMain() }
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             list.addView(box, LinearLayout.LayoutParams(-1, -2))
             inboxBox = box
             for (it in items) inboxRow(box, it)
-            note("OK on a camera alert plays its recording; ✕ dismisses one that no longer matters.")
+            note("OK on a camera alert plays its recording; ▶ dismisses one that no longer matters.")
             post { firstInList()?.requestFocus() }
         }
 
@@ -458,10 +471,8 @@ object QuickPanel {
                 fillInbox(box, items, INLINE)
             }
             if (focusAt >= 0) {
-                val lines = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.isFocusable || it is LinearLayout }
-                val target = lines.getOrNull(focusAt) ?: lines.lastOrNull()
-                val v = if (target is InboxLine) target.row else target
-                if (v != null && v.isFocusable) v.requestFocus() else firstInList()?.requestFocus()
+                val lines = (0 until box.childCount).map { box.getChildAt(it) }.filter { it.isFocusable }
+                (lines.getOrNull(focusAt) ?: lines.lastOrNull() ?: firstInList())?.requestFocus()
             }
         }
 
@@ -474,35 +485,24 @@ object QuickPanel {
             return -1
         }
 
-        /** One entry: the row (OK plays an alert's recording) and a round ✕ that dismisses it. */
+        /** One entry: OK plays an alert's recording, ▶ dismisses it. */
         private fun inboxRow(box: LinearLayout, item: Inbox.Item) {
-            val line = InboxLine(item)
-            box.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(4f) })
-        }
-
-        private inner class InboxLine(val item: Inbox.Item) : LinearLayout(ctx) {
             val row = InboxRow(item)
-
-            init {
-                orientation = HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                row.setOnClickListener {
-                    if (item.camera != null) {
-                        val i = cfg.cameras.indexOfFirst { it.entity == item.camera }
-                        val intent = Intent(ctx, CamerasActivity::class.java)
-                        if (i >= 0) intent.putExtra("index", i).putExtra("at", item.at)
-                        open(ctx, intent)
-                    } else {
-                        Inbox.dismiss(ctx, item.id)
-                    }
+            row.setOnClickListener {
+                if (item.camera != null) {
+                    val i = cfg.cameras.indexOfFirst { it.entity == item.camera }
+                    val intent = Intent(ctx, CamerasActivity::class.java)
+                    if (i >= 0) intent.putExtra("index", i).putExtra("at", item.at)
+                    open(ctx, intent)
+                } else {
+                    Inbox.dismiss(ctx, item.id)
                 }
-                addView(row, LayoutParams(0, -2, 1f))
-                addView(closeButton("Dismiss") { Inbox.dismiss(ctx, item.id) }, LayoutParams(ctx.dp(36f), ctx.dp(36f)).apply { leftMargin = ctx.dp(8f) })
             }
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(5f) })
         }
 
         /** An entry's row: its icon, title and time; the text under them, all of it while focused. */
-        private inner class InboxRow(item: Inbox.Item) : LinearLayout(ctx) {
+        private inner class InboxRow(private val item: Inbox.Item) : LinearLayout(ctx) {
             private val accent = when (item.level) {
                 "alert" -> 0xFFF09595.toInt()
                 "warn" -> 0xFFFAC775.toInt()
@@ -512,7 +512,7 @@ object QuickPanel {
             private val title = ctx.label(item.title.ifBlank { item.text }, 12f, C.TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             private val time = ctx.label(whenText(item.at), 10f, C.TEXT3).apply { maxLines = 1 }
             private val text = ctx.label(if (item.title.isBlank()) "" else item.text, 10f, C.TEXT3).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-            private val r = ctx.dp(Look.R_SMALL).toFloat()
+            private val r = ctx.dp(QuickLook.RADIUS).toFloat()
 
             init {
                 orientation = HORIZONTAL
@@ -522,6 +522,8 @@ object QuickPanel {
                 setPadding(ctx.dp(10f), ctx.dp(8f), ctx.dp(12f), ctx.dp(8f))
                 val res = if (item.camera != null) R.drawable.ic_camera
                     else ctx.resources.getIdentifier("ic_" + item.icon.lowercase().replace(Regex("[^a-z0-9_]"), ""), "drawable", ctx.packageName)
+                icon.setColorFilter(accent)
+                background = rounded(QuickLook.PART, r)
                 icon.setImageResource(if (res != 0) res else R.drawable.ic_bell)
                 addView(icon, LayoutParams(ctx.dp(18f), ctx.dp(18f)).apply { rightMargin = ctx.dp(10f) })
                 val texts = LinearLayout(ctx).apply { orientation = VERTICAL }
@@ -532,17 +534,18 @@ object QuickPanel {
                 if (text.text.isNotEmpty()) texts.addView(text, LayoutParams(-1, -2).apply { topMargin = ctx.dp(2f) })
                 addView(texts, LayoutParams(0, -2, 1f))
                 FocusGlide.shape(this, r)
-                paint(false)
-                setOnFocusChangeListener { _, f -> paint(f) }
+                FocusGlide.glow(this, lights = false)
+                setOnFocusChangeListener { _, f ->
+                    time.text = if (f) "▶ Dismiss" else whenText(item.at)
+                    text.maxLines = if (f) 6 else 2
+                }
             }
 
-            private fun paint(f: Boolean) {
-                background = if (f) FocusGlide.fill(this, r) else rounded(C.ROW, r)
-                title.setTextColor(if (f) C.DARK else C.TEXT)
-                time.setTextColor(if (f) C.DARK2 else C.TEXT3)
-                text.setTextColor(if (f) C.DARK2 else C.TEXT3)
-                text.maxLines = if (f) 6 else 2
-                icon.setColorFilter(if (f) C.DARK else accent)
+            override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+                if (keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return super.onKeyDown(keyCode, event)
+                // one press, one entry: a held button does not clear the list
+                if (event.repeatCount == 0) Inbox.dismiss(ctx, item.id)
+                return true
             }
         }
 
@@ -556,105 +559,90 @@ object QuickPanel {
             return if (at >= day) t else "Yesterday $t"
         }
 
-        // ---------- Home: cameras and the room's lights ----------
+        // ---------- the room's lamps ----------
 
-        private class Light(val entity: String, val name: String, val on: Boolean, val pct: Int)
-
-        /** Cameras, all the lights of the TV's room, and the chosen lights (or the room's groups). */
-        private fun loadHome(box: LinearLayout) {
+        private fun askLights() {
             val client = ha ?: return
-            val adb = cfg.adbEntity ?: ""
-            val chosen = org.json.JSONArray(cfg.quickLights.map { it.entity }).toString()
+            val question = RoomLights.question(cfg.adbEntity ?: "", cfg.quickLights.map { it.entity })
+            val asked = android.os.SystemClock.elapsedRealtime()
             Bg.run({ try {
-                val t = client.template(
-                    "{% set a = area_id('$adb') %}{% set ls = (area_entities(a) | select('match', 'light\\.') | list) if a else [] %}" +
-                        "{% set chosen = $chosen %}{% if chosen | length == 0 %}{% set g = namespace(c=[]) %}" +
-                        "{% for l in ls if state_attr(l, 'group_entities') or state_attr(l, 'entity_id') %}{% set g.c = g.c + [l] %}{% endfor %}" +
-                        "{% set chosen = g.c[:4] %}{% endif %}{% set ns = namespace(o=[]) %}" +
-                        "{% for l in chosen %}{% set ns.o = ns.o + [[l, state_attr(l, 'friendly_name') or l, states(l), ((state_attr(l, 'brightness') or 0) / 2.55) | round(0) | int]] %}{% endfor %}" +
-                        "{{ {'area': a or '', 'name': area_name(a) if a else '', 'on': ls | select('is_state', 'on') | list | length, 'total': ls | length, 'lights': ns.o} | tojson }}"
-                )
-                try {
-                    org.json.JSONObject(t)
-                } catch (e: Exception) {
-                    android.util.Log.w("OtthonQuick", "lights: Home Assistant answered $t", e)
-                    null
-                }
+                RoomLights.parse(client.template(question))
             } catch (e: Exception) {
-                android.util.Log.w("OtthonQuick", "lights: Home Assistant not reachable", e)
+                android.util.Log.w("OtthonQuick", "lights: no answer from Home Assistant", e)
                 null
-            } }) { o ->
-                if (o == null) android.util.Log.w("OtthonQuick", "lights: no answer from Home Assistant")
-                if (!isAttachedToWindow) return@run
+            } }) { r ->
+                if (!isAttachedToWindow || inSub) return@run
+                if (r != null) { lastLights = r; showLights(r, asked) }
+                else if (sliders.isEmpty()) lightsBox?.let { box ->
+                    box.removeAllViews()
+                    box.addView(ctx.label("Couldn't reach Home Assistant", 12f, C.TEXT3), below(11f))
+                }
+            }
+        }
+
+        /** The lamp is asked again when it has had time to get there. */
+        private fun askLightsSoon() {
+            postDelayed({ if (isAttachedToWindow && !inSub) askLights() }, 1700)
+        }
+
+        /** The rows: all lamps of the room, then the chosen ones. Rows that are there already only change. */
+        private fun showLights(r: RoomLights, asked: Long) {
+            val box = lightsBox ?: return
+            val keys = (if (r.total > 0) listOf(ALL) else emptyList()) + r.lamps.map { it.entity }
+            if (sliders.keys.toList() != keys) {
+                val focused = sliders.entries.firstOrNull { it.value.isFocused }?.key
                 box.removeAllViews()
-                val tiles = ArrayList<Tile>()
-                if (cfg.cameras.isNotEmpty()) tiles.add(Tile("Cameras", "${cfg.cameras.size} cameras") { open(ctx, Intent(ctx, CamerasActivity::class.java)) })
-                // the camera pop-ups on or off; the alerts still go into the list below
-                if (cfg.popupTriggers.isNotEmpty()) tiles.add(Tile("Camera alerts", if (popupsOn) "On" else "Off") { t ->
-                    popupsOn = !popupsOn
-                    val on = popupsOn
-                    ConfigStore.edit(ctx) { r -> Schema.popups.put(r, on) }
-                    PopupService.sync(ctx)
-                    t.value(if (on) "On" else "Off")
-                })
-                if (o != null) {
-                    val area = o.optString("area", "")
-                    val total = o.optInt("total", 0)
-                    val on = o.optInt("on", 0)
-                    if (area.isNotBlank() && total > 0) {
-                        tiles.add(Tile("All lights", if (on == 0) "Off" else "$on of $total on") { t ->
-                            val turnOn = on == 0
-                            t.value(if (turnOn) "Turning on…" else "Turning off…")
-                            Bg.run({ client.call("light", if (turnOn) "turn_on" else "turn_off", org.json.JSONObject().put("area_id", area)) }) {
-                                Bg.main.postDelayed({ refreshHome(box) }, 700)
-                            }
-                        })
-                    }
-                    val arr = o.optJSONArray("lights") ?: org.json.JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val a = arr.getJSONArray(i)
-                        val l = Light(a.getString(0), a.getString(1), a.getString(2) == "on", a.optInt(3, 0))
-                        val label = cfg.quickLights.firstOrNull { it.entity == l.entity }?.label?.takeIf { it.isNotBlank() } ?: l.name
-                        tiles.add(Tile(label, if (l.on) (if (l.pct > 0) "On · ${l.pct}%" else "On") else "Off") { t ->
-                            t.value(if (l.on) "Turning off…" else "Turning on…")
-                            Bg.run({ client.call("light", "toggle", org.json.JSONObject().put("entity_id", l.entity)) }) {
-                                Bg.main.postDelayed({ refreshHome(box) }, 700)
-                            }
-                        })
-                    }
+                sliders.clear()
+                if (keys.isEmpty()) return
+                box.addView(heading(r.name.ifBlank { "Lights" }), below(11f))
+                if (r.total > 0) add(box, ALL, "All lights", true) { slider -> switchAll(slider) }.onSet = { _, by -> dimAll(by) }
+                for (l in r.lamps) {
+                    val name = cfg.quickLights.firstOrNull { it.entity == l.entity }?.label?.takeIf { it.isNotBlank() } ?: l.name
+                    add(box, l.entity, name, l.dims) { slider -> switchOne(l.entity, slider) }.onSet = { pct, _ -> dimOne(l.entity, pct, l.dims) }
                 }
-                if (tiles.isEmpty()) {
-                    box.addView(ctx.label("Nothing to show yet.", 11f, C.TEXT3).apply { setPadding(ctx.dp(2f), ctx.dp(6f), 0, 0) })
-                    return@run
-                }
-                val focusedIndex = lastFocusedHome.also { lastFocusedHome = -1 }
-                // the tiles go into the Home box, two to a line
-                grid(tiles, box)
-                if (focusedIndex >= 0) tiles.getOrNull(focusedIndex)?.requestFocus()
+                if (focused != null) (sliders[focused] ?: firstInList())?.requestFocus()
             }
+            sliders[ALL]?.show(r.pct, asked) { p -> if (p == 0) "Off" else if (r.on.isEmpty()) "$p%" else "${r.on.size} of ${r.total} on" }
+            for (l in r.lamps) sliders[l.entity]?.show(l.pct, asked)
         }
 
-        private var lastFocusedHome = -1
-
-        private fun focusedTileIndex(box: LinearLayout): Int {
-            val f = box.findFocus() ?: return -1
-            var i = 0
-            for (r in 0 until box.childCount) {
-                val line = box.getChildAt(r) as? LinearLayout ?: continue
-                for (c in 0 until line.childCount) {
-                    val v = line.getChildAt(c)
-                    if (v is Tile) {
-                        if (v === f) return i
-                        i++
-                    }
-                }
-            }
-            return -1
+        private fun add(box: LinearLayout, key: String, name: String, dims: Boolean, onClick: (LampSlider) -> Unit): LampSlider {
+            val s = LampSlider(ctx, name, dims)
+            s.setOnClickListener { onClick(s) }
+            box.addView(s, LinearLayout.LayoutParams(-1, ctx.dp(33f)).apply { topMargin = ctx.dp(QuickLook.GAP) })
+            sliders[key] = s
+            return s
         }
 
-        private fun refreshHome(box: LinearLayout) {
-            lastFocusedHome = focusedTileIndex(box)
-            loadHome(box)
+        private fun light(service: String, data: JSONObject) {
+            val client = ha ?: return
+            Bg.run({ client.call("light", service, data) }) { askLightsSoon() }
+        }
+
+        private fun switchOne(entity: String, s: LampSlider) {
+            val on = s.pct == 0
+            // how bright it comes on is the lamp's own matter: full until it tells
+            s.expect(if (on) 100 else 0)
+            light(if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entity))
+        }
+
+        private fun dimOne(entity: String, pct: Int, dims: Boolean) {
+            val data = JSONObject().put("entity_id", entity)
+            if (pct == 0) light("turn_off", data) else light("turn_on", if (dims) data.put("brightness_pct", pct) else data)
+        }
+
+        private fun switchAll(s: LampSlider) {
+            val r = lastLights ?: return
+            val on = s.pct == 0
+            s.expect(if (on) 100 else 0)
+            light(if (on) "turn_on" else "turn_off", JSONObject().put("area_id", r.area))
+        }
+
+        /** Only the lit lamps get brighter or dimmer, each from where it is; with none lit, all come on. */
+        private fun dimAll(by: Int) {
+            val r = lastLights ?: return
+            if (r.on.isEmpty()) { if (by > 0) light("turn_on", JSONObject().put("area_id", r.area).put("brightness_pct", by)) }
+            else light("turn_on", JSONObject().put("entity_id", JSONArray(r.on)).put("brightness_step_pct", by))
         }
 
         /** The network: the Wi-Fi's name (needs location access, given over ADB), or Ethernet. */
@@ -798,37 +786,6 @@ object QuickPanel {
             }
             if (!any) list.addView(ctx.label("This TV reports no inputs.", 11f, C.TEXT3).apply { setPadding(ctx.dp(2f), ctx.dp(6f), 0, 0) })
             post { firstInList()?.requestFocus() }
-        }
-
-        /** A tile: the name, and under it what it is set to now; the settings rows' colours and cursor. */
-        inner class Tile(name: String, value: String, onClick: (Tile) -> Unit) : LinearLayout(ctx) {
-            private val title = ctx.label(name, 12f, C.TEXT).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            private val sub = ctx.label(value, 11f, C.TEXT3).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-            private val r = ctx.dp(Look.R_SMALL).toFloat()
-
-            init {
-                orientation = VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                isFocusable = true
-                isClickable = true
-                setPadding(ctx.dp(12f), 0, ctx.dp(10f), 0)
-                addView(title)
-                addView(sub, LayoutParams(-2, -2).apply { topMargin = ctx.dp(3f) })
-                FocusGlide.shape(this, r)
-                paint(false)
-                setOnFocusChangeListener { _, f -> paint(f) }
-                setOnClickListener { onClick(this) }
-            }
-
-            private fun paint(f: Boolean) {
-                background = if (f) FocusGlide.fill(this, r) else rounded(C.ROW, r)
-                title.setTextColor(if (f) C.DARK else C.TEXT)
-                sub.setTextColor(if (f) C.DARK2 else C.TEXT3)
-            }
-
-            fun value(v: String) {
-                sub.text = v
-            }
         }
     }
 }
