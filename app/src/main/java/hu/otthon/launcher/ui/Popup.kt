@@ -68,6 +68,23 @@ object Popup {
         first?.requestFocus()
     }
 
+    /** What the three dots of a page's header hold, right under them. */
+    fun more(act: Activity, items: List<Pair<String, () -> Unit>>) {
+        val (d, panel, root) = shell(act, "More", 280f)
+        root.setBackgroundColor(0x66000000)
+        panel.layoutParams = FrameLayout.LayoutParams(act.dp(280f), -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = act.dp(PageHead.TOP + PageHead.HEIGHT + 8f)
+            rightMargin = act.dp(PageHead.SIDE)
+        }
+        items.forEachIndexed { i, (name, run) ->
+            val row = RowView(act, name)
+            row.setOnClickListener { d.dismiss(); run() }
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = act.dp(4f) })
+        }
+        d.show()
+        panel.getChildAt(1)?.requestFocus()
+    }
+
     /** Something to read; OK or Back closes it. */
     fun read(act: Activity, title: String, text: String) {
         val (d, panel, _) = shell(act, title, 560f)

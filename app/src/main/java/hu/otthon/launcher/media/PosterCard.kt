@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -26,7 +27,7 @@ class PosterCard(ctx: Context, val title: MediaLib.Title, val wide: Boolean = fa
         gravity = Gravity.CENTER
         setPadding(ctx.dp(8f), 0, ctx.dp(8f), 0)
     }
-    private val ring = View(ctx).apply { background = rounded(0x00000000, ctx.dp(8f).toFloat(), ctx.dp(2f), 0xFFE9E7E2.toInt()); alpha = 0f }
+    private val ring = View(ctx).apply { background = Look.frame(ctx, ctx.dp(8f).toFloat()); alpha = 0f }
     private val bar = View(ctx)
 
     init {

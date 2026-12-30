@@ -173,7 +173,8 @@ class CinemaTest {
         val a = c.get()
         fun focus() = a.window.decorView.findFocus()
         fun onText(t: String) = (focus() as? TextView)?.text?.contains(Lang.tr(t)) == true
-        fun open(t: String) = a.shown().first { it is TextView && it.isFocusable && it.text.contains(Lang.tr(t)) }.performClick()
+        /** A button, by its words or (the header's icons) by its name. */
+        fun open(t: String) = a.shown().first { it.isFocusable && ((it as? TextView)?.text?.contains(Lang.tr(t)) == true || it.contentDescription == Lang.tr(t)) }.performClick()
         /** The popup on top: its rows' words. */
         fun popup(): List<TextView> = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView?.let { all(it).filterIsInstance<TextView>() } ?: emptyList()
         fun choose(t: String) { idle(300); val row = popup().first { t in it.text }.parent as View; row.performClick(); idle(300) }
@@ -197,7 +198,7 @@ class CinemaTest {
         shot(a.window.decorView, "library-rows")
         // up again: the offer's button
         move(View.FOCUS_UP); move(View.FOCUS_UP)
-        assertTrue("on ${(focus() as? TextView)?.text ?: focus()}; " + all(a.window.decorView).filter { it is TextView && "57" in it.text }.map { "$it ${it.isShown}" }, onText("Continue") || onText("About it"))
+        assertTrue("on ${(focus() as? TextView)?.text ?: focus()}; " + all(a.window.decorView).filter { it is TextView && "57" in it.text }.map { "$it ${it.isShown}" }, onText("Continue") || onText("What to watch?") || onText("About it"))
 
         // the filter
         open("Filter"); choose(Lang.tr("Genre")); choose("Comedy")

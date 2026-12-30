@@ -7,10 +7,13 @@ import android.graphics.BlurMaskFilter
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Outline
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
@@ -27,29 +30,17 @@ import hu.otthon.launcher.base.Motion
 
 /**
  * The home screen's cursor on a control that is not a picture (a round button, a pill, the status
- * capsule, the music card): the same soft glow around it as around the app tiles, the control
- * itself turning a solid dark (so the glow is a halo, not seen through it) and growing a little,
- * its neighbours stepping aside. Where no gliding cursor is drawn, the light fill as before.
+ * capsule, the music card): the warm fill with a soft glow around it, the control growing a
+ * little, its neighbours stepping aside.
  */
 object Glow {
-    const val COLOR = 0xFFE9E7E2.toInt()
-    const val SOLID = 0xFF1D2026.toInt()
-
-    fun on(v: View, radius: Float, color: Int = COLOR) {
+    fun on(v: View, radius: Float) {
         FocusGlide.shape(v, radius, 0f)
-        FocusGlide.glow(v, color)
+        FocusGlide.glow(v, C.WARM, frame = false)
     }
 
-    /** True when [v] glows: its text and icons stay light. */
-    fun glows(v: View) = FocusGlide.covers(v)
-
-    /** The edge of a glowing control: a thin light line inside the glow. */
-    const val EDGE = 0xD9F5F3EE.toInt()
-
-    /** The background of [v] while it has focus: solid dark with a thin light edge, inside its glow. */
-    fun lit(v: View, radius: Float): Drawable =
-        if (glows(v)) rounded(SOLID, radius, Math.round(1.5f * v.resources.displayMetrics.density), EDGE)
-        else rounded(C.FOCUS_FILL, radius)
+    /** The background of a control while it has focus. */
+    fun lit(radius: Float): Drawable = Look.warm(radius)
 
     /** The grow and the neighbours' step aside, as on the app row. */
     fun move(v: View, focused: Boolean, by: Float = Look.GROW) {
@@ -85,17 +76,19 @@ object Neighbors {
 }
 
 /**
- * The focus cursor. One light shape per screen glides from the control that had focus to the
+ * The focus cursor. One warm light per screen glides from the control that had focus to the
  * one that has it now, instead of each control lighting up on its own. It is painted as part
  * of the host's background, so it lies under the controls: a focused control only makes its
  * own background transparent and its text dark (see [fill]).
  */
 class FocusGlide private constructor(private val host: View) {
     private class Shape(val radius: Float, val outset: Float) {
-        /** 0: the light fill. Otherwise the cursor is a soft glow of this colour around the control. */
+        /** 0: the warm fill. Otherwise the cursor is a soft glow of this colour around the control. */
         var glow = 0
         /** At Christmas, the string of fairy lights around it (the pictures); false: the plain glow. */
         var lights = true
+        /** A warm frame around it, inside the glow (the pictures). */
+        var frame = false
     }
 
     companion object {
@@ -122,11 +115,12 @@ class FocusGlide private constructor(private val host: View) {
             0xFFFF3B30.toInt(), 0xFFFFC52E.toInt(), 0xFF34C759.toInt(), 0xFF3D8BFF.toInt(), 0xFFFF8A1F.toInt()
         )
 
-        /** Makes the cursor a soft glow of [color] around [v] instead of the light fill under it. */
-        fun glow(v: View, color: Int, lights: Boolean = true) {
+        /** Makes the cursor a soft glow of [color] around [v] instead of the warm fill under it. */
+        fun glow(v: View, color: Int = C.WARM, lights: Boolean = true, frame: Boolean = true) {
             shapes[v]?.let {
                 it.glow = color
                 it.lights = lights
+                it.frame = frame
             }
         }
 
@@ -167,12 +161,21 @@ class FocusGlide private constructor(private val host: View) {
             return false
         }
 
-        /** Background of a focused control: nothing under a cursor, the light fill otherwise. */
+        /** Background of a focused control: nothing under a cursor, the warm fill otherwise. */
         fun fill(v: View, radius: Float): Drawable =
-            rounded(if (covers(v)) Color.TRANSPARENT else C.FOCUS_FILL, radius)
+            if (covers(v)) rounded(Color.TRANSPARENT, radius) else Look.warm(radius)
     }
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C.FOCUS_FILL }
+    /** The warm fill, one unit high; moved and stretched onto the cursor for every drawing. */
+    private val fillShader = LinearGradient(0f, 0f, 0f, 1f, C.FOCUS_TOP, C.FOCUS_LOW, Shader.TileMode.CLAMP)
+    private val fillMatrix = Matrix()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = fillShader }
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = host.resources.displayMetrics.density * 3.5f
+        color = C.WARM
+    }
+    private val frameRect = RectF()
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val margin = host.resources.displayMetrics.density * 44f
     private val glowRect = RectF()
@@ -182,6 +185,7 @@ class FocusGlide private constructor(private val host: View) {
     private var fromColor = 0
     private var nowColor = 0
     private var nowLights = true
+    private var nowFrame = false
     /** How much of the target is there: controls that fade out as a group take the cursor with them. */
     private var fade = 1f
     private val from = RectF()
@@ -391,6 +395,10 @@ class FocusGlide private constructor(private val host: View) {
             nowLights = s.lights
             changed = true
         }
+        if (nowFrame != s.frame) {
+            nowFrame = s.frame
+            changed = true
+        }
         val toGlow = if (s.glow != 0) 1f else 0f
         val toColor = if (s.glow != 0) s.glow else nowColor
         if (s.glow != 0) {
@@ -485,11 +493,22 @@ class FocusGlide private constructor(private val host: View) {
                 glowRect.inset(-margin, -margin)
                 glowPaint.color = (nowColor and 0x00FFFFFF) or ((nowGlow * fade * 0xE6).toInt() shl 24)
                 canvas.drawBitmap(mask, null, glowRect, glowPaint)
+                if (nowFrame) {
+                    // just outside the picture, a hair under its edge so no gap shows
+                    val o = framePaint.strokeWidth / 2 - dens * 0.5f
+                    frameRect.set(now)
+                    frameRect.inset(-o, -o)
+                    framePaint.alpha = (nowGlow * fade * 255).toInt()
+                    canvas.drawRoundRect(frameRect, nowRadius + o, nowRadius + o, framePaint)
+                }
                 canvas.restoreToCount(save)
             }
             if (nowGlow < 1f) {
                 val save = canvas.save()
                 if (clipped) canvas.clipRect(clip)
+                fillMatrix.setScale(1f, now.height())
+                fillMatrix.postTranslate(0f, now.top)
+                fillShader.setLocalMatrix(fillMatrix)
                 paint.alpha = ((1f - nowGlow) * fade * 255).toInt()
                 canvas.drawRoundRect(now, nowRadius, nowRadius, paint)
                 canvas.restoreToCount(save)

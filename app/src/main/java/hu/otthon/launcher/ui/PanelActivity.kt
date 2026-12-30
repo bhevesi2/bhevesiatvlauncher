@@ -3,7 +3,6 @@ package hu.otthon.launcher.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.animation.AccelerateInterpolator
@@ -16,7 +15,6 @@ import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.tv.KeyLag
-import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 
@@ -125,62 +123,49 @@ open class PanelActivity : Activity() {
 }
 
 /**
- * The shared look of every secondary screen: the live background with the clock on the left
- * and a floating glass panel docked to the right, like the settings screen.
+ * The shared look of the pages opened from the home screen (all apps, today, the cameras, the
+ * music zones): the live background darkened, the common header ([PageHead]) and under it the page
+ * over the full width. [left] is a column beside [panel], for the pages that put something in it.
  */
 class PanelFrame(private val act: Activity, title: String, hint: String? = null) {
     val root = FrameLayout(act)
     val backdrop = Backdrop(act)
-    val left = LinearLayout(act)
-    val panel = LinearLayout(act)
-    val titleView: TextView = act.label(title, 17f, C.TEXT, bold = true)
-    private val clock = act.label("", 62f, C.TEXT, light = true)
-    private val date = act.label("", 15f, C.TEXT2)
+    val head = PageHead(act, title)
+    val left = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+    /** The page under the header; what scrolls in it brings its own side padding ([EDGE]). */
+    val panel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+    /** All that moves when the page opens. */
+    val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+    val titleView: TextView get() = head.titleView
+
+    companion object {
+        /** The side padding inside [panel], so a grown tile at the edge is never cut. */
+        const val EDGE = 22f
+    }
 
     init {
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-
-        left.orientation = LinearLayout.VERTICAL
-        clock.letterSpacing = -0.02f
-        date.setPadding(act.dp(2f), act.dp(6f), 0, 0)
-        left.addView(clock, LinearLayout.LayoutParams(-2, -2))
-        left.addView(date, LinearLayout.LayoutParams(-2, -2))
-        root.addView(left, FrameLayout.LayoutParams(act.dp(272f), -2).apply {
-            leftMargin = act.dp(48f)
-            topMargin = act.dp(34f)
-        })
-
-        panel.orientation = LinearLayout.VERTICAL
-        panel.background = Look.panel(act)
-        panel.clipToOutline = true
-        panel.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        FocusGlide.install(panel)
-        val header = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-        }
-        header.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
-        if (hint != null) header.addView(act.label(hint, 10f, C.TEXT3))
-        panel.addView(header, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = act.dp(22f)
-            rightMargin = act.dp(22f)
-            topMargin = act.dp(20f)
-        })
-        root.addView(panel, FrameLayout.LayoutParams(act.dp(610f), -1, Gravity.END).apply {
-            topMargin = act.dp(26f)
-            bottomMargin = act.dp(26f)
-            rightMargin = act.dp(30f)
-        })
+        root.addView(View(act).apply { setBackgroundColor(0xC70B0C10.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        FocusGlide.install(page)
+        if (hint != null) head.status.text = hint
+        page.addView(head, head.place())
+        val body = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        body.addView(left, LinearLayout.LayoutParams(-2, -1).apply { leftMargin = act.dp(PageHead.SIDE) })
+        body.addView(panel, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = act.dp(PageHead.SIDE - EDGE) })
+        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = act.dp(6f) })
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        useLeft(false)
     }
 
-    fun tick() {
-        val now = java.time.ZonedDateTime.now()
-        clock.text = now.format(Lang.dtf("HH:mm"))
-        date.text = now.format(Lang.dtf("EEEE, MMMM d"))
+    /** Whether the column on the left is there ([width] wide). */
+    fun useLeft(on: Boolean, width: Float = 250f) {
+        left.visibility = if (on) View.VISIBLE else View.GONE
+        left.layoutParams = left.layoutParams.apply { this.width = act.dp(width) }
+        panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = if (on) act.dp(12f) else act.dp(PageHead.SIDE - EDGE) }
     }
 
     fun update(cfg: Config) {
-        tick()
+        head.tick()
         backdrop.setDim(cfg.dim)
         backdrop.show(cfg.background, Backgrounds.phase(act, cfg), false)
     }

@@ -495,7 +495,7 @@ class PopupService : Service() {
             }, LinearLayout.LayoutParams((11 * d).toInt(), (11 * d).toInt()))
             val cap = label(title, 10f, C.TEXT, bold = true).apply { setPadding((6 * d).toInt(), 0, 0, 0); maxLines = 1 }
             bar.addView(cap, LinearLayout.LayoutParams(0, -2, 1f))
-            bar.addView(label("Back: close  ·  OK: full screen", 8f, C.TEXT2).apply { maxLines = 1 })
+            bar.addView(label("OK: full screen", 12f, C.TEXT2).apply { maxLines = 1 })
             box.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
             val lp = WindowManager.LayoutParams(
                 (281 * d).toInt(), (158 * d).toInt(),

@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -307,9 +308,9 @@ internal class SkyView(ctx: Context, covers: Covers, map: LibraryMap) : MapView(
                 val r = (g.r - 30) * z * d
                 c.drawCircle(px, sy(g.y), r, line)
                 light(c, px, sy(g.y), r * 1.5f, -1, .16f)
-                p.color = 0xF0F5F3EE.toInt()
+                p.color = C.FOCUS_FILL
                 c.drawRoundRect(px - half - 13 * d, py - size * 1.02f, px + half + 13 * d, py + size * .42f, 8 * d, 8 * d, p)
-                text.style = Paint.Style.FILL; text.textAlign = Paint.Align.CENTER; text.color = 0xFF141413.toInt()
+                text.style = Paint.Style.FILL; text.textAlign = Paint.Align.CENTER; text.color = C.DARK
                 c.drawText(fit(g.name, width * .5f), px, py, text)
             } else words(c, g.name, px, py, size, .95f * (1 - deep), width * .5f)
         }

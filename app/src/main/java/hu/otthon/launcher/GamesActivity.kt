@@ -26,7 +26,7 @@ import hu.otthon.launcher.core.GameEngine
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ui.IconView
 import hu.otthon.launcher.core.Lang
-import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.PageHead
 import hu.otthon.launcher.ui.Mdi
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.ui.PanelActivity
@@ -35,7 +35,6 @@ import hu.otthon.launcher.games.RetroArch
 import hu.otthon.launcher.games.Pre2Native
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
-import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
 /**
@@ -58,34 +57,27 @@ class GamesActivity : PanelActivity() {
         val root = FrameLayout(this)
         backdrop = Backdrop(this)
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@GamesActivity)
-            setPadding(dp(26f), dp(20f), dp(26f), 0)
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(IconView(this, 20f).apply { icon = "mdi:gamepad-variant"; setTextColor(C.TEXT) }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
-        head.addView(label("Games", 18f, C.TEXT, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(label("OK: play   ·   Hold OK: more", 10.5f, C.TEXT3))
+        root.addView(View(this).apply { setBackgroundColor(0xC70B0C10.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        val head = PageHead(this, "Games")
+        head.status.text = "OK: play   ·   Hold OK: more"
         // the controllers: connected ones, batteries, pairing, a button test
-        val pads = pill("Controllers", R.drawable.ic_gamepad) { open(Intent(this, ControllersActivity::class.java)) }
-        head.addView(pads, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16f) })
-        panel.addView(head)
-        message = label("", 12f, C.TEXT2).apply { setPadding(0, dp(16f), 0, 0); visibility = View.GONE }
-        panel.addView(message)
+        head.more { listOf("Controllers" to { open(Intent(this, ControllersActivity::class.java)) }) }
+        FocusGlide.install(head)
+        page.addView(head, head.place())
+        message = label("", 12f, C.TEXT2).apply { setPadding(dp(PageHead.SIDE), dp(16f), dp(PageHead.SIDE), 0); visibility = View.GONE }
+        page.addView(message)
         val scroll = ColScroller(this).apply {
             clipToPadding = false
-            setPadding(0, dp(14f), 0, dp(24f))
+            setPadding(dp(PageHead.SIDE), dp(14f), dp(PageHead.SIDE), dp(24f))
         }
-        grid = EvenGrid(this, 5, square = false)
+        grid = EvenGrid(this, 6, square = false)
         FocusGlide.install(grid)
         scroll.addView(grid)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(30f); rightMargin = dp(30f); topMargin = dp(24f); bottomMargin = dp(24f)
-        })
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        animateIn(panel)
+        animateIn(page)
         val app = applicationContext
         Bg.slow({ Mdi.warm(app); Games.list(app) }) { list -> fill(list ?: emptyList()) }
     }

@@ -50,8 +50,8 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             v.setColorFilter(C.TEXT)
             Glow.on(v, dp(Look.R_TILE).toFloat())
             v.setOnFocusChangeListener { _, f ->
-                v.background = if (f) Glow.lit(v, dp(Look.R_TILE).toFloat()) else normal
-                v.setColorFilter(if (f && !Glow.glows(v)) C.DARK else C.TEXT)
+                v.background = if (f) Glow.lit(dp(Look.R_TILE).toFloat()) else normal
+                v.setColorFilter(if (f) C.DARK else C.TEXT)
                 Glow.move(v, f)
             }
             v.setOnClickListener { onClick() }
@@ -96,8 +96,8 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             pill.background = normal
             Glow.on(pill, r)
             pill.setOnFocusChangeListener { _, f ->
-                pill.background = if (f) Glow.lit(pill, r) else normal
-                val dark = f && !Glow.glows(pill)
+                pill.background = if (f) Glow.lit(r) else normal
+                val dark = f
                 pill.icon.setColorFilter(if (dark) C.DARK else C.TEXT)
                 pill.name.setTextColor(if (dark) C.DARK else C.TEXT)
                 // only the button under the cursor opens; it grows by itself, so its neighbours

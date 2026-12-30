@@ -324,7 +324,7 @@ storage at once.
   year), Albums, People (the account's own faces), then the months, newest first, more as the
   cursor goes down. OK opens a photo full screen (◀ ▶ through its month), Hold OK starts a
   slideshow from it, ▶❚❚ a slideshow of what the screen shows.
-- **Search and filters** (Search and Filter pills, the remote's search key): words search by
+- **Search and filters** (Search and Filter in the header, the remote's search key): words search by
   what is in the photo (Immich's smart search, which needs its machine learning running); words
   that are just a place the library knows search by that place. Filters: photos or videos, a
   year, a place, a person, favourites; with no words, the filters alone (newest first). An album's
@@ -502,8 +502,11 @@ An app that publishes nothing shows its banner large and darkened.
 Both share one set of tokens in `Look`: small corner radii, the same everywhere — 6 dp (list
 rows), 8 dp (buttons, pills, the status capsule, tiles, covers, cards) and 12 dp (every panel:
 settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frameless dark glass
-(`Look.surface`); pictures grow 1.06× with a glow when focused, controls get the gliding light
-fill; no rings, no frames and no lifted shadows.
+(`Look.surface`). There is one cursor, in the light of the radio's scale: a control is filled from
+cream to amber (`Look.warm`, dark text), a picture gets an amber frame and glow and grows 1.06×.
+Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
+left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
+order. The launcher's own pages have no text under 12 sp (24 pixels of 1080).
 
 ## Home screen corners, favorites row, clock
 

@@ -350,7 +350,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 }
                 if (!rows.isNullOrEmpty()) feedLive(rows)
                 if (rows.isNullOrEmpty()) reco.showEmpty()
-                else reco.show(rows) { pkg -> AppColors.known(pkg) ?: Apps.one(this, pkg)?.let { AppColors.of(it) } ?: 0xFFE9E7E2.toInt() }
+                else reco.show(rows)
                 showMoreHint()
                 if (expanded && currentFocus?.let { isInside(it, recoBox) } != true) reco.firstFocusable?.requestFocus()
             }
@@ -397,7 +397,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 recoLoading = false
                 if (!h.kidsCtl.kidsOn) return@run
                 kidsHome.reco.visibility = if (rows.isNullOrEmpty()) View.GONE else View.VISIBLE
-                if (!rows.isNullOrEmpty()) kidsHome.reco.show(rows) { pkg -> AppColors.known(pkg) ?: Apps.one(this, pkg)?.let { AppColors.of(it) } ?: 0xFFE9E7E2.toInt() }
+                if (!rows.isNullOrEmpty()) kidsHome.reco.show(rows)
             }
     }
     }

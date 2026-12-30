@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -293,7 +294,7 @@ internal class RiverView(ctx: Context, covers: Covers, map: LibraryMap) : MapVie
         if (image != null) c.drawBitmap(image.image, null, box, p)
         else { p.color = mix(TONES[river.currents[river.current[i]].rank % TONES.size], 0xFF0A0A20.toInt(), .5f); c.drawCircle(x, y, s, p) }
         val focus = on && isFocused
-        line.color = if (focus) -1 else if (plays) GOLD else 0xCCFFFFFF.toInt()
+        line.color = if (focus) C.WARM else if (plays) GOLD else 0xCCFFFFFF.toInt()
         line.strokeWidth = (if (focus) 4f else if (plays) 3f else 1.4f) * d
         c.drawCircle(x, y, s + (if (focus) 2 * d else 0f), line)
         if (plays) {

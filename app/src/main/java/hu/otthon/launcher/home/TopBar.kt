@@ -220,14 +220,13 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     fun paintChips(f: Boolean) {
         with(h) {
             val r = Look.pillRadius(this)
-            chipsRow.background = if (f) Glow.lit(chipsRow, r) else Look.surface(this, r)
-            val dark = f && !Glow.glows(chipsRow)
+            chipsRow.background = if (f) Glow.lit(r) else Look.surface(this, r)
+            val dark = f
             for (i in 0 until chipsRow.childCount) {
                 val c = chipsRow.getChildAt(i)
                 if (c is TextView) {
-                    // glowing: the text a step brighter
-                    c.setTextColor(if (dark) C.DARK else if (f) C.TEXT else C.TEXT2)
-                    c.compoundDrawables.forEach { it?.setTint(if (dark) C.DARK else if (f) C.TEXT else C.TEXT2) }
+                    c.setTextColor(if (dark) C.DARK else C.TEXT2)
+                    c.compoundDrawables.forEach { it?.setTint(if (dark) C.DARK else C.TEXT2) }
                 } else if (c !is ViewGroup) {
                     c.setBackgroundColor(if (dark) 0x40141413 else Look.DIVIDER)
                 }

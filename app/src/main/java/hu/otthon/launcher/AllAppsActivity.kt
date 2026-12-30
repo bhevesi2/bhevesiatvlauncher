@@ -23,8 +23,8 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 
 /**
- * Every installed app, in the same floating panel as the settings. The folders come first; an app
- * in a folder is shown only inside it. OK on a folder opens it in the same panel (Back returns to
+ * Every installed app, on a page of its own. The folders come first; an app
+ * in a folder is shown only inside it. OK on a folder opens it on the same page (Back returns to
  * all the apps). Hold OK on an app: favourites, folders; on a folder: favourites, rename, delete.
  */
 class AllAppsActivity : PanelActivity() {
@@ -33,7 +33,7 @@ class AllAppsActivity : PanelActivity() {
     private lateinit var list: LinearLayout
     private lateinit var scroll: ColScroller
     private lateinit var cfg: Config
-    private val columns = 4
+    private val columns = 6
     private var apps: List<AppEntry> = emptyList()
     /** The folder shown, or null for all the apps. */
     private var openFolder: String? = null
@@ -55,7 +55,7 @@ class AllAppsActivity : PanelActivity() {
         scroll.addView(list)
         frame.panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(frame.root)
-        animateIn(frame.panel)
+        animateIn(frame.page)
 
         Bg.run({ Apps.all(this) }) { all -> if (all != null) afterEnter { apps = all; build() } }
     }
@@ -114,7 +114,7 @@ class AllAppsActivity : PanelActivity() {
             }
             if (first == null) first = tile
             if (key == focusKey) focusTo = tile
-            cell.addView(tile, LinearLayout.LayoutParams(-1, dp(74f)))
+            cell.addView(tile, LinearLayout.LayoutParams(-1, dp(76f)))
             cell.addView(label(name, 10f, C.TEXT2).apply {
                 maxLines = 1
                 setPadding(dp(2f), dp(6f), 0, 0)

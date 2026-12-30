@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -199,12 +200,12 @@ internal class RecordView(ctx: Context, covers: Covers, albums: List<MapAlbum>) 
                     val m = (r0 + r1) / 2
                     if (on) {
                         line.strokeCap = Paint.Cap.BUTT
-                        line.color = 0xF0F5F3EE.toInt(); line.strokeWidth = high - 3 * d
+                        line.color = C.FOCUS_FILL; line.strokeWidth = high - 3 * d
                         c.drawCircle(0f, 0f, m, line)
                         line.strokeCap = Paint.Cap.ROUND
                     }
                     val fade = (min(top - r1 + unit * .5f, r0 - low + unit * .5f) / (unit * .5f)).coerceIn(0f, 1f)
-                    if (fade > .05f) arc(c, said(s), m, if (on) 0xFF141413.toInt() else -1, .94f * fade, (unit * .5f).coerceIn(12 * d, 16 * d), min(w * .8f, m * 1.8f))
+                    if (fade > .05f) arc(c, said(s), m, if (on) C.DARK else -1, .94f * fade, (unit * .5f).coerceIn(12 * d, 16 * d), min(w * .8f, m * 1.8f))
                 }
             }
             r1 = r0
@@ -313,7 +314,7 @@ internal class RecordView(ctx: Context, covers: Covers, albums: List<MapAlbum>) 
             c.drawRect(box, p)
             line.strokeJoin = Paint.Join.MITER
             if (a.id == now) { line.color = GOLD; line.strokeWidth = 2.5f * d; c.drawRect(-z - 2 * d, -z - 2 * d, z + 2 * d, z + 2 * d, line) }
-            if (a === chosen && song < 0 && isFocused) { line.color = -1; line.strokeWidth = 4 * d; c.drawRect(-z - 5 * d, -z - 5 * d, z + 5 * d, z + 5 * d, line) }
+            if (a === chosen && song < 0 && isFocused) { line.color = C.WARM; line.strokeWidth = 4 * d; c.drawRect(-z - 5 * d, -z - 5 * d, z + 5 * d, z + 5 * d, line) }
             line.strokeJoin = Paint.Join.ROUND
             c.restore()
         }

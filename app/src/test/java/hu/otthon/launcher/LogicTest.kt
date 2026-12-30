@@ -35,6 +35,26 @@ import hu.otthon.launcher.lovelace.St
 /** The parts that decide things without a screen: run by the build before every release. */
 class LogicTest {
 
+    /** A status with its label: the value in the launcher's language, numbers as it writes them. */
+    @Test
+    fun aStatusWithItsLabel() {
+        fun chip(entity: String, label: String, state: String, attrs: JSONObject = JSONObject()) =
+            hu.otthon.launcher.base.Fmt.chip(hu.otthon.launcher.base.HaItem(entity, label, ""), JSONObject().put("state", state).put("attributes", attrs))
+        val lock = JSONObject().put("device_class", "lock")
+        val door = JSONObject().put("device_class", "door")
+        val heat = JSONObject().put("unit_of_measurement", "°C")
+        try {
+            hu.otthon.launcher.core.Lang.set("hu")
+            assertEquals("Kapu zárva", chip("binary_sensor.gate", "Kapu", "off", lock))
+            assertEquals("Kapu nyitva", chip("binary_sensor.gate", "Kapu", "on", door))
+            assertEquals("Nappali 22,4°", chip("sensor.t", "Nappali", "22.4", heat))
+            assertEquals("Áram 640 W", chip("sensor.p", "Áram", "640", JSONObject().put("unit_of_measurement", "W")))
+            hu.otthon.launcher.core.Lang.set("en")
+            assertEquals("Gate Open", chip("binary_sensor.gate", "Gate", "on", door))
+            assertEquals("Living 22.4°", chip("sensor.t", "Living", "22.4", heat))
+        } finally { hu.otthon.launcher.core.Lang.set("en") }
+    }
+
     @Test
     fun noteFromTheHelper() {
         val n = Inbox.note("1794651277|garage|warn|Garage gate open|Open for 15 minutes")

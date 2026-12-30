@@ -5,6 +5,7 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ImageView
 import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.ui.dp
@@ -14,7 +15,7 @@ import hu.otthon.launcher.ui.rounded
 /** Camera tile: latest snapshot with the camera name along the bottom edge. */
 class CamTile(ctx: Context, val item: HaItem, radius: Float, labelSp: Float, zoom: Float) : FrameLayout(ctx) {
     val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val ring = rounded(0, radius, ctx.dp(2f), C.TEXT)
+    private val ring = Look.frame(ctx, radius)
 
     init {
         isFocusable = true

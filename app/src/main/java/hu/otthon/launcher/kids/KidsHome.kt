@@ -48,7 +48,7 @@ class KidTile(ctx: Context, val app: AppEntry, candy: Int) : LinearLayout(ctx) {
         card.setPadding(ctx.dp(3f), ctx.dp(3f), ctx.dp(3f), ctx.dp(3f))
         card.contentDescription = app.label
         FocusGlide.shape(card, radius, 0f)
-        FocusGlide.glow(card, AppColors.of(app))
+        FocusGlide.glow(card, AppColors.of(app), frame = false)
         val banner = app.banner
         if (banner != null) {
             card.addView(ImageView(ctx).apply {

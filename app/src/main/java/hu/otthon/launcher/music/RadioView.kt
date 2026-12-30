@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -545,7 +546,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
 
     /** Where the cursor is: orange, for white is lost on the metal. */
     private fun chosen(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
-        line.color = 0xFFFF6A00.toInt()
+        line.color = C.WARM
         line.strokeWidth = 3.5f * d
         box.set(l, t, r, b)
         c.drawRoundRect(box, 6 * d, 6 * d, line)
