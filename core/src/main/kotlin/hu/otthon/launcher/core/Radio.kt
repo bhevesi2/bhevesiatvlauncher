@@ -54,6 +54,12 @@ class Strip private constructor(val spots: List<Spot>, val air: Boolean) {
     }
 
     fun find(url: String): Int = spots.indexOfFirst { it.station?.url == url }
+    /** The same station can be known under two addresses: over the air its name tells. */
+    fun find(s: Station): Int {
+        val i = find(s.url)
+        if (i >= 0 || !air || !(s.code == "HU" || s.code.isEmpty() && (s.country.isEmpty() || s.country == "Hungary"))) return i
+        return spots.indexOfFirst { Radio.same(it.name, s.name) }
+    }
     fun nearest(x: Float): Int = spots.indices.minByOrNull { abs(spots[it].x - x) } ?: -1
 
     /** On which of [rows] heights every station stands so that they do not touch; [bare]: there was no room for its name. */
@@ -117,6 +123,8 @@ object Radio {
     fun kind(genre: String): String = KINDS.firstOrNull { it.first == genre && genre.isNotEmpty() }?.second ?: genre
 
     private fun bare(s: String) = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD).filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+
+    fun same(a: String, b: String): Boolean = bare(a) == bare(b)
 
     /** The typed words are in the name, whatever its accents and capitals. */
     fun named(name: String, text: String): Boolean {

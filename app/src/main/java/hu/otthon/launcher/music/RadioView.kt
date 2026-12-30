@@ -230,25 +230,26 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     /** Another scale, or the same with other stations; [to]: the one under the needle, by its key. */
     fun show(new: Strip, to: String?) {
         strip = new
-        val was = here
         here = new.spots.indexOfFirst { it.key == to }
         if (here < 0) here = new.spots.size / 2 - (if (new.spots.isEmpty()) 1 else 0)
         goal = new.spots.getOrNull(here)?.x ?: 0f
         at = goal
-        if (was < 0 || new.spots.isEmpty()) key = -1
         measureNames()
         invalidate()
     }
 
     /** The needle runs to a station; false: it is not on this scale. */
-    fun tune(url: String): Boolean {
-        val i = strip.find(url)
+    fun tune(s: Station): Boolean {
+        val i = strip.find(s)
         if (i < 0) return false
         here = i
         goal = strip.spots[i].x
         invalidate()
         return true
     }
+
+    /** The cursor goes back from the keys to the scale. */
+    fun leaveKeys() { key = -1; invalidate() }
 
     val under: String? get() = strip.spots.getOrNull(here)?.key
 
@@ -269,12 +270,12 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
                 goal = strip.spots[to].x
             } else {
                 key = (key + way.dx).coerceIn(0, keys.size - 1)
-                tune(keys[key].url)
+                tune(keys[key])
             }
             Way.DOWN -> if (key < 0 && keys.isNotEmpty()) {
                 val on = strip.spots.getOrNull(here)?.station?.url
                 key = keys.indexOfFirst { it.url == on }.coerceAtLeast(0)
-                tune(keys[key].url)
+                tune(keys[key])
             }
             Way.UP -> if (key >= 0) key = -1 else return false
         }
@@ -673,7 +674,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
             p.shader = null
             if (down) { p.color = 0x1A000000; c.drawRoundRect(box, 4 * d, 4 * d, p) }
             plaque(c, s.name, s.icon, 8 * d, 9 * d, 40 * d)
-            val mhz = if (strip.air) strip.spots.getOrNull(strip.find(s.url))?.mhz ?: 0.0 else 0.0
+            val mhz = if (strip.air) strip.spots.getOrNull(strip.find(s))?.mhz ?: 0.0 else 0.0
             write(c, s.name, 56 * d, 29 * d, 13 * d, 0xFF15191C.toInt(), wide = wide - 62 * d)
             write(c, if (mhz > 0) "${Radio.mhz(mhz)} MHz" else s.city.ifEmpty { landOf(s) }.ifEmpty { tr("Internet radio") }, 56 * d, 46 * d, 11 * d, 0xFF1D2225.toInt(), wide = wide - 62 * d)
             if (down) light(c, wide - 17 * d, 9 * d, 14 * d, 0xFFFF4A26.toInt(), .8f)

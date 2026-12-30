@@ -70,12 +70,14 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     /** The station the needle was at, by band. */
     private val places = HashMap<String, String>()
     private var chosen: Station? = null
+    /** The needle is to go to this station as soon as it is on the scale. */
+    private var aim: Station? = null
     private var now: NowPlaying? = null
 
     private val logos = Logos(screen, does)
     private val actions: StationsView.Does = object : StationsView.Does {
         override fun play(station: Station) {
-            chosen = station
+            reach(station)
             does.play(station)
             postDelayed({ if (views().any { it.opening == station.url }) { views().forEach { it.opening = null; it.invalidate() } } }, 12_000)
         }
@@ -140,6 +142,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
             // a server that knows no frequencies (before 1.18): the country's stations instead
             if (tower == null && band == AIR) band = HOME
             refresh(true)
+            aim?.let(::reach)
         }
     }
 
@@ -168,9 +171,9 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     private fun readMore() { found[key]?.takeIf { it.more }?.let { read(it.next) } }
 
     /** The favourites that belong to what is shown, whether many others hear them or not. */
-    private fun mine(): List<Station> = if (kind.isNotEmpty()) emptyList() else kept.filter { s ->
-        (band == WORLD || s.code == band || s.code.isEmpty() && s.country == (if (band == HOME) "Hungary" else landOf(band))) && Radio.named(s.name, search)
-    }
+    private fun mine(): List<Station> = if (kind.isNotEmpty()) emptyList() else kept.filter { belongs(it) && Radio.named(it.name, search) }
+
+    private fun belongs(s: Station) = band == WORLD || s.code == band || s.code.isEmpty() && s.country == (if (band == HOME) "Hungary" else landOf(band))
 
     /** Shows what is known; [fresh]: it is something else than before. */
     private fun refresh(fresh: Boolean) {
@@ -185,7 +188,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         } else {
             if (got == null && trouble.isEmpty()) read(0)
             val all = got?.stations.orEmpty()
-            val here = chosen?.takeIf { c -> all.any { it.url == c.url } }
+            val here = chosen?.takeIf { c -> aim != null || belongs(c) && kind.isEmpty() && search.isEmpty() || all.any { it.url == c.url } }
             val name = landOf(band)
             strip = if (got == null) Strip.EMPTY else Strip.of(mine() + all.take(MOST) + listOfNotNull(here), tr("Place not known")) { landOf(it).ifEmpty { if (band == WORLD) "" else name } }
             rows = if (got == null) emptyList() else (mine() + all).distinctBy { it.url }.map { StationList.Row(it, it.name, it.icon, 0.0, "") }
@@ -199,6 +202,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         val live = live(now)
         val to = if (fresh) live?.takeIf { strip.find(it) >= 0 } ?: places[band] ?: chosen?.url else dial.under
         dial.show(strip, to)
+        if (aim?.let(dial::tune) == true) aim = null
         dial.keys(kept)
         list.show(rows, fresh)
         if (fresh && live != null) list.goTo(live)
@@ -207,7 +211,31 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
 
     // ---------- choosing ----------
 
+    /**
+     * The needle goes to a station that was started, wherever that was. One that is not on the
+     * scale shown brings its own: over the air, its country's, or the whole world's.
+     */
+    private fun reach(s: Station) {
+        chosen = s
+        aim = null
+        if (asList || dial.tune(s)) return
+        aim = s
+        // over the air comes first, and it is not known yet
+        if (!airAsked) return
+        search = ""
+        kind = ""
+        go(when {
+            tower?.let { Strip.of(it).find(s) >= 0 } == true -> AIR
+            s.code == HOME -> HOME
+            land.isNotEmpty() && s.code == land -> land
+            band != AIR && belongs(s) -> band
+            else -> WORLD
+        }, false)
+    }
+
+    /** [keep]: the listener chose it, and it is the one next time too. */
     private fun go(to: String, keep: Boolean = true) {
+        if (keep) { aim = null; dial.leaveKeys() }
         dial.under?.let { places[band] = it }
         band = to
         trouble = ""
@@ -218,6 +246,8 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     private fun look(text: String) {
         search = text
         trouble = ""
+        aim = null
+        dial.leaveKeys()
         // over the air there are few: the directory of the country knows more
         if (text.isNotEmpty() && band == AIR && tower?.waves?.none { Radio.named(it.name, text) } != false) go(HOME, false) else refresh(true)
         if (text.isEmpty()) {
@@ -258,9 +288,9 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     private fun swap() {
         asList = !asList
         prefs.edit().putBoolean(LIST, asList).apply()
-        val at = (if (asList) dial.station else list.station)?.url
+        val at = if (asList) dial.station else list.station
         place()
-        if (at != null) if (asList) list.goTo(at) else dial.tune(at)
+        if (at != null) if (asList) list.goTo(at.url) else reach(at)
         view.requestFocus()
     }
 
@@ -324,7 +354,10 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
             v.song = if (live != null && !n!!.artist.isBlank()) n.title else ""
         }
         // what plays is under the needle, also when somebody else chose it; a hand on the dial goes first
-        if (live != null && live != was && android.os.SystemClock.uptimeMillis() - touched > 6000) dial.tune(live)
+        if (live != null && live != was && android.os.SystemClock.uptimeMillis() - touched > 6000 && chosen?.url != live) {
+            dial.leaveKeys()
+            reach(kept.firstOrNull { it.url == live } ?: Station(live, n!!.artist.ifBlank { n.title }, n.picture?.substringAfterLast('/')?.substringBefore('?').orEmpty()))
+        }
     }
 
     private var touched = 0L

@@ -161,8 +161,8 @@ class MusicTest {
                         when (d.optString("op")) {
                             "radio-dial" -> if (!airs) """{"ok": false, "message": "unknown command"}""" else
                                 """{"ok": true, "place": "${d.optString("place").ifEmpty { "Budapest" }}", "places": ["Budapest", "Szeged"], "stations": [{"mhz": 107.8, "name": "Kossuth", "station": ${station("Kossuth")}}, {"mhz": 90.9, "name": "Jazzy", "station": ${station("Jazzy")}}, {"mhz": 95.3, "name": "Silent", "station": null}]}"""
-                            "radio-search" -> if (d.optInt("offset") > 0 || d.optString("text") == "none") """{"ok": true, "stations": [], "more": false}""" else """{"ok": true, "stations": [${station("Tilos")}, ${station("Jazzy")}], "more": true}"""
-                            else -> """{"ok": true, "kept": [${station("Jazzy")}], "lately": []}"""
+                            "radio-search" -> if (d.optString("country").isEmpty() && d.optString("text").isEmpty()) """{"ok": true, "stations": [], "more": false}""" else if (d.optInt("offset") > 0 || d.optString("text") == "none") """{"ok": true, "stations": [], "more": false}""" else """{"ok": true, "stations": [${station("Tilos")}, ${station("Jazzy")}], "more": true}"""
+                            else -> """{"ok": true, "kept": [${station("Jazzy")}, ${station("Pest")}, {"url": "http://r/other", "name": "Kossuth", "code": "HU"}, {"url": "http://r/Oslo", "name": "Oslo", "code": "NO", "country": "Norway"}], "lately": []}"""
                         }
                     }
                     else -> """{"ok": true}"""
@@ -464,11 +464,36 @@ class MusicTest {
     }
 
     @Test
+    fun theNeedleGoesToAStartedFavourite() {
+        internet = true
+        val (c, a) = radio()
+        until("the scale") { dial(a)?.strip?.spots?.size == 3 }
+        fun under() = dial(a)!!.strip.spots.firstOrNull { it.key == dial(a)!!.under }?.name
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        // on the air under another address
+        repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals("Kossuth", under())
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(dial(a)!!.strip.air)
+        // not on the air: the scale of the country comes, although the directory's list does not have it
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals("Pest", station(a))
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the country's scale") { !dial(a)!!.strip.air && under() == "Pest" }
+        assertEquals("the cursor stays on the key", "Pest", station(a))
+        // from another country
+        repeat(2) { press(a, KeyEvent.KEYCODE_DPAD_RIGHT) }
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the world's scale") { !dial(a)!!.strip.air && under() == "Oslo" }
+        c.pause().stop().destroy()
+    }
+
+    @Test
     fun theRadioOfAnOlderServer() {
         internet = true
         airs = false
         val (c, a) = radio()
-        until("the country's stations") { dial(a)?.strip?.spots?.size == 2 }
+        until("the country's stations") { (dial(a)?.strip?.spots?.size ?: 0) >= 2 }
         assertFalse(dial(a)!!.strip.air)
         c.pause().stop().destroy()
     }
