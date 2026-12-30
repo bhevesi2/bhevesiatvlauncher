@@ -29,7 +29,10 @@ import hu.otthon.launcher.media.WatchShare
 import hu.otthon.launcher.music.FilmMusic
 import hu.otthon.launcher.music.MagnusServer
 import hu.otthon.launcher.music.MusicTrouble
+import hu.otthon.launcher.ui.HeadButton
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.PageHead
+import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.kids.Profile
@@ -69,8 +72,8 @@ class MediaActivity : Activity() {
     private lateinit var rows: LinearLayout
     private lateinit var scroll: ColScroller
     private lateinit var status: TextView
-    private lateinit var search: TextView
-    private lateinit var filterPill: TextView
+    private lateinit var search: HeadButton
+    private lateinit var filterButton: HeadButton
     private lateinit var goOn: TextView
     /** The offer's part of the page: high while the cursor is on its buttons, low among the posters. */
     private lateinit var hero: LinearLayout
@@ -123,40 +126,26 @@ class MediaActivity : Activity() {
 
         // the rows are drawn only in their own area: scrolled up, they pass under the title and the story, not over them
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = true }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ImageView(this).apply { setImageResource(R.drawable.ic_clapper); setColorFilter(0xFFFAC775.toInt()) },
-            LinearLayout.LayoutParams(dp(20f), dp(20f)).apply { rightMargin = dp(8f) })
-        top.addView(label("Library", 14f, C.TEXT, bold = true))
-        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        status = label("", 10f, C.TEXT2)
-        top.addView(status, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14f) })
-        // new films without going to the settings
-        if (!kids) {
-            val refresh = pill("Library Update")
-            refresh.setOnClickListener { maybeScan(force = true) }
-            top.addView(refresh, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-            // the file manager, at the library's folder (with one folder, straight inside it)
-            val files = pill("Files")
-            files.setOnClickListener {
-                val places = Storage.all(this).filter { it.use == Storage.Use.LIBRARY }
-                FilesActivity.open(this, places.singleOrNull()?.key)
-            }
-            top.addView(files, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        }
+        val head = PageHead(this, "Library")
+        status = head.status
         // the music that a film stopped: on again with one button
-        goOn = pill("Resume the music").apply { visibility = View.GONE }
+        goOn = head.add(pill("Resume the music").apply { visibility = View.GONE })
         goOn.setOnClickListener { resumeMusic() }
-        top.addView(goOn, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        val what = pill("What to watch?")
-        what.setOnClickListener { askTonight() }
-        top.addView(what, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        filterPill = pill("Filter")
-        filterPill.setOnClickListener { askFilter() }
-        top.addView(filterPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        search = pill("Search")
-        search.setOnClickListener { askSearch() }
-        top.addView(search)
-        page.addView(top, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(48f); rightMargin = dp(48f); topMargin = dp(24f) })
+        search = head.search { askSearch() }
+        filterButton = head.filter { askFilter() }
+        if (!kids) head.more {
+            listOfNotNull(
+                // its own button is in the offer; without one it is here
+                if (offered == null && titles.isNotEmpty()) "What to watch?" to { askTonight() } else null,
+                // new films without going to the settings
+                "Library Update" to { maybeScan(force = true) },
+                // the file manager, at the library's folder (with one folder, straight inside it)
+                "Files" to {
+                    val places = Storage.all(this).filter { it.use == Storage.Use.LIBRARY }
+                    FilesActivity.open(this, places.singleOrNull()?.key)
+                })
+        }
+        page.addView(head, head.place())
 
         hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
         heroLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; visibility = View.GONE }
@@ -226,13 +215,7 @@ class MediaActivity : Activity() {
         }
     }
 
-    private fun pill(text: String) = label(text, 13f, C.TEXT).apply {
-        setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
-        background = rounded(C.GLASS, dp(18f).toFloat())
-        isFocusable = true
-        isClickable = true
-        setOnFocusChangeListener { v, f -> v.background = rounded(if (f) 0xFFE9E7E2.toInt() else C.GLASS, dp(18f).toFloat()); (v as TextView).setTextColor(if (f) 0xFF111111.toInt() else C.TEXT) }
-    }
+    private fun pill(text: String) = pill(text, null) { }
 
     // ---------- reading ----------
 
@@ -275,7 +258,8 @@ class MediaActivity : Activity() {
     private fun build(focusKey: String?, stays: Boolean = false) {
         val button = if (stays) currentFocus else null
         rows.removeAllViews()
-        filterPill.text = if (filter.on || filter.sort != FilmSort.ADDED) Lang.tr("Filter") + " ●" else Lang.tr("Filter")
+        filterButton.on = filter.on || filter.sort != FilmSort.ADDED
+        search.on = query.isNotBlank()
         if (MediaLib.sources(this).isEmpty()) {
             if (kids) return
             empty("No films yet", "Add where they are: Settings › Storage", "Open the settings") {
@@ -343,7 +327,7 @@ class MediaActivity : Activity() {
     private fun offer(t: MediaLib.Title?) {
         offered = t
         val had = offerButtons.hasFocus()
-        val open = offerButtons.getChildAt(1)?.isFocused == true
+        val at = offerButtons.indexOfChild(offerButtons.focusedChild)
         offerButtons.removeAllViews()
         if (t == null) { high(false); offerButtons.visibility = View.GONE; return }
         val play = pill(if (t.going) Lang.tr("Continue") + (if (t.left > 0) " · " + Lang.tr("${t.left} min left") else "") else Lang.tr("Play"))
@@ -354,15 +338,17 @@ class MediaActivity : Activity() {
                 if (!items.isNullOrEmpty() && !isFinishing) PlayerActivity.play(this, items.map { it.id }.toLongArray(), nextOf(items))
             }
         }
+        val what = pill("What to watch?")
+        what.setOnClickListener { askTonight() }
         val more = pill("About it")
         more.setOnClickListener { openDetails(t) }
-        for ((i, p) in listOf(play, more).withIndex()) {
+        for ((i, p) in listOf(play, what, more).withIndex()) {
             val paint = p.onFocusChangeListener
             p.setOnFocusChangeListener { v, f -> paint.onFocusChange(v, f); if (f) { high(true); hero(t); scroll.reset() } }
             offerButtons.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(12f) })
         }
         offerButtons.visibility = View.VISIBLE
-        if (had) offerButtons.getChildAt(if (open) 1 else 0).requestFocus()
+        if (had) offerButtons.getChildAt(at.coerceIn(0, 2)).requestFocus()
     }
 
     /** The offer takes most of the screen while its buttons have the cursor. Set at once: hundreds of posters move with it. */
@@ -395,7 +381,6 @@ class MediaActivity : Activity() {
     private fun setFilter(f: FilmFilter, again: Boolean = true) {
         filter = f
         query = ""
-        search.text = Lang.tr("Search")
         tonight = null
         build(null)
         scroll.reset()
@@ -433,7 +418,6 @@ class MediaActivity : Activity() {
             tonight = times[i] to System.nanoTime()
             filter = FilmFilter()
             query = ""
-            search.text = Lang.tr("Search")
             build(null)
             scroll.reset()
         }
@@ -668,7 +652,6 @@ class MediaActivity : Activity() {
     private fun askSearch() {
         Popup.text(this, "Search", query, "Title, actor or genre") { v ->
             query = v
-            search.text = if (v.isBlank()) Lang.tr("Search") else "“$v”"
             filter = FilmFilter()
             tonight = null
             build(null)
@@ -758,9 +741,9 @@ class MediaActivity : Activity() {
             for (s in seasons) {
                 val tab = pill(Lang.tr("Season $s")).apply { id = tabIds.getValue(s) }
                 tab.setOnClickListener { showSeason(s) }
+                val paint = tab.onFocusChangeListener
                 tab.setOnFocusChangeListener { v, f ->
-                    v.background = rounded(if (f) 0xFFE9E7E2.toInt() else C.GLASS, dp(18f).toFloat())
-                    (v as TextView).setTextColor(if (f) 0xFF111111.toInt() else C.TEXT)
+                    paint.onFocusChange(v, f)
                     if (f) showSeason(s)
                 }
                 tabs.addView(tab, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
@@ -806,7 +789,7 @@ class MediaActivity : Activity() {
                 isFocusable = true
                 isClickable = true
                 setPadding(dp(6f), dp(8f), dp(6f), dp(8f))
-                setOnFocusChangeListener { v, f -> v.background = if (f) rounded(0x33FFFFFF, dp(12f).toFloat()) else null }
+                setOnFocusChangeListener { v, f -> v.background = if (f) Look.frame(this@MediaActivity, dp(12f).toFloat()) else null }
                 setOnClickListener { closeDetails(); lookFor(p.name) }
             }
             val face = ImageView(this).apply {
@@ -827,7 +810,6 @@ class MediaActivity : Activity() {
 
     private fun lookFor(text: String) {
         query = text
-        search.text = "“$text”"
         filter = FilmFilter()
         tonight = null
         build(null)
@@ -867,7 +849,7 @@ class MediaActivity : Activity() {
             isFocusable = true
             isClickable = true
             background = rounded(0x00000000, dp(10f).toFloat())
-            setOnFocusChangeListener { v, f -> v.background = rounded(if (f) 0x33FFFFFF else 0x00000000, dp(10f).toFloat()) }
+            setOnFocusChangeListener { v, f -> v.background = if (f) Look.frame(this@MediaActivity, dp(10f).toFloat()) else null }
             setOnClickListener { onPlay() }
         }
         val still = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = rounded(0x22FFFFFF, dp(6f).toFloat()); clipToOutline = true }

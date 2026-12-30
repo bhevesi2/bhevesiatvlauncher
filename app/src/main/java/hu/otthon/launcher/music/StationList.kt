@@ -76,7 +76,7 @@ internal class StationList(ctx: Context, logos: Logos, private val does: Does) :
             val on = isFocused && i == cursor
             val plays = r.station != null && live == r.station.url
             box.set(x, y, x + wide, y + high - 6 * d)
-            p.color = if (on) Color.WHITE else 0x1FFFFFFF
+            p.color = if (on) C.FOCUS_FILL else 0x1FFFFFFF
             c.drawRoundRect(box, 9 * d, 9 * d, p)
             plaque(c, r.name, r.icon, x + 8 * d, y + 7 * d, 42 * d, if (r.station == null) .5f else 1f)
             val liked = r.station != null && r.station.url in kept

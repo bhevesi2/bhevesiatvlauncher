@@ -17,10 +17,13 @@ fun rounded(color: Int, radius: Float, stroke: Int = 0, strokeColor: Int = 0): G
         if (stroke > 0) setStroke(stroke, strokeColor)
     }
 
+/** The smallest text of the launcher's own pages: read from the sofa (24 pixels on a 1080p TV). */
+const val SMALLEST = 12f
+
 fun Context.label(text: String, sp: Float, color: Int = C.TEXT, bold: Boolean = false, light: Boolean = false): TextView =
     LText(this).apply {
         this.text = text
-        textSize = sp
+        textSize = maxOf(sp, SMALLEST)
         setTextColor(color)
         typeface = when {
             light -> Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -44,7 +47,7 @@ fun Context.chip(iconRes: Int, text: String): TextView = label(text, 12f, C.TEXT
     setPadding(0, 0, 0, 0)
 }
 
-/** Focusable pill button: dark glass, turns light when focused. */
+/** Focusable pill button: dark glass, lit warm when focused. */
 fun Context.pill(text: String, iconRes: Int?, glow: Boolean = false, onClick: () -> Unit): TextView {
     val ctx = this
     return label(text, 12f, C.TEXT, bold = true).apply {
@@ -61,8 +64,8 @@ fun Context.pill(text: String, iconRes: Int?, glow: Boolean = false, onClick: ()
         val r = Look.pillRadius(ctx)
         if (glow) Glow.on(this, r) else FocusGlide.shape(this, r)
         fun paint(focused: Boolean) {
-            val dark = focused && !(glow && Glow.glows(this))
-            background = if (!focused) Look.surface(ctx, r) else if (glow) Glow.lit(this, r) else FocusGlide.fill(this, r)
+            val dark = focused
+            background = if (!focused) Look.surface(ctx, r) else if (glow) Glow.lit(r) else FocusGlide.fill(this, r)
             setTextColor(if (dark) C.DARK else C.TEXT)
             icon?.setTint(if (dark) C.DARK else C.TEXT)
         }

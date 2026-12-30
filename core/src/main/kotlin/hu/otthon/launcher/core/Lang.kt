@@ -48,7 +48,7 @@ object Lang {
 
     private val words: Map<String, String> = mapOf(
         // the library and the player: home cinema
-        "About it" to "Róla",
+        "About it" to "Részletek",
         "Any length" to "Mindegy, milyen hosszú",
         "As in the film" to "Ahogy a filmben van",
         "Best rated first" to "Legjobbra értékelt elöl",

@@ -16,7 +16,7 @@ import hu.otthon.launcher.ui.rounded
 class DetectionCard(ctx: android.content.Context, val d: Detection) : LinearLayout(ctx) {
     val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val frame = FrameLayout(ctx)
-    private val ring = rounded(0, ctx.dp(Look.R_TILE).toFloat(), ctx.dp(2f), C.TEXT)
+    private val ring = Look.frame(ctx, ctx.dp(Look.R_TILE).toFloat())
 
     init {
         orientation = VERTICAL

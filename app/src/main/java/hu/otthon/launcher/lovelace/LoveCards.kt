@@ -301,6 +301,8 @@ class LoveCards(private val h: LoveHost) {
 
     private fun text(sp: Float, color: Int = C.TEXT, bold: Boolean = false, lines: Int = 1): TextView =
         ctx.label("", sp, color, bold = bold).apply {
+            // Home Assistant's own dashboards keep its density: their cards are made for this size
+            textSize = sp
             maxLines = lines
             ellipsize = TextUtils.TruncateAt.END
         }

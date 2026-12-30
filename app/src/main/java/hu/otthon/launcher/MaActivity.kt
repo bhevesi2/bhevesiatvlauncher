@@ -30,6 +30,8 @@ import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.HeadButton
+import hu.otthon.launcher.ui.PageHead
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.MusicInfo
@@ -59,7 +61,6 @@ import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 import hu.otthon.launcher.ui.rowsAtTop
-import hu.otthon.launcher.media.searchIcon
 
 /**
  * The house's music on the TV, as pages, the way the streaming apps do it. Where it comes from is a
@@ -67,8 +68,8 @@ import hu.otthon.launcher.media.searchIcon
  *  - Library, the full width, in the film library's look: the chosen album's or artist's picture
  *    fills the screen behind its name and story (from TheAudioDB and Wikipedia, see [MusicInfo]),
  *    the covers below in rows that turn in space where there is memory for it (Settings ›
- *    Library › 3D effects). Tabs (Home, Playlists, Albums, Artists, Radio) and search. In the
- *    top right corner, always one press up away, a Now playing chip and the player it plays on.
+ *    Library › 3D effects). The common header has the tabs, a Now
+ *    playing chip, search, and behind the three dots the player it plays on.
  *  - An album or playlist opens on its own page over its picture: the cover, the name, its year
  *    and genre and story, Play / Shuffle / Radio, and the songs. OK on a song plays the album from
  *    that song; holding OK gives more choices.
@@ -114,7 +115,7 @@ class MaActivity : PanelActivity() {
     private lateinit var body: LinearLayout
     private lateinit var scroll: ColScroller
     private lateinit var message: TextView
-    private val tabs = ArrayList<TextView>()
+    private lateinit var libraryHead: PageHead
     private var tab = 0
     private var pageWidth = 0
 
@@ -143,12 +144,11 @@ class MaActivity : PanelActivity() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 120
     }
 
-    private val TABS = listOf("Home", "Playlists", "Albums", "Artists", "Radio")
-    private val TYPES = listOf("", "playlist", "album", "artist", "radio")
-    private val SIDE = 44f
+    private val TABS = listOf("Home", "Albums", "Artists", "Playlists", "Radio")
+    private val TYPES = listOf("", "album", "artist", "playlist", "radio")
+    private val SIDE = PageHead.SIDE
     /** Lines of covers kept above and below the cursor in a long grid. */
     private val FAR = 9
-    private val TOP = 26f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -221,7 +221,7 @@ class MaActivity : PanelActivity() {
         pages.addView(library, FrameLayout.LayoutParams(-1, -1))
         backdrop.setDim(maxOf(cfg.dim, 0.75f))
         backdrop.show(cfg.background, Backgrounds.phase(this, cfg), false)
-        tabs.firstOrNull()?.requestFocus()
+        (libraryHead.openTab ?: firstFocusable(libraryHead))?.requestFocus()
     }
 
     /** Puts [page] on top; Back brings back the one under it, with focus where it was. */
@@ -261,35 +261,27 @@ class MaActivity : PanelActivity() {
         return false
     }
 
-    /** A page: a column with the side margins, its title on the left and the corner on the right. */
-    private fun page(title: String?, extra: View? = null, chip: Boolean = true): Pair<LinearLayout, LinearLayout> {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(SIDE), dp(TOP), dp(SIDE), 0)
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        if (title != null) head.addView(label(title, 13f, C.TEXT3, bold = true).apply { letterSpacing = 0.08f }, LinearLayout.LayoutParams(-2, -2))
-        if (extra != null) head.addView(extra)
-        head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        head.addView(corner(chip))
-        col.addView(head, LinearLayout.LayoutParams(-1, dp(40f)))
-        return col to head
+    /** A page: a column with the side margins under its header. */
+    private fun column(head: PageHead): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        clipToPadding = false
+        setPadding(dp(SIDE), dp(PageHead.TOP), dp(SIDE), 0)
+        addView(head, head.place(0f, 0f))
     }
+
+    /** A page of one album, playlist or artist: what it is on the left, the corner on the right. */
+    private fun page(title: String): LinearLayout = column(PageHead(this, title).apply { add(corner(true)) })
 
     /** The top right corner of a page: what plays (opens Now playing) and the player. */
     private fun corner(withChip: Boolean): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        if (withChip) {
-            val chip = NowChip()
-            nowChips.add(chip)
-            chip.update()
-            box.addView(chip, LinearLayout.LayoutParams(-2, dp(36f)).apply { rightMargin = dp(8f) })
-        }
-        box.addView(playerPill(), LinearLayout.LayoutParams(-2, -2))
+        if (withChip) box.addView(nowChip(190f), LinearLayout.LayoutParams(-2, dp(PageHead.HEIGHT)).apply { rightMargin = dp(8f) })
+        box.addView(playerPill(), LinearLayout.LayoutParams(-2, dp(PageHead.HEIGHT)))
         return box
     }
+
+    private fun nowChip(widest: Float): NowChip = NowChip(widest).also { nowChips.add(it); it.update() }
 
     private fun playerPill(): TextView = pill(targetName.ifBlank { "Choose a player" }, R.drawable.ic_speaker) { choosePlayer(null) }.apply {
         maxWidth = dp(200f)
@@ -299,7 +291,7 @@ class MaActivity : PanelActivity() {
     }
 
     /** "Now playing" in a page's corner: a small cover and the song; OK opens the Now playing page. */
-    private inner class NowChip : LinearLayout(this@MaActivity) {
+    private inner class NowChip(widest: Float) : LinearLayout(this@MaActivity) {
         val cover = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(0xFF2A2C36.toInt(), dp(6f).toFloat())
@@ -310,7 +302,7 @@ class MaActivity : PanelActivity() {
         val text = label("Now playing", 12f, C.TEXT, bold = true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(190f)
+            maxWidth = dp(widest)
         }
 
         init {
@@ -349,24 +341,22 @@ class MaActivity : PanelActivity() {
     // ---------- the library ----------
 
     private fun buildLibrary(): View {
-        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
+        val head = PageHead(this, "Music")
+        libraryHead = head
         TABS.forEachIndexed { i, t ->
             // the radio with a scale is a page of its own
-            val p = pill(t, null) { if (TYPES[i] == "radio" && source?.radio != null) openRadio() else showTab(i) }
-            val painted = p.onFocusChangeListener
-            p.setOnFocusChangeListener { v, f ->
-                painted?.onFocusChange(v, f)
-                if (!f) paintTabs()
-            }
-            tabs.add(p)
-            tabRow.addView(p, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(6f) })
-            // not a tab: it opens a page of its own
-            if (i == 0 && source?.hasMap == true) tabRow.addView(pill("Discover", null) { openDiscover() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6f) })
+            head.tab(t) { if (TYPES[i] == "radio" && source?.radio != null) openRadio() else showTab(i) }
         }
-        tabRow.addView(roundButton(null, "Search") { search() }.apply { setImageDrawable(searchIcon()) },
-            LinearLayout.LayoutParams(dp(36f), dp(36f)).apply { leftMargin = dp(10f) })
-        if (source?.hasWish == true) tabRow.addView(roundButton(R.drawable.ic_wand, "Wish") { wish() }, LinearLayout.LayoutParams(dp(36f), dp(36f)).apply { leftMargin = dp(8f) })
-        val (col, _) = page(null, tabRow)
+        // not a tab: it opens a page of its own
+        if (source?.hasMap == true) head.tab("Discover") { openDiscover() }
+        head.add(nowChip(110f))
+        head.search { search() }
+        head.more {
+            listOfNotNull(
+                Lang.tr("Play on") + ": " + targetName.ifBlank { "–" } to { choosePlayer(null) },
+                if (source?.hasWish == true) "Wish" to { wish() } else null)
+        }
+        val col = column(head)
         // the chosen album, artist or playlist, big: its name, what it is, its story
         val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         heroTitle = label("", 26f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -402,18 +392,11 @@ class MaActivity : PanelActivity() {
         message.visibility = View.VISIBLE
     }
 
-    private fun paintTabs() {
-        tabs.forEachIndexed { i, t ->
-            // the open tab keeps a light edge, so it can be told apart without the cursor on it
-            if (!t.isFocused) t.background = if (i == tab) rounded(Look.SURFACE_SOLID, dp(Look.R_TILE).toFloat(), dp(2f), 0xCCFFFFFF.toInt()) else Look.surface(this, dp(Look.R_TILE).toFloat())
-        }
-    }
-
     private fun showTab(i: Int) {
         val from = source ?: return
         if (!ready) return
         tab = i
-        paintTabs()
+        libraryHead.mark(i)
         val g = ++gen
         message.visibility = View.GONE
         body.removeAllViews()
@@ -573,7 +556,7 @@ class MaActivity : PanelActivity() {
             contentDescription = item.name
         }
         FocusGlide.shape(cover, radius)
-        FocusGlide.glow(cover, 0xFFE9E7E2.toInt())
+        FocusGlide.glow(cover)
         val name = label(clean(item.name), 12f, C.TEXT2, bold = true).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -797,7 +780,7 @@ class MaActivity : PanelActivity() {
             while (under.isNotEmpty()) pop()
             val g = ++gen
             tab = -1
-            paintTabs()
+            libraryHead.mark(-1)
             message.visibility = View.GONE
             body.removeAllViews()
             body.addView(label("Searching “$q”…", 13f, C.TEXT3), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
@@ -827,7 +810,7 @@ class MaActivity : PanelActivity() {
             // the corner is the last place to start from
             for (i in 0 until v.childCount) {
                 val c = v.getChildAt(i)
-                if (c is NowChip) continue
+                if (c is NowChip || c is HeadButton) continue
                 firstFocusable(c)?.let { if (it !in playerPills) return it }
             }
         }
@@ -853,7 +836,7 @@ class MaActivity : PanelActivity() {
             choosePlayer { openCollection(item) }
             return
         }
-        val (col, _) = page(if (item.type == "playlist") "PLAYLIST" else "ALBUM")
+        val col = page(if (item.type == "playlist") "Playlist" else "Album")
         val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         col.addView(split, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14f) })
 
@@ -1040,7 +1023,7 @@ class MaActivity : PanelActivity() {
             choosePlayer { openArtist(item) }
             return
         }
-        val (col, _) = page("ARTIST")
+        val col = page("Artist")
         val split = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         col.addView(split, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14f) })
         val leftW = dp(330f)
@@ -1220,7 +1203,7 @@ class MaActivity : PanelActivity() {
             while (under.isNotEmpty()) pop()
             val g = ++gen
             tab = -1
-            paintTabs()
+            libraryHead.mark(-1)
             showMessage("Choosing music… This may take a minute.")
             // on a thread of its own: the looks at the player go on meanwhile
             Bg.slow({

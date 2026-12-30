@@ -37,7 +37,7 @@ import hu.otthon.launcher.ui.weatherIcon
 
 /**
  * Today: what needs attention at home, the weather of the next hours, the calendar of the coming
- * week, the to-do lists and who is at home. Weather and the sun sit under the clock on the left.
+ * week, the to-do lists and who is at home. Weather and the sun are in a column on the left.
  */
 class TodayActivity : PanelActivity() {
 
@@ -94,17 +94,19 @@ class TodayActivity : PanelActivity() {
         scroll.addView(list, FrameLayout.LayoutParams(-1, -2))
         frame.panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(frame.root)
-        animateIn(frame.panel)
+        animateIn(frame.page)
     }
 
     private fun buildLeft() {
         val left = frame.left
+        frame.useLeft(true)
+        left.addView(label("", 15f, C.TEXT2).apply { text = ZonedDateTime.now(zone).format(Lang.dtf("EEEE, MMMM d")) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         nowIcon = ImageView(this).apply { setColorFilter(C.TEXT) }
         row.addView(nowIcon, LinearLayout.LayoutParams(dp(34f), dp(34f)))
         nowTemp = label("", 30f, C.TEXT, light = true).apply { setPadding(dp(10f), 0, 0, 0) }
         row.addView(nowTemp)
-        left.addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(26f) })
+        left.addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
         nowText = label("", 13f, C.TEXT2).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         left.addView(nowText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4f) })
         sunText = label("", 12f, C.TEXT2).apply { setLineSpacing(dp(3f).toFloat(), 1f) }
@@ -132,7 +134,6 @@ class TodayActivity : PanelActivity() {
 
     private fun tick(g: Int) {
         if (!active || g != gen) return
-        frame.tick()
         load()
         main.postDelayed({ tick(g) }, 60_000L)
     }
@@ -190,7 +191,7 @@ class TodayActivity : PanelActivity() {
         return when {
             st == "unavailable" -> null
             item.domain == "binary_sensor" && st == "on" && dc in setOf("door", "garage_door", "window", "opening") ->
-                if (dc == "window") "Open window" else "Open"
+                if (dc == "window") "Open window" else Fmt.open
             item.domain == "binary_sensor" && st == "on" && dc in setOf("problem", "safety", "smoke", "gas", "moisture", "tamper") -> "Alert"
             item.domain == "lock" && st != "locked" -> "Unlocked"
             st == "unlocked" || (e.contains("lock") && st.contains("unlock")) -> "Unlocked"

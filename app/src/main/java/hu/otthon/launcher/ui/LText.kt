@@ -5,7 +5,7 @@ import android.widget.TextView
 import hu.otthon.launcher.core.Lang
 
 /** A TextView that shows its text in the launcher's language, also when it is set later. */
-class LText(ctx: Context) : TextView(ctx) {
+open class LText(ctx: Context) : TextView(ctx) {
     /**
      * Set once this view has really taken a text. Until then nothing is skipped: TextView makes
      * the text it measures and draws only in setText, and a label made with "" (the same as the

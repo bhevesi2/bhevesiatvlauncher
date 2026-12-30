@@ -37,7 +37,7 @@ class AppTile(ctx: Context, val app: AppEntry) : FrameLayout(ctx) {
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         background = glass
         FocusGlide.shape(this, radius, 0f)
-        FocusGlide.glow(this, AppColors.of(app))
+        FocusGlide.glow(this)
         val banner = app.banner
         if (banner != null) {
             addView(ImageView(ctx).apply {

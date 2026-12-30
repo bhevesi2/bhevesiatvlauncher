@@ -125,8 +125,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
 
     fun paintNowPlaying(f: Boolean) {
         with(h) {
-            npCard.background = if (f) Glow.lit(npCard, dp(Look.R_TILE).toFloat()) else Look.surface(this, dp(Look.R_TILE).toFloat())
-            val dark = f && !Glow.glows(npCard)
+            npCard.background = if (f) Glow.lit(dp(Look.R_TILE).toFloat()) else Look.surface(this, dp(Look.R_TILE).toFloat())
+            val dark = f
             npLabel.setTextColor(if (dark) C.DARK2 else C.TEXT3)
             npTitle.setTextColor(if (dark) C.DARK else C.TEXT)
             npArtist.setTextColor(if (dark) C.DARK2 else C.TEXT2)

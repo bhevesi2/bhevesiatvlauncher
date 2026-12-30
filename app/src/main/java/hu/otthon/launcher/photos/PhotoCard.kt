@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -20,7 +21,7 @@ class PhotoCard(ctx: Context, val key: String, round: Boolean = false, name: Str
     var asked = false
     private val radius = if (round) ctx.dp(60f).toFloat() else ctx.dp(8f).toFloat()
     private val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val ring = View(ctx).apply { background = rounded(0x00000000, radius, ctx.dp(2f), 0xFFE9E7E2.toInt()); alpha = 0f }
+    private val ring = View(ctx).apply { background = Look.frame(ctx, radius); alpha = 0f }
 
     init {
         isFocusable = true

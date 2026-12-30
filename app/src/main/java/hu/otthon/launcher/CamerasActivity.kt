@@ -110,7 +110,7 @@ class CamerasActivity : PanelActivity() {
                     clipChildren = false
                 }
                 row = r
-                val lp = LinearLayout.LayoutParams(-1, dp(156f))
+                val lp = LinearLayout.LayoutParams(-1, dp(if (cams.size > 2) 212f else 240f))
                 if (i > 0) lp.topMargin = dp(12f)
                 grid.addView(r, lp)
             }
@@ -210,7 +210,7 @@ class CamerasActivity : PanelActivity() {
         full.addView(strip, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         root.addView(full, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        animateIn(frame.panel)
+        animateIn(frame.page)
 
         val start = intent.getIntExtra("index", -1)
         alertAt = intent.getLongExtra("at", 0L)

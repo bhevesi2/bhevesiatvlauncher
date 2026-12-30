@@ -100,7 +100,7 @@ class PlayerScreen(private val act: Activity, private val root: FrameLayout, pri
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(12f), dp(12f), dp(18f), dp(12f))
-        background = rounded(0xF0181A22.toInt(), dp(14f).toFloat(), dp(2f), 0xFFE9E7E2.toInt())
+        background = rounded(0xF0181A22.toInt(), dp(14f).toFloat(), dp(3f), C.WARM)
         visibility = View.INVISIBLE
         alpha = 0f
     }

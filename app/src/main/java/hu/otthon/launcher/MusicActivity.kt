@@ -116,14 +116,14 @@ class MusicActivity : PanelActivity() {
         frame.panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         setContentView(frame.root)
-        animateIn(frame.panel)
+        animateIn(frame.page)
     }
 
     // ---------- the large view on the left ----------
 
     private fun buildPlayer() {
         val left = frame.left
-        FocusGlide.install(left)
+        frame.useLeft(true)
         bigCover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(0x33FFFFFF, dp(Look.R_SMALL).toFloat())
@@ -382,7 +382,6 @@ class MusicActivity : PanelActivity() {
 
     private fun tick(g: Int) {
         if (!active || g != gen) return
-        frame.tick()
         refresh()
         main.postDelayed({ tick(g) }, 3000L)
         progressLoop(g)

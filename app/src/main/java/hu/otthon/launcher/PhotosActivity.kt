@@ -28,7 +28,10 @@ import hu.otthon.launcher.photos.PhotoCard
 import hu.otthon.launcher.photos.Photos
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
+import hu.otthon.launcher.ui.HeadButton
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.PageHead
+import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.ui.RowScroller
 import hu.otthon.launcher.ui.dp
@@ -58,7 +61,6 @@ class PhotosActivity : Activity() {
     private lateinit var rows: LinearLayout
     private lateinit var scroll: ColScroller
     private lateinit var status: TextView
-    private var whosePill: TextView? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     private var albumId: String? = null
@@ -86,8 +88,8 @@ class PhotosActivity : Activity() {
     // search and filters: words (smart search: what is in the photo) and/or the filters
     private var query = ""
     private var filters = Immich.Filters()
-    private var searchPill: TextView? = null
-    private var filterPill: TextView? = null
+    private var searchButton: HeadButton? = null
+    private var filterButton: HeadButton? = null
     /** What the last search found (the slideshow shows these while searching). */
     private var results: List<Immich.Asset> = emptyList()
     /** The years and the people the filters offer, from what was read last. */
@@ -124,38 +126,19 @@ class PhotosActivity : Activity() {
         }, FrameLayout.LayoutParams(-1, dp(440f), Gravity.BOTTOM))
 
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = true }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ImageView(this).apply { setImageResource(R.drawable.ic_picture); setColorFilter(0xFFFAC775.toInt()) },
-            LinearLayout.LayoutParams(dp(20f), dp(20f)).apply { rightMargin = dp(8f) })
-        val title = intent.getStringExtra("name") ?: Lang.tr("Photos")
-        top.addView(label(title, 14f, C.TEXT, bold = true).apply { maxLines = 1 })
-        top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        status = label("", 10f, C.TEXT2)
-        top.addView(status, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14f) })
+        val head = PageHead(this, intent.getStringExtra("name") ?: "Photos")
+        status = head.status
+        if (!kids || albumId != null) head.add(pill("Slideshow")).setOnClickListener { slideshow() }
         // search by words and narrow by filters (not in the kids profile)
         if (!kids) {
-            val sp = pill("Search")
-            sp.setOnClickListener { askSearch() }
-            searchPill = sp
-            top.addView(sp, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-            val fp = pill("Filter")
-            fp.setOnClickListener { chooseFilter() }
-            filterPill = fp
-            top.addView(fp, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+            searchButton = head.search { askSearch() }
+            filterButton = head.filter { chooseFilter() }
         }
         // whose photos: only where there is more than one person and nothing narrows it already
-        if (!kids && albumId == null && personId == null && Photos.partners(this).isNotEmpty()) {
-            val p = pill(Lang.tr(Immich.whoseName(whose, Photos.partners(this))) + "  ▾")
-            p.setOnClickListener { chooseWhose() }
-            whosePill = p
-            top.addView(p, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
+        if (!kids && albumId == null && personId == null && Photos.partners(this).isNotEmpty()) head.more {
+            listOf(Lang.tr("Whose photos") + ": " + Lang.tr(Immich.whoseName(whose, Photos.partners(this))) to { chooseWhose() })
         }
-        if (!kids || albumId != null) {
-            val play = pill("Slideshow")
-            play.setOnClickListener { slideshow() }
-            top.addView(play)
-        }
-        page.addView(top, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(48f); rightMargin = dp(48f); topMargin = dp(24f) })
+        page.addView(head, head.place())
 
         val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         heroTitle = label("", 28f, C.TEXT, bold = true).apply { maxLines = 2 }
@@ -197,13 +180,7 @@ class PhotosActivity : Activity() {
         if (level >= TRIM_MEMORY_UI_HIDDEN) Photos.trim()
     }
 
-    private fun pill(text: String) = label(text, 12f, C.TEXT).apply {
-        setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
-        background = rounded(C.GLASS, dp(18f).toFloat())
-        isFocusable = true
-        isClickable = true
-        setOnFocusChangeListener { v, f -> v.background = rounded(if (f) 0xFFE9E7E2.toInt() else C.GLASS, dp(18f).toFloat()); (v as TextView).setTextColor(if (f) 0xFF111111.toInt() else C.TEXT) }
-    }
+    private fun pill(text: String) = pill(text, null) { }
 
     // ---------- reading ----------
 
@@ -547,7 +524,6 @@ class PhotosActivity : Activity() {
             if (ids[k] == whose) return@menu
             whose = ids[k]
             Photos.setWhose(this, whose)
-            whosePill?.text = Lang.tr(Immich.whoseName(whose, partners)) + "  ▾"
             heroKey = null
             load()
         }
@@ -624,8 +600,8 @@ class PhotosActivity : Activity() {
     }
 
     private fun pills() {
-        searchPill?.text = if (query.isBlank()) Lang.tr("Search") else "“$query”"
-        filterPill?.text = if (filters.isEmpty) Lang.tr("Filter") else Lang.tr("Filter") + " · " + filters.count
+        searchButton?.on = query.isNotBlank()
+        filterButton?.on = !filters.isEmpty
     }
 
     private fun setFilters(f: Immich.Filters) {

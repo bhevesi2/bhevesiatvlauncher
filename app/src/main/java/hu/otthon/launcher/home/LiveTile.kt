@@ -77,7 +77,7 @@ class LiveTile(ctx: Context, val app: AppEntry) : FrameLayout(ctx) {
 
         showFallback()
         FocusGlide.shape(this, radius, 0f)
-        FocusGlide.glow(this, AppColors.of(app))
+        FocusGlide.glow(this)
         setOnFocusChangeListener { v, f ->
             focused = f
             Look.grow(v, f, Look.IMAGE_GROW)

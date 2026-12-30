@@ -281,7 +281,7 @@ object QuickPanel {
             contentDescription = "${cfg.kids.name}'s profile"
             setPadding(ctx.dp(3f), ctx.dp(3f), ctx.dp(3f), ctx.dp(3f))
             FocusGlide.shape(this, -1f)
-            FocusGlide.glow(this, KidsLook.CANDY[0])
+            FocusGlide.glow(this, KidsLook.CANDY[0], frame = false)
             setOnFocusChangeListener { v, f -> Look.grow(v, f, 1.1f) }
             setOnClickListener {
                 Profile.set(ctx, true)
