@@ -280,7 +280,7 @@ class MaActivity : PanelActivity() {
     }
 
     /** A page of one album, playlist or artist: what it is on the left, the corner on the right. */
-    private fun page(title: String): LinearLayout = column(PageHead(this, title).apply { add(corner(true)) })
+    private fun page(title: String): LinearLayout = column(PageHead(this, title, time = false).apply { add(corner(true)) })
 
     /** The top right corner of a page: what plays (opens Now playing) and the player. */
     private fun corner(withChip: Boolean): LinearLayout {
@@ -350,7 +350,7 @@ class MaActivity : PanelActivity() {
     // ---------- the library ----------
 
     private fun buildLibrary(): View {
-        val head = PageHead(this, "Music")
+        val head = PageHead(this, "Music", time = false)
         libraryHead = head
         TABS.forEachIndexed { i, t ->
             // the radio with a scale is a page of its own

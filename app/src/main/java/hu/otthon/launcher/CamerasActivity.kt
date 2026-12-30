@@ -95,6 +95,7 @@ class CamerasActivity : PanelActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val frame = PanelFrame(this, "Cameras", "OK: full screen")
+        frame.veil.setBackgroundColor(PanelFrame.DARKER)
         frame.update(cfg)
         val root = frame.root
 

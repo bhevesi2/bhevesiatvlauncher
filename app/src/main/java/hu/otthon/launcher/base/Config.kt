@@ -121,7 +121,7 @@ data class Config(
     /** Names under the corner buttons. */
     val buttonLabels: Boolean = false,
     /** Corner buttons that open into ovals with their names once the cursor is on their row. */
-    val buttonExpand: Boolean = false,
+    val buttonExpand: Boolean = true,
     /** Names under the favourite tiles. */
     val appNames: Boolean = false,
     /** The "New in the library" row among the recommendations. */

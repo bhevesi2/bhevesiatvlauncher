@@ -2,7 +2,6 @@ package hu.otthon.launcher.home
 
 import android.content.Intent
 import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
@@ -10,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.MediaActivity
+import hu.otthon.launcher.R
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
@@ -22,11 +22,11 @@ import hu.otthon.launcher.ui.rounded
 
 /**
  * The film or series of the library that was begun last, beside the Now playing card: OK plays it
- * on, holding OK opens its page. With nothing begun there is no card.
+ * on, holding OK opens its page. Closed it is the film's picture ([OpeningCard]). With nothing begun there is no card.
  */
 class ContinueCard(h: HomeActivity) : HomePart(h) {
     /** Null: it could not be built; the home screen works on without it. */
-    internal var card: LinearLayout? = null
+    internal var card: OpeningCard? = null
     private lateinit var picture: ImageView
     private lateinit var name: TextView
     private lateinit var title: TextView
@@ -50,18 +50,14 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
             setPadding(h.dp(11f), 0, 0, 0)
             addView(name); addView(title); addView(rest)
         }
-        val c = LinearLayout(h).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(h.dp(9f), h.dp(9f), h.dp(11f), h.dp(9f))
+        val c = OpeningCard(h).apply {
             visibility = View.GONE
             isFocusable = true
             isClickable = true
             tag = "continue"
-            addView(picture, LinearLayout.LayoutParams(h.dp(95f), h.dp(54f)))
-            addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            fill(picture, 95f, 54f, words)
             Glow.on(this, r)
-            setOnFocusChangeListener { v, f -> paint(f); Glow.move(v, f, 1.04f) }
+            setOnFocusChangeListener { v, f -> paint(f); Look.grow(v, f, 1.04f); open(f) }
             setOnClickListener { shown?.let { MediaActivity.playOn(h, it) } }
             setOnLongClickListener {
                 shown?.let { h.startActivity(Intent(h, MediaActivity::class.java).putExtra("title", it.key)); h.awayOnOwnScreen = true }
@@ -102,9 +98,19 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
         c.contentDescription = Lang.tr("Continue") + ": " + t.title
         c.visibility = View.VISIBLE
         val p = t.backdrop ?: t.poster
-        if (p == shownPicture) return
+        if (p == shownPicture && picture.drawable != null) return
         shownPicture = p
-        picture.setImageDrawable(null)
-        if (p != null) MediaLib.load(h, p, "w300", h.dp(95f)) { b -> if (b != null && shownPicture == p && !h.isFinishing) picture.setImageBitmap(b) }
+        // a film without a picture, or until it is here: a film strip, so the closed card says what it is
+        sign(true)
+        if (p != null) MediaLib.load(h, p, "w300", h.dp(95f)) { b ->
+            if (b != null && shownPicture == p && !h.isFinishing) { sign(false); picture.setImageBitmap(b) }
+        }
+    }
+
+    private fun sign(on: Boolean) {
+        val pad = if (on) h.dp(15f) else 0
+        picture.setPadding(pad, pad, pad, pad)
+        picture.scaleType = if (on) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        if (on) picture.setImageResource(R.drawable.ic_film)
     }
 }

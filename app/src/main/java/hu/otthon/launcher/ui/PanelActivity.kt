@@ -137,12 +137,14 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     /** All that moves when the page opens. */
     val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     val titleView: TextView get() = head.titleView
-    /** The dark over the background; a page that changes the background makes it lighter. */
+    /** The dark over the background; the settings and the cameras are darker still ([DARKER]). */
     val veil = View(act).apply { setBackgroundColor(0xC70B0C10.toInt()) }
 
     companion object {
         /** The side padding inside [panel], so a grown tile at the edge is never cut. */
         const val EDGE = 22f
+        /** The dark behind small text and pictures: the wallpaper is only a hint. */
+        val DARKER = 0xDA0B0C10.toInt()
     }
 
     init {

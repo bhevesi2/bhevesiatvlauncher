@@ -59,6 +59,15 @@ class SettingsActivity : PanelActivity() {
     internal lateinit var cfg: Config
     internal lateinit var backdrop: Backdrop
     private lateinit var head: PageHead
+    private lateinit var veil: View
+    private val unpeek = Runnable { veil.animate().alpha(1f).setDuration(400).start() }
+
+    /** Lifts the dark over the background for a moment, so a change of the background can be seen. */
+    internal fun peek() {
+        veil.animate().alpha(0.55f).setDuration(150).start()
+        veil.removeCallbacks(unpeek)
+        veil.postDelayed(unpeek, 2500)
+    }
     internal lateinit var pane: LinearLayout
     internal lateinit var scroll: ScrollView
     internal lateinit var crumb: TextView
@@ -114,14 +123,14 @@ class SettingsActivity : PanelActivity() {
         val frame = PanelFrame(this, "Settings")
         head = frame.head
         backdrop = frame.backdrop
-        // lighter than elsewhere: a new wallpaper or its darkening shows behind the rows
-        frame.veil.setBackgroundColor(0xA80B0C10.toInt())
+        frame.veil.setBackgroundColor(PanelFrame.DARKER)
+        veil = frame.veil
         frame.useLeft(true, 250f)
         val nav = frame.left
         nav.setPadding(0, dp(2f), 0, 0)
         roots.forEachIndexed { i, s ->
             groups[i]?.let { g ->
-                nav.addView(label(g, 12f, C.WARM, bold = true), LinearLayout.LayoutParams(-1, -2).apply {
+                nav.addView(label(g, 12f, C.LIGHT, bold = true), LinearLayout.LayoutParams(-1, -2).apply {
                     leftMargin = dp(10f); topMargin = dp(if (i == 0) 6f else 11f); bottomMargin = dp(3f)
                 })
             }

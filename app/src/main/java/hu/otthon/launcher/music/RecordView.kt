@@ -314,7 +314,7 @@ internal class RecordView(ctx: Context, covers: Covers, albums: List<MapAlbum>) 
             c.drawRect(box, p)
             line.strokeJoin = Paint.Join.MITER
             if (a.id == now) { line.color = GOLD; line.strokeWidth = 2.5f * d; c.drawRect(-z - 2 * d, -z - 2 * d, z + 2 * d, z + 2 * d, line) }
-            if (a === chosen && song < 0 && isFocused) { line.color = C.WARM; line.strokeWidth = 4 * d; c.drawRect(-z - 5 * d, -z - 5 * d, z + 5 * d, z + 5 * d, line) }
+            if (a === chosen && song < 0 && isFocused) { line.color = C.LIGHT; line.strokeWidth = 4 * d; c.drawRect(-z - 5 * d, -z - 5 * d, z + 5 * d, z + 5 * d, line) }
             line.strokeJoin = Paint.Join.ROUND
             c.restore()
         }

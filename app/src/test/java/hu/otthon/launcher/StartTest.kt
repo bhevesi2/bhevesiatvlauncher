@@ -106,6 +106,7 @@ class StartTest {
     @Test
     fun homeQuickActionsInTheCorner() {
         val ctx = RuntimeEnvironment.getApplication()
+        Config.load(ctx)                        // the one-time change to the round buttons is behind us
         for (style in listOf("plain", "button_labels", "button_expand")) {
             ConfigStore.edit(ctx) { r ->
                 r.put("ha_url", "http://127.0.0.1:1")
@@ -145,6 +146,40 @@ class StartTest {
             c.pause().stop().destroy()
             idle()
         }
+    }
+
+    /** Round, opening buttons for everyone once; a choice made after that holds. */
+    @Test
+    fun roundButtonsOnce() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { it.put("button_expand", false) }
+        org.junit.Assert.assertTrue(Config.load(ctx).buttonExpand)
+        ConfigStore.edit(ctx) { it.put("button_expand", false) }
+        org.junit.Assert.assertFalse(Config.load(ctx).buttonExpand)
+    }
+
+    /** A card of the home screen: its picture alone, open under the cursor, closed again after it. */
+    @Test
+    fun openingCard() {
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        idle()
+        val a = c.get()
+        a.npCard.visibility = android.view.View.VISIBLE
+        val card = a.npCard as hu.otthon.launcher.home.OpeningCard
+        fun wide(open: Boolean): Int {
+            card.open(open)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            frame(a)
+            return card.width
+        }
+        frame(a)
+        val closed = card.width
+        val high = card.height
+        org.junit.Assert.assertTrue("closed $closed", closed in 100..200)
+        org.junit.Assert.assertEquals(620, wide(true))
+        org.junit.Assert.assertEquals(high, card.height)
+        org.junit.Assert.assertEquals(closed, wide(false))
+        c.pause().stop().destroy()
     }
 
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */

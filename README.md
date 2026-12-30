@@ -504,11 +504,14 @@ An app that publishes nothing shows its banner large and darkened.
 Both share one set of tokens in `Look`: small corner radii, the same everywhere — 6 dp (list
 rows), 8 dp (buttons, pills, the status capsule, tiles, covers, cards) and 12 dp (every panel:
 settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frameless dark glass
-(`Look.surface`). There is one cursor, in the light of the radio's scale: a control is filled from
-cream to amber (`Look.warm`, dark text), a picture gets an amber frame and glow and grows 1.06×.
+(`Look.surface`). There is one cursor, white in the colour temperature of the time of day (`Tone`:
+neutral by day, warmer at dawn, dusk and night): a control is filled with it (`Look.lit`, dark
+text), a picture gets a white frame and glow and grows 1.06×. An app's card glows in the app's own
+colour, a recommendation in the colour of its picture, without the frame. On the home screen the
+Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`).
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
-order. The launcher's own pages have no text under 12 sp (24 pixels of 1080).
+order (the library and the music screen have no clock). The launcher's own pages have no text under 12 sp (24 pixels of 1080).
 
 ## Home screen corners, favorites row, clock
 
@@ -523,10 +526,10 @@ takes its place. In `config.json`: `home_bottom` and `home_top` (lists of `apps`
 `games`, `cameras`, `music`, `dashboard`, `today`, `quick`, `status`); without them the corners
 are as before.
 
-Settings › Home screen › Buttons in the corners › Button names puts each corner button's short
-name under it (`button_labels`); Expanding makes them round icons that open into ovals with
-the name beside the icon while the cursor is on their row, with round pills and capsules to match
-(`button_expand`). Settings › Home screen › Favorites row shows or hides the row of
+The corner buttons and the quick actions are round icons that open into ovals with the name beside
+the icon under the cursor, with round pills and capsules to match (`button_expand`, the default).
+Settings › Home screen › Buttons in the corners › Button names can choose plain icons or the short
+name under each button (`button_labels`) instead. Settings › Home screen › Favorites row shows or hides the row of
 apps (`favorites_row`, the favorites are kept) and can put the apps' names under the tiles
 (`app_names`).
 

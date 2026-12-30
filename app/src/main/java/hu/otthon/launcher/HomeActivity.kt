@@ -319,8 +319,8 @@ class HomeActivity : Activity() {
         np.buildNowPlaying()
         // what plays and what was begun, side by side; as high as the higher one
         val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        cards.addView(npCard, LinearLayout.LayoutParams(dp(310f), -1).apply { rightMargin = dp(12f) })
-        goOn.addTo(cards, LinearLayout.LayoutParams(dp(310f), -1))
+        cards.addView(npCard, LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(12f) })
+        goOn.addTo(cards, LinearLayout.LayoutParams(-2, -1))
         content.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; topMargin = dp(24f) })
 
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))

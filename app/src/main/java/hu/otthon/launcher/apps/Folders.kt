@@ -137,7 +137,7 @@ class FolderTile(ctx: Context, val folder: Folders.Folder, apps: List<AppEntry>)
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         background = glass
         FocusGlide.shape(this, radius, 0f)
-        FocusGlide.glow(this)
+        FocusGlide.glow(this, apps.firstOrNull()?.let { AppColors.of(it) })
         val col = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER

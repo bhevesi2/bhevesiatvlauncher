@@ -445,7 +445,7 @@ private class PeakLine(ctx: Context) : View(ctx) {
     /** With the cursor on it, a knob stands at the place. */
     private fun knob(c: Canvas, x: Float) {
         if (!isFocused) return
-        p.color = C.WARM
+        p.color = C.LIGHT
         c.drawRoundRect(x - thick, 0f, x + thick, height.toFloat(), thick, thick, p)
     }
 

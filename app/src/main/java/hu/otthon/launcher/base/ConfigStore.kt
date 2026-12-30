@@ -1,5 +1,6 @@
 package hu.otthon.launcher.base
 
+import hu.otthon.launcher.core.Schema
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -141,6 +142,12 @@ object ConfigStore {
         // settings carried across a reinstall come first ([Carry])
         try { Carry.importIfAny(ctx) } catch (e: Exception) { }
         val p = Prefs.of(ctx)
+        // the round, opening buttons became the way of the home screen: once for every TV, after
+        // that the choice in the settings holds
+        if (!p.getBoolean("round_buttons", false)) {
+            if (read(ctx).has(Schema.buttonExpand.key)) edit(ctx) { it.remove(Schema.buttonExpand.key) }
+            p.edit().putBoolean("round_buttons", true).apply()
+        }
         if (!p.contains("background") && !p.contains("dim")) return
         edit(ctx) { j ->
             p.getString("background", null)?.let { j.put("background", it) }

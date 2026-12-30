@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import hu.otthon.launcher.apps.AppColors
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -23,7 +24,7 @@ import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
 /** One recommendation: its picture, a progress line for things already started, glowing when focused. */
-class RecoCard(ctx: Context, val program: Reco.Program, val row: Reco.Row) : FrameLayout(ctx) {
+class RecoCard(ctx: Context, val program: Reco.Program, val row: Reco.Row, glow: Int?) : FrameLayout(ctx) {
     val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val glass = rounded(0x33FFFFFF, ctx.dp(Look.R_TILE).toFloat())
     private val progress = program.progress
@@ -47,7 +48,7 @@ class RecoCard(ctx: Context, val program: Reco.Program, val row: Reco.Row) : Fra
         addView(name, LayoutParams(-1, -1))
         contentDescription = program.title
         FocusGlide.shape(this, ctx.dp(Look.R_TILE).toFloat(), 0f)
-        FocusGlide.glow(this)
+        FocusGlide.glow(this, glow)
         setOnFocusChangeListener { v, f ->
             Look.grow(v, f, Look.IMAGE_GROW)
             Neighbors.push(v, f)
@@ -57,6 +58,8 @@ class RecoCard(ctx: Context, val program: Reco.Program, val row: Reco.Row) : Fra
     /** Shows the picture; one that arrives while the card is on screen fades in. */
     fun setPicture(b: Bitmap, fade: Boolean = false) {
         image.setImageBitmap(b)
+        // the glow in the picture's own colour; a grey picture keeps its app's
+        AppColors.of(b)?.let { FocusGlide.glow(this, it) }
         val name = getChildAt(1)
         if (fade && Motion.level != Motion.OFF) {
             image.alpha = 0f
@@ -139,10 +142,10 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
     private var build = 0
 
     /**
-     * Shows [rows]. The first row is made at once; the others follow two per frame, so a long
+     * Shows [rows], each card glowing in its app's colour ([glowOf] its package). The first row is made at once; the others follow two per frame, so a long
      * list of rows never holds up the frame the home screen is waiting to draw.
      */
-    fun show(rows: List<Reco.Row>) {
+    fun show(rows: List<Reco.Row>, glowOf: (String) -> Int?) {
         val sig = rows.joinToString("|") { r -> r.key + ":" + r.programs.joinToString(",") { it.id.toString() } }
         if (sig == signature) return
         signature = sig
@@ -153,7 +156,7 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
         var next = 0
         fun some(n: Int) {
             val end = minOf(rows.size, next + n)
-            while (next < end) addRow(rows[next++])
+            while (next < end) addRow(rows[next++], glowOf)
             if (focusedKey != null && act.currentFocus !is RecoCard) {
                 allCards().firstOrNull { it.row.key + "/" + it.program.id == focusedKey }?.requestFocus()
             }
@@ -171,7 +174,7 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
         if (next < rows.size) postOnAnimation(more)
     }
 
-    private fun addRow(row: Reco.Row) {
+    private fun addRow(row: Reco.Row, glowOf: (String) -> Int?) {
         val side = act.dp(48f)
         val cardH = act.dp(112f)
         // one block per row, heading and cards together, so the row moves and dims as one
@@ -193,7 +196,7 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
         val line = LinearLayout(act).apply { orientation = HORIZONTAL; clipChildren = false }
         scroller.addView(line, FrameLayout.LayoutParams(-2, cardH))
         for (p in row.programs) {
-            val card = RecoCard(act, p, row)
+            val card = RecoCard(act, p, row, if (p.pkg.isEmpty()) null else glowOf(p.pkg))
             card.setOnClickListener { if (!Reco.open(act, p, row)) android.widget.Toast.makeText(act, Lang.tr("Can't open this"), android.widget.Toast.LENGTH_SHORT).show() }
             card.setOnLongClickListener { onHold?.invoke(card); true }
             card.onFocusChangeListener.let { old ->
