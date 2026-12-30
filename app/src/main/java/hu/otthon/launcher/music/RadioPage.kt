@@ -55,6 +55,8 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
     private val prefs = Prefs.of(screen)
     /** "air", "world" or a country's code. */
     private var band = prefs.getString(BAND, AIR) ?: AIR
+    /** The band of the internet that the switch goes back to. */
+    private var net = if (band == AIR) HOME else band
     private var land = prefs.getString(LAND, "").orEmpty()
     private var asList = prefs.getBoolean(LIST, false)
     private var kind = ""
@@ -84,6 +86,9 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         override fun stop() = does.stop()
         override fun menu(station: Station) = this@RadioPage.menu(station)
         override fun more() = readMore()
+        override fun about(station: Station) = this@RadioPage.about(station)
+        override fun keep(station: Station) = this@RadioPage.keep(station)
+        override fun flip() = this@RadioPage.flip()
     }
     private val dial: RadioView = RadioView(screen, logos, actions)
     private val list: StationList = StationList(screen, logos, actions)
@@ -204,6 +209,7 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         dial.show(strip, to)
         if (aim?.let(dial::tune) == true) aim = null
         dial.keys(kept)
+        dial.switch(band == AIR, tower != null)
         list.show(rows, fresh)
         if (fresh && live != null) list.goTo(live)
         views().forEach { it.note = note; it.kept = kept.mapTo(HashSet()) { s -> s.url } }
@@ -238,9 +244,15 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         if (keep) { aim = null; dial.leaveKeys() }
         dial.under?.let { places[band] = it }
         band = to
+        if (to != AIR) net = to
         trouble = ""
         if (keep) prefs.edit().putString(BAND, to).apply()
         refresh(true)
+    }
+
+    /** The switch on the front: the cursor stays on it. */
+    private fun flip() {
+        dial.staying { go(if (band == AIR) net else AIR) }
     }
 
     private fun look(text: String) {
@@ -319,11 +331,16 @@ class RadioPage(private val screen: Activity, corner: View, private val does: Do
         Popup.menu(screen, s.name, listOf("Play now", if (liked) "Remove from favourites" else "Add to favourites", "About this station", "Play on another player…")) { which ->
             when (which) {
                 0 -> actions.play(s)
-                1 -> does.ask({ it.keep(s, !liked) }) { r, why -> if (r != null) { kept = r; refresh(false) } else toast(why) }
+                1 -> keep(s)
                 2 -> about(s)
                 else -> does.elsewhere(s)
             }
         }
+    }
+
+    private fun keep(s: Station) {
+        val liked = kept.any { it.url == s.url }
+        does.ask({ it.keep(s, !liked) }) { r, why -> if (r != null) { kept = r; refresh(false) } else toast(why) }
     }
 
     private fun about(s: Station) = does.ask({ it.about(s, Lang.locale.language) }) { r, _ ->
