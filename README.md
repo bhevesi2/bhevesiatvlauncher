@@ -783,26 +783,31 @@ settings" puts the panel on that button, in every app.
 
 Google TV home answers the remote's gear button with its settings panel. With Google TV home
 switched off, the launcher's `KeyService` takes the button and opens its own **quick settings**,
-over whatever is on screen (a film keeps playing): the time, the profile (one press into the
-kids' picture as a bubble to switch to their profile), made of the settings screen's parts.
-TV, four tiles with what each is set to now: Inputs (listed in the panel), Network (the Wi-Fi's
-name, or Ethernet; the name needs location access, also in the background, since the panel
-opens from the button service: given over ADB), Sleep timer (off → 15 → 30 →
-60 → 90 → 120 minutes; the TV goes to sleep through Home Assistant's ADB) and Running apps (the
-apps with a tile that are running, the biggest first with their memory; OK brings one to the
-front, the round ✕ beside it (or holding OK) closes it, Close all closes them all; listed and
-closed over ADB). The round power button beside the profile
-bubble offers Turn off (a complete shutdown, not sleep, so the optical output goes quiet and a
-DAC that picks its input by itself lets go of the TV) and Restart. The remote's power button
-starts the TV again. Home: Cameras, All lights of the TV's room (on or off together, "3 of 19 on") and the
-lights chosen in Settings › Remote › Quick settings · lights (without a choice, the room's light
-groups), each with its state; OK switches them. Camera alerts (beside Cameras) switches the
-camera pop-ups on or off. Then Launcher settings and All TV settings, and at the bottom (the panel
-scrolls) the last 24 hours' **notifications and camera alerts**, the newest four, with All
-notifications for the rest: OK on an alert opens that camera with the recording of its detection,
-OK on a notification or the round ✕ dismisses it, Clear all clears them. They are kept in
-`files/inbox.json` on each TV; what came while the TV slept is taken from Home Assistant's
-history (the sensors' and the notification helper's), so it is there too. There is no Picture or Sound: the TCL's own menus only open over a film, and from the
+over whatever is on screen (a film keeps playing): a solid panel at the right with the time, the
+power button and, with the kids profile on, the kids' picture as a bubble to switch to it.
+
+- **Round buttons**, each opening into its name and what it is set to now: Inputs (listed in the
+  panel), Sleep timer (off → 15 → 30 → 60 → 90 → 120 minutes, amber while it runs; the TV goes to
+  sleep through Home Assistant's ADB), Network (the Wi-Fi's name, or Ethernet; the name needs
+  location access, also in the background, since the panel opens from the button service: given
+  over ADB), Running apps (the biggest first with their memory; OK brings one to the front, the
+  round ✕ beside it or holding OK closes it, Close all closes them all; over ADB) and Settings
+  (the launcher's, all of the TV's).
+- **Lamps** of the TV's room as sliders: all of them, then the ones chosen in Settings › Smart home
+  › Quick settings lights (without a choice, the room's light groups). ◀ ▶ set the brightness, OK
+  switches. "All lights" dims only the lit ones, each from where it is. The brightness goes out
+  when the presses stop for a quarter of a second (`home/LampSlider.kt`, `core/RoomLights.kt`).
+- **Camera**: a still picture of the first camera, OK opens the camera wall; beside it the switch
+  of the camera pop-ups.
+- **Notifications and camera alerts** of the last 24 hours, only when there are any: the newest
+  four, All notifications for the rest. OK on an alert opens that camera with the recording of its
+  detection, ▶ dismisses an entry, Clear all clears them. They are kept in `files/inbox.json` on
+  each TV; what came while the TV slept is taken from Home Assistant's history (the sensors' and
+  the notification helper's), so it is there too.
+
+The power button offers Turn off (a complete shutdown, not sleep, so the optical output goes quiet
+and a DAC that picks its input by itself lets go of the TV) and Restart. The remote's power button
+starts the TV again. There is no Picture or Sound: the TCL's own menus only open over a film, and from the
 home screen only Android's generic page would come. The TCL does not let an app start the
 screen saver either. The gear again or Back
 closes it; it also closes after half a minute. The gear in the home screen's top right corner opens it too. The home screen has no TV-settings or profile
@@ -852,7 +857,7 @@ key just closes it (volume keys still work). A background service hears every ch
 sensors at once over Home Assistant's WebSocket (subscribe_entities), also while the TV is off,
 for the quick settings' list, which collects the alerts even with the pop-ups off; while that line
 is down it asks every two seconds (15 while the TV is off) and reconnects by itself. Settings › Cameras › Pop-ups (or the Camera
-alerts tile of the quick settings) switches it off, sets how long it stays,
+alerts switch of the quick settings) switches it off, sets how long it stays,
 and edits the sensors. Drawing over other apps is allowed over ADB:
 `appops set hu.otthon.launcher SYSTEM_ALERT_WINDOW allow`. The launcher asks Home Assistant's ADB
 for it by itself (at most once an hour) whenever it is missing, and `update.bat` gives it on every

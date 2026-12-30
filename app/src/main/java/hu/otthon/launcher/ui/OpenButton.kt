@@ -19,7 +19,9 @@ import hu.otthon.launcher.core.Lang
 open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: Boolean = false) : LinearLayout(ctx) {
     protected val picture = ImageView(ctx).apply { setImageResource(icon); setColorFilter(C.TEXT) }
     // one line that is cut, not wrapped, while the oval is still opening
-    private val words: TextView = ctx.label(name, 13f, C.TEXT).apply { isSingleLine = true; ellipsize = null; visibility = GONE }
+    private val words: TextView = ctx.label(name, 13f, C.TEXT).apply { isSingleLine = true; ellipsize = null }
+    private val state: TextView = ctx.label("", 12f, C.TEXT).apply { isSingleLine = true; maxWidth = ctx.dp(110f); includeFontPadding = false; visibility = GONE }
+    private val names = LinearLayout(ctx).apply { orientation = VERTICAL; visibility = GONE; addView(words); addView(state) }
     private val round = ctx.dp(Edge.HEAD)
     private val radius = Look.pillRadius(ctx)
     private val normal = Look.surface(ctx, radius)
@@ -38,18 +40,32 @@ open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: B
         addView(picture, LayoutParams(ctx.dp(ICON), ctx.dp(ICON)))
         // the room after the name is its margin, not the oval's padding: the padding stays the
         // same while the oval opens, so the icon always has its full width (no half icon flashing)
-        addView(words, LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f); rightMargin = ctx.dp(6f) })
+        addView(names, LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f); rightMargin = ctx.dp(6f) })
         background = normal
         if (glow) Glow.on(this, radius) else FocusGlide.shape(this, radius)
         setOnFocusChangeListener { _, f ->
             background = if (!f) normal else if (glow) Glow.lit(radius) else FocusGlide.fill(this, radius)
-            picture.setColorFilter(if (f) C.DARK else C.TEXT)
+            picture.setColorFilter(if (f) C.DARK else mark ?: C.TEXT)
+            state.setTextColor(if (f) C.DARK2 else C.TEXT)
             words.setTextColor(if (f) C.DARK else C.TEXT)
             // it grows by itself, so its neighbours are not pushed aside as well (that moved them
             // twice and threw the cursor off)
             if (glow) Look.grow(this, f, Look.GROW)
             open(f)
         }
+    }
+
+    /** The icon's own colour while the cursor is elsewhere: what it stands for is on. */
+    private var mark: Int? = null
+
+    /** A second line under the name, what it is set to now; [color] marks the icon too. */
+    fun state(text: String, color: Int? = null) {
+        state.text = text
+        state.visibility = if (text.isEmpty()) GONE else VISIBLE
+        words.includeFontPadding = text.isEmpty()
+        words.textSize = if (text.isEmpty()) 13f else 12f
+        mark = color
+        picture.setColorFilter(if (isFocused) C.DARK else color ?: C.TEXT)
     }
 
     /**
@@ -62,9 +78,9 @@ open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: B
         anim = null
         val lp = layoutParams ?: return
         val from = if (width > 0) width else round
-        if (on) words.visibility = VISIBLE
+        if (on) names.visibility = VISIBLE
         if (Motion.level != Motion.FULL || !isLaidOut) {
-            if (!on) words.visibility = GONE
+            if (!on) names.visibility = GONE
             lp.width = LayoutParams.WRAP_CONTENT
             layoutParams = lp
             return
@@ -88,7 +104,7 @@ open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: B
                 override fun onAnimationCancel(animation: Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: Animator) {
                     if (cancelled) return
-                    if (!on) words.visibility = GONE
+                    if (!on) names.visibility = GONE
                     // back to its own width, so a changed name still fits
                     lp.width = LayoutParams.WRAP_CONTENT
                     layoutParams = lp
