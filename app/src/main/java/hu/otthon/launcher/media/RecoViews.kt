@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.ui.Edge
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -112,11 +113,11 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
         build++
         rows = emptyList()
         removeAllViews()
-        addView(act.label("Recommendations", 13f, C.TEXT, bold = true), LayoutParams(-2, -2).apply { leftMargin = act.dp(48f) })
+        addView(act.label("Recommendations", 13f, C.TEXT, bold = true), LayoutParams(-2, -2).apply { leftMargin = act.dp(Edge.SIDE) })
         addView(act.label("The launcher may show the rows your streaming apps publish, like the Google TV home does.", 11f, C.TEXT2),
-            LayoutParams(-2, -2).apply { leftMargin = act.dp(48f); topMargin = act.dp(4f) })
+            LayoutParams(-2, -2).apply { leftMargin = act.dp(Edge.SIDE); topMargin = act.dp(4f) })
         val b = act.pill("Allow", null) { onAllow?.invoke() }
-        addView(b, LayoutParams(-2, -2).apply { leftMargin = act.dp(48f); topMargin = act.dp(12f) })
+        addView(b, LayoutParams(-2, -2).apply { leftMargin = act.dp(Edge.SIDE); topMargin = act.dp(12f) })
     }
 
     fun showEmpty() {
@@ -126,7 +127,7 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
         rows = emptyList()
         removeAllViews()
         addView(act.label("Your apps have not published any recommendations yet.", 12f, C.TEXT2),
-            LayoutParams(-2, -2).apply { leftMargin = act.dp(48f) })
+            LayoutParams(-2, -2).apply { leftMargin = act.dp(Edge.SIDE) })
     }
 
     /** Lets go of the cards and their pictures while nobody sees them; the next [show] builds them again. */
@@ -175,7 +176,7 @@ class RecoPanel(private val act: android.app.Activity) : LinearLayout(act) {
     }
 
     private fun addRow(row: Reco.Row, glowOf: (String) -> Int?) {
-        val side = act.dp(48f)
+        val side = act.dp(Edge.SIDE)
         val cardH = act.dp(112f)
         // one block per row, heading and cards together, so the row moves and dims as one
         val block = LinearLayout(act).apply { orientation = VERTICAL; clipChildren = false; clipToPadding = false }

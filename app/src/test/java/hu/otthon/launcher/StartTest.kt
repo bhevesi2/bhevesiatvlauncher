@@ -148,6 +148,38 @@ class StartTest {
         }
     }
 
+    /** The header is at the same place on every page that has one, whatever its buttons. */
+    @Test
+    fun headersAtTheSameEdge() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { r ->
+            r.put("ha_url", "http://127.0.0.1:1")
+            r.put("ha_token", "test")
+            r.put("cameras", org.json.JSONArray().put(org.json.JSONObject().put("entity", "camera.door").put("name", "Door")))
+        }
+        val side = (hu.otthon.launcher.ui.Edge.SIDE * 2).toInt()
+        val top = (hu.otthon.launcher.ui.Edge.TOP * 2).toInt()
+        val high = (hu.otthon.launcher.ui.Edge.HEAD * 2).toInt()
+        for (p in listOf(SettingsActivity::class.java, AllAppsActivity::class.java, FilesActivity::class.java, ControllersActivity::class.java,
+            DashboardActivity::class.java, CamerasActivity::class.java, TodayActivity::class.java, GamesActivity::class.java,
+            MediaActivity::class.java, MaActivity::class.java, PhotosActivity::class.java)) {
+            val c = Robolectric.buildActivity(p).setup()
+            idle()
+            frame(c.get())
+            val root = c.get().window.decorView as android.view.ViewGroup
+            fun find(v: android.view.View): android.view.View? =
+                if (v is hu.otthon.launcher.ui.PageHead) v
+                else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+            val head = find(root)
+            org.junit.Assert.assertNotNull(p.simpleName, head)
+            val r = android.graphics.Rect(0, 0, head!!.width, head.height)
+            root.offsetDescendantRectToMyCoords(head, r)
+            org.junit.Assert.assertEquals(p.simpleName, android.graphics.Rect(side, top, 1920 - side, top + high), r)
+            c.pause().stop().destroy()
+            idle()
+        }
+    }
+
     /** Round, opening buttons for everyone once; a choice made after that holds. */
     @Test
     fun roundButtonsOnce() {

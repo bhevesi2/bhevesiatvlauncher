@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.PanelFrame
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Handler
@@ -61,7 +62,7 @@ class DashboardActivity : PanelActivity() {
 
     private lateinit var backdrop: Backdrop
     private lateinit var panel: LinearLayout
-    private lateinit var clock: TextView
+    private lateinit var date: TextView
     private lateinit var weatherBox: LinearLayout
     private lateinit var weatherIconView: ImageView
     private lateinit var weatherTemp: TextView
@@ -92,42 +93,22 @@ class DashboardActivity : PanelActivity() {
 
     private val ranges = intArrayOf(6, 24, 72, 168)
     private val rangeNames = listOf("6 hours", "24 hours", "3 days", "7 days")
-    private val clockFmt = Lang.dtf("EEEE, MMMM d   ·   HH:mm")
+    private val dateFmt = Lang.dtf("EEEE, MMMM d")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(this)
-        backdrop = Backdrop(this)
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        val frame = PanelFrame(this, "Home", "OK: switch, or statistics   ·   Hold OK: statistics")
+        val root = frame.root
+        backdrop = frame.backdrop
+        panel = frame.panel
+        date = frame.head.add(label("", 12f, C.TEXT2).apply { gravity = Gravity.CENTER_VERTICAL })
 
-        panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@DashboardActivity)
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        }
-        FocusGlide.install(panel)
-
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        header.addView(label("Home", 17f, C.TEXT, bold = true))
-        header.addView(
-            label("OK: switch, or statistics   ·   Hold OK: statistics", 10f, C.TEXT3).apply { setPadding(dp(14f), 0, 0, dp(1f)) },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        clock = label("", 12f, C.TEXT2)
-        header.addView(clock)
-        panel.addView(header, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(22f)
-            rightMargin = dp(22f)
-            topMargin = dp(18f)
-        })
-
-        message = label("", 12f, C.TEXT2).apply { setPadding(dp(22f), dp(20f), dp(22f), 0); visibility = View.GONE }
+        message = label("", 12f, C.TEXT2).apply { setPadding(dp(PanelFrame.EDGE), dp(20f), dp(PanelFrame.EDGE), 0); visibility = View.GONE }
         panel.addView(message)
 
         val scroll = ColScroller(this).apply {
             clipToPadding = false
-            setPadding(dp(22f), dp(12f), dp(22f), dp(20f))
+            setPadding(dp(PanelFrame.EDGE), dp(12f), dp(PanelFrame.EDGE), dp(20f))
         }
         val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until 3) {
@@ -137,18 +118,12 @@ class DashboardActivity : PanelActivity() {
         }
         scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(30f)
-            rightMargin = dp(30f)
-            topMargin = dp(26f)
-            bottomMargin = dp(26f)
-        })
 
         buildWeather()
         buildOverlay()
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        animateIn(panel)
+        animateIn(frame.page)
     }
 
     /** Weather card: now, and the next five days. It leads the first column when a source is set. */
@@ -219,7 +194,7 @@ class DashboardActivity : PanelActivity() {
         active = true
         val g = ++gen
         cfg = Config.load(this)
-        clock.text = ZonedDateTime.now().format(clockFmt)
+        date.text = ZonedDateTime.now().format(dateFmt)
         backdrop.setDim(cfg.dim)
         backdrop.show(cfg.background, Backgrounds.phase(this, cfg), false)
         val client = cfg.client()
@@ -398,7 +373,7 @@ class DashboardActivity : PanelActivity() {
 
     private fun tick(g: Int) {
         if (!active || g != gen) return
-        clock.text = ZonedDateTime.now().format(clockFmt)
+        date.text = ZonedDateTime.now().format(dateFmt)
         for (cell in cells.toList()) refresh(cell)
         refreshWeather()
         main.postDelayed({ tick(g) }, 10_000L)

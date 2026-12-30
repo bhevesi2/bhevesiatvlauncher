@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -76,7 +77,7 @@ class SafeActivity : Activity() {
     private fun build() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(48f), dp(32f), dp(48f), dp(24f))
+            setPadding(dp(Edge.SIDE), dp(32f), dp(Edge.SIDE), dp(24f))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2633.toInt(), 0xFF0B0F14.toInt()))
         }
         col.addView(text("Safe mode", 30f, Color.WHITE))

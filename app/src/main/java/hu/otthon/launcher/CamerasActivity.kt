@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
@@ -153,10 +154,10 @@ class CamerasActivity : PanelActivity() {
 
         fullLabel = label("", 14f, C.TEXT, bold = true)
         fullLabel.setPadding(dp(12f), dp(7f), dp(14f), dp(7f))
-        fullLabel.background = Look.surface(this, dp(Look.R_TILE).toFloat())
+        fullLabel.background = Look.surface(this, Look.pillRadius(this))
         full.addView(fullLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            leftMargin = dp(28f)
-            topMargin = dp(22f)
+            leftMargin = dp(Edge.SIDE)
+            topMargin = dp(Edge.TOP)
         })
 
         // a detection's recording plays over the live picture
@@ -175,16 +176,16 @@ class CamerasActivity : PanelActivity() {
         hint.setPadding(dp(12f), dp(6f), dp(12f), dp(6f))
         hint.background = rounded(C.GLASS, dp(16f).toFloat())
         full.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(18f)
+            bottomMargin = dp(Edge.BOTTOM)
         })
 
         clipInfo = label("", 12f, C.TEXT2)
         clipInfo.setPadding(dp(12f), dp(6f), dp(14f), dp(6f))
-        clipInfo.background = Look.surface(this, dp(Look.R_TILE).toFloat())
+        clipInfo.background = Look.surface(this, Look.pillRadius(this))
         clipInfo.visibility = View.GONE
         full.addView(clipInfo, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-            rightMargin = dp(28f)
-            topMargin = dp(22f)
+            rightMargin = dp(Edge.SIDE)
+            topMargin = dp(Edge.TOP)
         })
 
         strip = LinearLayout(this).apply {
@@ -199,13 +200,13 @@ class CamerasActivity : PanelActivity() {
             visibility = View.GONE
         }
         stripTitle = label("", 13f, C.TEXT, bold = true)
-        stripTitle.setPadding(dp(30f), 0, dp(30f), dp(10f))
+        stripTitle.setPadding(dp(Edge.SIDE), 0, dp(Edge.SIDE), dp(10f))
         strip.addView(stripTitle)
         stripRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
         }
-        stripScroll = RowScroller(this).apply { setPadding(dp(30f), dp(6f), dp(30f), dp(6f)) }
+        stripScroll = RowScroller(this).apply { setPadding(dp(Edge.SIDE), dp(6f), dp(Edge.SIDE), dp(6f)) }
         stripScroll.addView(stripRow)
         strip.addView(stripScroll, LinearLayout.LayoutParams(-1, -2))
         full.addView(strip, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))

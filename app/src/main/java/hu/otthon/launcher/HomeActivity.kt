@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import hu.otthon.launcher.audio.BuiltIn
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -249,7 +250,7 @@ class HomeActivity : Activity() {
     // ---------- UI ----------
 
     internal fun buildUi() {
-        val side = dp(48f)
+        val side = dp(Edge.SIDE)
         val root = FrameLayout(this)
         // the recommendations sit below the screen inside the page that slides up; the screen
         // must not cut the page to its own first screenful, or the rows stay invisible
@@ -266,7 +267,7 @@ class HomeActivity : Activity() {
 
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(34f), 0, dp(30f))
+            setPadding(0, dp(Edge.TOP), 0, dp(Edge.BOTTOM))
             clipChildren = false
             clipToPadding = false
         }
@@ -307,7 +308,7 @@ class HomeActivity : Activity() {
         // the status capsule and the launcher's buttons, in the order chosen in the settings
         chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
-        top.addView(topButtons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12f) })
+        top.addView(topButtons, LinearLayout.LayoutParams(-2, -2))
         // the clock sits in the row on the left, or over it in the middle
         topFrame = FrameLayout(this).apply { clipChildren = false }
         topFrame.addView(top, FrameLayout.LayoutParams(-1, -2))
@@ -513,7 +514,7 @@ class HomeActivity : Activity() {
         favRow.removeAllViews()
         recos.liveTiles.clear()
         val live = cfg.design == "live" && !kidsCtl.kidsOn
-        val tileW = (resources.displayMetrics.widthPixels - 2 * dp(48f) - 5 * dp(12f)) / 6
+        val tileW = (resources.displayMetrics.widthPixels - 2 * dp(Edge.SIDE) - 5 * dp(12f)) / 6
         // Live: taller tiles (about 4:3), so a recommendation's picture has room
         favRow.layoutParams = favRow.layoutParams.apply { height = if (live) tileW * 3 / 4 else dp(76f) }
         favs.closeFolder(false)

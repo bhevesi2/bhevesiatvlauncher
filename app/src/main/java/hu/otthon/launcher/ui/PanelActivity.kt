@@ -138,11 +138,13 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     val titleView: TextView get() = head.titleView
     /** The dark over the background; the settings and the cameras are darker still ([DARKER]). */
-    val veil = View(act).apply { setBackgroundColor(0xC70B0C10.toInt()) }
+    val veil = View(act).apply { setBackgroundColor(VEIL) }
 
     companion object {
         /** The side padding inside [panel], so a grown tile at the edge is never cut. */
         const val EDGE = 22f
+        /** The dark over the background. */
+        val VEIL = 0xC70B0C10.toInt()
         /** The dark behind small text and pictures: the wallpaper is only a hint. */
         val DARKER = 0xDA0B0C10.toInt()
     }
@@ -154,8 +156,8 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
         if (hint != null) head.status.text = hint
         page.addView(head, head.place())
         val body = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        body.addView(left, LinearLayout.LayoutParams(-2, -1).apply { leftMargin = act.dp(PageHead.SIDE) })
-        body.addView(panel, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = act.dp(PageHead.SIDE - EDGE) })
+        body.addView(left, LinearLayout.LayoutParams(-2, -1).apply { leftMargin = act.dp(Edge.SIDE) })
+        body.addView(panel, LinearLayout.LayoutParams(0, -1, 1f).apply { rightMargin = act.dp(Edge.SIDE - EDGE) })
         page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = act.dp(6f) })
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
         useLeft(false)
@@ -165,7 +167,7 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     fun useLeft(on: Boolean, width: Float = 250f) {
         left.visibility = if (on) View.VISIBLE else View.GONE
         left.layoutParams = left.layoutParams.apply { this.width = act.dp(width) }
-        panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = if (on) act.dp(12f) else act.dp(PageHead.SIDE - EDGE) }
+        panel.layoutParams = (panel.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = if (on) act.dp(12f) else act.dp(Edge.SIDE - EDGE) }
     }
 
     fun update(cfg: Config) {

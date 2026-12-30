@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.PanelFrame
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -47,25 +48,12 @@ class ControllersActivity : PanelActivity(), InputManager.InputDeviceListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         inputs = getSystemService(Context.INPUT_SERVICE) as InputManager
-        val root = FrameLayout(this)
-        backdrop = Backdrop(this)
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@ControllersActivity)
-            setPadding(dp(26f), dp(20f), dp(26f), dp(20f))
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(IconView(this, 20f).apply { icon = "mdi:controller"; setTextColor(C.TEXT) },
-            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
-        head.addView(label("Controllers", 18f, C.TEXT, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(label("The remote's Back: leave", 10.5f, C.TEXT3))
-        panel.addView(head)
+        val frame = PanelFrame(this, "Controllers", "The remote's Back: leave")
+        backdrop = frame.backdrop
 
         val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        FocusGlide.install(left)
         left.addView(list)
         val pair = RowView(this, "Pair a new controller", null)
         pair.forward()
@@ -92,13 +80,10 @@ class ControllersActivity : PanelActivity(), InputManager.InputDeviceListener {
         pressed = label("–", 16f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(12f), 0, 0) }
         test.addView(pressed, LinearLayout.LayoutParams(-1, -2))
         cols.addView(test, LinearLayout.LayoutParams(dp(320f), -2).apply { leftMargin = dp(24f) })
-        panel.addView(cols, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(16f) })
-
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(30f); rightMargin = dp(30f); topMargin = dp(24f); bottomMargin = dp(24f)
-        })
-        setContentView(root)
-        animateIn(panel)
+        cols.setPadding(dp(PanelFrame.EDGE), dp(16f), dp(PanelFrame.EDGE), 0)
+        frame.panel.addView(cols, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(frame.root)
+        animateIn(frame.page)
         val app = applicationContext
         Bg.slow({ Mdi.warm(app); true }) { fill() }
     }

@@ -1,5 +1,6 @@
 package hu.otthon.launcher.home
 
+import hu.otthon.launcher.ui.OpenButton
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
@@ -45,12 +46,12 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             v.isFocusable = true
             v.isClickable = true
             v.contentDescription = name
-            val normal = Look.surface(this, dp(Look.R_TILE).toFloat())
+            val normal = Look.surface(this, Look.pillRadius(this))
             v.background = normal
             v.setColorFilter(C.TEXT)
-            Glow.on(v, dp(Look.R_TILE).toFloat())
+            Glow.on(v, Look.pillRadius(this))
             v.setOnFocusChangeListener { _, f ->
-                v.background = if (f) Glow.lit(dp(Look.R_TILE).toFloat()) else normal
+                v.background = if (f) Glow.lit(Look.pillRadius(this)) else normal
                 v.setColorFilter(if (f) C.DARK else C.TEXT)
                 Glow.move(v, f)
             }
@@ -59,104 +60,9 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    /** A corner button that opens like Google TV's: its icon, and its name beside it while open. */
-    class ExpandPill(ctx: Context) : LinearLayout(ctx) {
-        lateinit var icon: ImageView
-        lateinit var name: TextView
-        var anim: ValueAnimator? = null
-    }
-
+    /** A corner button that opens with its name, see [OpenButton]. */
     fun expandButton(icon: Int, name: String, onClick: () -> Unit): View =
-        guarded({ View(h).apply { visibility = View.GONE } }) { expandButtonUnguarded(icon, name, onClick) }
-
-    /**
-     * Round while the cursor is elsewhere; under the cursor it opens into an oval with its name
-     * beside the icon, and closes again when the cursor moves on.
-     */
-    private fun expandButtonUnguarded(icon: Int, name: String, onClick: () -> Unit): View {
-        with(h) {
-            val r = dp(20f).toFloat()
-            val pill = ExpandPill(this)
-            pill.orientation = LinearLayout.HORIZONTAL
-            pill.gravity = Gravity.CENTER_VERTICAL
-            pill.minimumHeight = dp(40f)
-            pill.minimumWidth = dp(40f)
-            pill.setPadding(dp(10f), 0, dp(10f), 0)
-            pill.isFocusable = true
-            pill.isClickable = true
-            pill.contentDescription = Lang.tr(name)
-            pill.icon = ImageView(this).apply { setImageResource(icon); setColorFilter(C.TEXT) }
-            pill.addView(pill.icon, LinearLayout.LayoutParams(dp(20f), dp(20f)))
-            // one line that is cut, not wrapped, while the oval is still opening
-            pill.name = label(name, 13f, C.TEXT).apply { isSingleLine = true; ellipsize = null; visibility = View.GONE }
-            // the room after the name is its margin, not the oval's padding: the padding stays the
-            // same while the oval opens, so the icon always has its full width (no half icon flashing)
-            pill.addView(pill.name, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8f); rightMargin = dp(6f) })
-            val normal = Look.surface(this, r)
-            pill.background = normal
-            Glow.on(pill, r)
-            pill.setOnFocusChangeListener { _, f ->
-                pill.background = if (f) Glow.lit(r) else normal
-                val dark = f
-                pill.icon.setColorFilter(if (dark) C.DARK else C.TEXT)
-                pill.name.setTextColor(if (dark) C.DARK else C.TEXT)
-                // only the button under the cursor opens; it grows by itself, so its neighbours
-                // are not pushed aside as well (that moved them twice and threw the cursor off)
-                Look.grow(pill, f, Look.GROW)
-                openPill(pill, f)
-            }
-            pill.setOnClickListener { onClick() }
-            return pill
-    }
-    }
-
-    /**
-     * Opens or closes an expanding button. With full animations its width runs smoothly from the
-     * circle to the oval (or back), and the row lays itself out on every step, so the neighbours
-     * slide aside and back with it; otherwise it changes at once.
-     */
-    private fun openPill(p: ExpandPill, open: Boolean) = guard {
-        p.anim?.cancel()
-        p.anim = null
-        val lp = p.layoutParams ?: return@guard
-        val round = h.dp(40f)
-        val from = if (p.width > 0) p.width else round
-        if (open) p.name.visibility = View.VISIBLE
-        if (Motion.level != Motion.FULL || !p.isLaidOut) {
-            if (!open) p.name.visibility = View.GONE
-            lp.width = LinearLayout.LayoutParams.WRAP_CONTENT
-            p.layoutParams = lp
-            return@guard
-        }
-        val to = if (open) {
-            p.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                View.MeasureSpec.makeMeasureSpec(round, View.MeasureSpec.EXACTLY))
-            p.measuredWidth
-        } else round
-        lp.width = from
-        p.layoutParams = lp
-        p.anim = ValueAnimator.ofInt(from, to).apply {
-            duration = 220
-            interpolator = Motion.EASE
-            addUpdateListener { a ->
-                lp.width = a.animatedValue as Int
-                p.layoutParams = lp
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(animation: Animator) { cancelled = true }
-                override fun onAnimationEnd(animation: Animator) {
-                    if (cancelled) return
-                    if (!open) p.name.visibility = View.GONE
-                    // back to its own width, so a changed name still fits
-                    lp.width = LinearLayout.LayoutParams.WRAP_CONTENT
-                    p.layoutParams = lp
-                    p.anim = null
-                }
-            })
-            start()
-        }
-    }
+        guarded({ View(h).apply { visibility = View.GONE } }) { OpenButton(h, icon, name, glow = true).apply { setOnClickListener { onClick() } } }
 
     fun addIcon(row: LinearLayout, v: View) = guard { addIconUnguarded(row, v) }
 

@@ -177,9 +177,9 @@ class MusicActivity : PanelActivity() {
         isFocusable = true
         isClickable = true
         contentDescription = name
-        FocusGlide.shape(this, dp(Look.R_TILE).toFloat())
+        FocusGlide.shape(this, Look.pillRadius(this@MusicActivity))
         fun paint(f: Boolean) {
-            background = if (f) FocusGlide.fill(this, dp(Look.R_TILE).toFloat()) else rounded(0x33FFFFFF, dp(Look.R_TILE).toFloat())
+            background = if (f) FocusGlide.fill(this, Look.pillRadius(this@MusicActivity)) else rounded(0x33FFFFFF, Look.pillRadius(this@MusicActivity))
             setColorFilter(if (f) C.DARK else C.TEXT)
         }
         paint(false)

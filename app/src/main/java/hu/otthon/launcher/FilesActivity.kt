@@ -1,5 +1,7 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
+import hu.otthon.launcher.ui.PanelFrame
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -57,38 +59,24 @@ class FilesActivity : PanelActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = FrameLayout(this)
-        backdrop = Backdrop(this)
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@FilesActivity)
-            setPadding(dp(26f), dp(20f), dp(26f), 0)
-        }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(IconView(this, 20f).apply { icon = "mdi:folder-network-outline"; setTextColor(C.TEXT) },
-            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
-        title = label("Files", 18f, C.TEXT, bold = true)
-        head.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(label("OK: open   ·   Back: up", 10.5f, C.TEXT3))
-        panel.addView(head)
+        val frame = PanelFrame(this, "Files", "OK: open   ·   Back: up")
+        val root = frame.root
+        val panel = frame.panel
+        backdrop = frame.backdrop
+        title = frame.titleView
         where = label("", 11f, C.TEXT3).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.START
-            setPadding(0, dp(6f), 0, 0)
+            setPadding(dp(PanelFrame.EDGE), dp(6f), dp(PanelFrame.EDGE), 0)
         }
         panel.addView(where)
         scroll = ColScroller(this).apply {
             clipToPadding = false
-            setPadding(0, dp(12f), 0, dp(24f))
+            setPadding(dp(PanelFrame.EDGE), dp(12f), dp(PanelFrame.EDGE), dp(24f))
         }
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        FocusGlide.install(list)
         scroll.addView(list)
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = dp(30f); rightMargin = dp(30f); topMargin = dp(24f); bottomMargin = dp(24f)
-        })
 
         // a picture, full screen, over everything
         viewer = FrameLayout(this).apply {
@@ -100,13 +88,13 @@ class FilesActivity : PanelActivity() {
         viewer.addView(picture, FrameLayout.LayoutParams(-1, -1))
         pictureName = label("", 12f, C.TEXT).apply {
             setShadowLayer(dp(4f).toFloat(), 0f, 0f, 0xCC000000.toInt())
-            setPadding(dp(24f), 0, dp(24f), dp(18f))
+            setPadding(dp(Edge.SIDE), 0, dp(Edge.SIDE), dp(Edge.BOTTOM))
         }
         viewer.addView(pictureName, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
         root.addView(viewer, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
-        animateIn(panel)
+        animateIn(frame.page)
         openedOn = intent.getStringExtra("place")
         val app = applicationContext
         Bg.slow({ Mdi.warm(app); true }) {

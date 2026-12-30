@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.ui.Edge
 import hu.otthon.launcher.ui.C
 import android.content.Context
 import android.graphics.Bitmap
@@ -348,7 +349,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     private fun layOut() {
         if (width == 0) return
         val low = if (keys.isEmpty()) 40 * d else 116 * d
-        set.set(44 * d, 76 * d, width - 44 * d, height - low)
+        set.set(Edge.SIDE * d, 76 * d, width - Edge.SIDE * d, height - low)
         glass.set(set.left + 20 * d, set.top + 18 * d, set.right - 20 * d, set.bottom - 106 * d)
         val mid = (glass.bottom + set.bottom) / 2
         meter.set(glass.left, mid - 39 * d, glass.left + 112 * d, mid + 39 * d)
