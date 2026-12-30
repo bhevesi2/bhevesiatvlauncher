@@ -13,13 +13,16 @@ import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.SliderRow
 import hu.otthon.launcher.ui.label
 
-/** Appearance: the background and its darkening, the NAS wallpapers, animations, critters, language. */
+/**
+ * What the screen looks like: the background and its darkening (the first rows of the home screen's
+ * page), and what is seldom needed: the NAS wallpapers, animations, critters. The language is
+ * among the system's rows.
+ */
 class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
-    override fun root() = backgroundPage()
+    override fun root() = background()
 
-    fun backgroundPage() {
+    fun background() {
         with(ui) {
-            section("Background")
             val options = Backgrounds.options(this)
             row("Wallpapers", options.firstOrNull { it.key == cfg.background }?.title ?: cfg.background) {
                 choose("Wallpapers", options.map { it.title to it.subtitle }, options.indexOfFirst { it.key == cfg.background }) { i ->
@@ -34,11 +37,17 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
                     backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
                 }
             }
-            nasSection()
             add(SliderRow(this, "Darkening", cfg.dim, 0f, 0.9f, 0.05f, { "${Math.round(it * 100)}%" }) { v ->
                 backdrop.setDim(v)
                 ConfigStore.edit(this) { Schema.dim.put(it, v) }
             })
+    }
+    }
+
+    fun rare() {
+        with(ui) {
+            section("Background")
+            nasSection()
             val phases = listOf(Phase.HAJNAL, Phase.NAPPAL, Phase.ALKONY, Phase.EJSZAKA)
             val previewed = Prefs.phaseOverride(this)
             add(SegmentRow(this, "Preview", listOf("Auto", "Dawn", "Day", "Dusk", "Night"), if (previewed == null) 0 else phases.indexOf(previewed) + 1) { i ->
@@ -63,6 +72,11 @@ class LookSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("Bears and bunnies walking on the tiles.")
             toggle("Christmas", cfg.christmas) { on -> edit { Schema.christmas.put(it, on) } }
             note("Reindeer, Santa's sleigh and fairy lights on the tiles.")
+    }
+    }
+
+    fun language() {
+        with(ui) {
             section("Language")
             add(SegmentRow(this, "Language", listOf("English", "Magyar"), if (Lang.hu) 1 else 0) { i ->
                 val code = if (i == 1) "hu" else "en"

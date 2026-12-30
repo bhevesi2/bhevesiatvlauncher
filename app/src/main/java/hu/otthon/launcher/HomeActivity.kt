@@ -30,6 +30,7 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.tv.ColorKeys
 import hu.otthon.launcher.base.Config
+import hu.otthon.launcher.home.ContinueCard
 import hu.otthon.launcher.home.CornerButtons
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
@@ -82,6 +83,7 @@ class HomeActivity : Activity() {
     internal val recos = RecoController(this)
     internal val topBar = TopBar(this)
     internal val np = NowPlayingCard(this)
+    internal val goOn = ContinueCard(this)
     internal val corners = CornerButtons(this)
     internal val kidsCtl = KidsController(this)
     internal val favs = FavoritesRow(this)
@@ -315,7 +317,11 @@ class HomeActivity : Activity() {
         top.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) top.post { topBar.fitTop() } }
 
         np.buildNowPlaying()
-        content.addView(npCard, LinearLayout.LayoutParams(dp(320f), -2).apply { leftMargin = side; topMargin = dp(24f) })
+        // what plays and what was begun, side by side; as high as the higher one
+        val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+        cards.addView(npCard, LinearLayout.LayoutParams(dp(310f), -1).apply { rightMargin = dp(12f) })
+        goOn.addTo(cards, LinearLayout.LayoutParams(dp(310f), -1))
+        content.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; topMargin = dp(24f) })
 
         content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
@@ -393,6 +399,7 @@ class HomeActivity : Activity() {
         }
         walk(bottom)
         if (npCard.visibility == View.VISIBLE) out.add(npCard)
+        goOn.card?.takeIf { it.visibility == View.VISIBLE }?.let { out.add(it) }
         return out
     }
 
@@ -552,7 +559,8 @@ class HomeActivity : Activity() {
         val icons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         Games.refreshDaily(this)
         val slots = cfg.slots
-        topBar.chipsCompact = cfg.statusCompact
+        topBar.chipsCompact = cfg.statusStyle == "compact"
+        topBar.chipsShort = cfg.statusStyle == "short"
         // the statuses are only read while their capsule is on the screen
         val hasChips = if (slots.placed(HomeSlots.STATUS)) topBar.fillChips() else {
             chipsRow.removeAllViews()
@@ -724,6 +732,7 @@ class HomeActivity : Activity() {
         markUpdate()
         checkUpdates()
         recos.loadReco()
+        goOn.refresh()
         // the library's work in the background (pictures from frames): asked for once, kept by the system
         FrameJob.schedule(this)
         hu.otthon.launcher.media.OldFiles.soon(this)

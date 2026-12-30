@@ -54,6 +54,14 @@ class RowView(ctx: Context, title: String, value: String? = null, selected: Bool
         paint(isFocused)
     }
 
+    /** On a page of its own (the settings): larger words and more room for the value. */
+    fun large() {
+        titleView.textSize = 14f
+        valueView.textSize = 13f
+        valueView.maxWidth = context.dp(330f)
+        setPadding(context.dp(13f), context.dp(10f), context.dp(14f), context.dp(10f))
+    }
+
     /** Marks the row as one that opens in place; the arrow turns over while it is open. */
     fun chevron(open: Boolean) {
         val c = chevron ?: ImageView(context).also {

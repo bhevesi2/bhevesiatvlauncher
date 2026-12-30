@@ -120,6 +120,13 @@ interface MusicSource {
     /** A tab of the library ("playlist", "album", "artist", "radio"), from item [offset] on. */
     fun list(type: String, offset: Int): MusicSection
 
+    /** The ways the albums can be put in order: the system's word for it and its name; empty: only the system's own. */
+    val albumOrders: List<Pair<String, String>> get() = emptyList()
+    /** The albums' genres, the largest first; empty when the system cannot pick by them. */
+    fun albumGenres(): List<String> = emptyList()
+    /** As [list] of the albums, of one genre ("": all) and in one of [albumOrders]. */
+    fun albumList(genre: String, order: String, offset: Int): MusicSection = list("album", offset)
+
     /** The system can tell of every album its genre and year: the whole library can be drawn (see [DiscoverPage]). */
     val hasMap: Boolean get() = false
     fun map(): LibraryMap = LibraryMap(emptyList(), emptyList())

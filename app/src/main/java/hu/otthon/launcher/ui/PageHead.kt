@@ -33,7 +33,9 @@ class PageHead(private val act: Activity, title: String) : LinearLayout(act) {
     private val own = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
     private val tools = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
     private val clock = act.label("", 16f, C.TEXT, light = true)
-    private val clockFormat = Lang.dtf(if (Config.load(act).clock24) "HH:mm" else "h:mm")
+    private var clockFormat = Lang.dtf(if (Config.load(act).clock24) "HH:mm" else "h:mm")
+    /** The clock follows a setting changed on the page itself. */
+    fun clock24(on: Boolean) { clockFormat = Lang.dtf(if (on) "HH:mm" else "h:mm"); tick() }
     private val tabs = ArrayList<Tab>()
     private var open = -1
     private val slots = arrayOfNulls<View>(3)

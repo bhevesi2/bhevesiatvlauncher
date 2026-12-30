@@ -55,7 +55,11 @@ object Schema {
     val clockCenter = named("clock_position", false, "center", "left")
     val weatherChip = flag("weather_chip", true)
     val weatherByClock = named("weather_place", false, "clock", "bar")
-    val statusCompact = named("status_style", false, "compact", "full")
+    /** "short": numbers without their name, words with it; "full": always both; "compact": icon and value. */
+    val STATUS_STYLES = listOf("short", "full", "compact")
+    val statusStyle = choice("status_style", "short", STATUS_STYLES)
+    /** The film or series begun last, on a card on the home screen. */
+    val continueCard = flag("continue_card", true)
     val nowPlaying = optional("now_playing")
     val nowPlayingLabel = text("now_playing_label", "Now playing")
 

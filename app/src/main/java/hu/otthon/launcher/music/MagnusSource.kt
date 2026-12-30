@@ -113,6 +113,16 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         else -> MusicSection("", stations())
     }
 
+    override val albumOrders = listOf("artist" to "By artist", "title" to "By title", "new" to "Newest here first", "year" to "By year", "played" to "Most played first")
+
+    override fun albumGenres(): List<String> = server.ask("genres").all("genres").sortedByDescending { it.optInt("albums") }.map { it.optString("name") }.filter { it.isNotBlank() }
+
+    override fun albumList(genre: String, order: String, offset: Int): MusicSection {
+        val r = server.ask("albums", "genre" to genre, "order" to order, "offset" to offset, "limit" to PAGE)
+        val got = r.all("albums")
+        return MusicSection("", got.map(::album), more = got.isNotEmpty() && offset + got.size < r.optInt("total"))
+    }
+
     // ---------- the radio ----------
 
     override val radio = object : RadioDesk {

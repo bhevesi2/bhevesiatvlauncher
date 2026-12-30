@@ -13,7 +13,7 @@ import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.label
 
-/** System: default home app, performance tier, the TV's own player in Home Assistant. */
+/** System and about: default home app, performance tier, the TV's own player in Home Assistant. */
 class SystemSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = systemPage()
 
@@ -103,6 +103,7 @@ class SystemSettings(ui: SettingsActivity) : SettingsPart(ui) {
             })
             note(if (Lang.hu) "Most: ${mapOf("high" to "teljes", "medium" to "közepes", "low" to "takarékos")[LowRam.name()]} (${tierReasonHu()}). Az Automatikus a TV memóriájához igazodik. Váltáskor a launcher újraindul."
                 else "Now: ${mapOf("high" to "full", "medium" to "medium", "low" to "saving")[LowRam.name()]} (${LowRam.reason}). Automatic follows the TV's memory. The launcher restarts when this is changed.")
+            look.build { look.language() }
             section("Troubleshooting")
             row("Error log") { CrashLog.showLog(this) }
             note("The last crashes, if any.")
@@ -112,6 +113,7 @@ class SystemSettings(ui: SettingsActivity) : SettingsPart(ui) {
             row("Open Android TV settings") {
                 if (!Apps.openSystemSettings(this)) toast("Android settings are not available")
             }
+            about.build { about.aboutPage() }
     }
     }
 }

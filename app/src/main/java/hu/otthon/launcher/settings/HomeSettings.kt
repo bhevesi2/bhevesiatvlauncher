@@ -22,7 +22,7 @@ import hu.otthon.launcher.ui.SegmentRow
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.ui.label
 
-/** Home screen: the corner buttons, favourites, clock and weather, status bar, quick actions, now playing, inputs, recommendations. */
+/** Home screen: the background, the corner buttons, favourites, clock and weather, status bar, quick actions, now playing, inputs, recommendations. */
 class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     override fun root() = homeRoot()
 
@@ -35,6 +35,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
         "inputs" -> "Inputs" to { inputsPage() }
         "reco" -> "Recommendations" to { recoPage() }
         "clock" -> "Clock and weather" to { clockPage() }
+        "rare" -> "Rarely needed" to { rarePage() }
         else -> null
     }
 
@@ -182,40 +183,47 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
     fun homeRoot() {
         with(ui) {
+            // the look's own wall: without it the rows below still work
+            look.build { look.background() }
             val l = cfg.slots
-            go("buttons", "Buttons in the corners", "Bottom ${l.bottom.size} · top ${l.top.size}")
-            note("The launcher's buttons in the bottom left and top right corners.")
             val favs = FavStore.get(this, cfg).size
             go("favorites", "Favorites row", if (!cfg.favoritesRow) "Hidden" else if (favs == 1) "1 app" else "$favs apps")
             note("The row of apps in the middle of the home screen.")
-            go("status", "Status bar", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.size == 1) "1 item" else "${cfg.status.size} items")
-            note("Home Assistant values at the top right, such as a temperature.")
+            go("buttons", "Buttons in the corners", "Bottom ${l.bottom.size} · top ${l.top.size}")
+            note("The launcher's buttons in the bottom left and top right corners.")
             go("scenes", "Quick actions", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.scenes.size == 1) "1 item" else "${cfg.scenes.size} items")
             note("Home Assistant scenes and switches in the bottom right corner.")
-            go("nowplaying", "Now playing card", if (cfg.haEnabled && cfg.nowPlaying != null) cfg.nowPlayingLabel else MusicSystem.current(this, cfg)?.title ?: if (!cfg.haEnabled) "Needs Home Assistant" else "None")
-            note("A card below the clock while music plays, with play and pause.")
-            val inputs = Inputs.all(this)
-            go("inputs", "Inputs", if (inputs.isEmpty()) "None" else "${inputs.count { it.id !in cfg.inputsHidden }} / ${inputs.size}")
-            note("The TV's HDMI inputs in the quick settings.")
+            go("status", "Status bar", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.size == 1) "1 item" else "${cfg.status.size} items")
+            note("Home Assistant values at the top right, such as a temperature.")
+            go("clock", "Clock and weather", listOf(
+                if (cfg.clockStyle == "analog") "Analog" else if (cfg.clock24) "24 h" else "12 h",
+                if (cfg.clockCenter) "Centre" else "Left"
+            ).joinToString("  ·  ") { Lang.tr(it) })
+            note("The clock's look and place, and where the weather shows.")
             go("reco", "Recommendations", if (cfg.recommendations) "On" else "Off")
             note("The streaming apps' rows below the home screen.")
-            section("Look")
+            go("rare", "Rarely needed", "cards, tiles, motion, animals")
+            note("Now playing and Continue cards, inputs, live tiles, wallpapers from a network folder, animations, OLED, animals.")
+    }
+    }
+
+    /** What is set once, if ever. */
+    fun rarePage() {
+        with(ui) {
+            section("Cards and tiles")
+            go("nowplaying", "Now playing card", if (cfg.haEnabled && cfg.nowPlaying != null) cfg.nowPlayingLabel else MusicSystem.current(this, cfg)?.title ?: if (!cfg.haEnabled) "Needs Home Assistant" else "None")
+            note("A card below the clock while music plays, with play and pause.")
+            toggle("Continue card", cfg.continueCard) { on -> edit { Schema.continueCard.put(it, on) } }
+            note("The film or series you began last, beside the Now playing card. OK plays it on, hold OK opens its page.")
             add(SegmentRow(this, "Tiles", listOf("Standard", "Live"), if (cfg.design == "live") 1 else 0) { i ->
                 ConfigStore.edit(this) { Schema.design.put(it, if (i == 1) "live" else "standard") }
                 cfg = Config.load(this)
             })
             note("Live: the tiles show what the apps recommend. Standard: the apps' own banners.")
-            val clockSum = listOf(
-                if (cfg.clockStyle == "analog") "Analog" else if (cfg.clock24) "24 h" else "12 h",
-                if (cfg.clockCenter) "Centre" else "Left",
-                when {
-                    !cfg.weatherChip -> "no weather"
-                    cfg.weatherByClock -> "weather beside it"
-                    else -> "weather in the status bar"
-                }
-            ).joinToString("  ·  ") { Lang.tr(it) }
-            go("clock", "Clock and weather", clockSum)
-            note("The clock's look and place, and where the weather shows.")
+            val inputs = Inputs.all(this)
+            go("inputs", "Inputs", if (inputs.isEmpty()) "None" else "${inputs.count { it.id !in cfg.inputsHidden }} / ${inputs.size}")
+            note("The TV's HDMI inputs in the quick settings.")
+            look.build { look.rare() }
     }
     }
 
@@ -256,11 +264,11 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun statusPage() {
         with(ui) {
             if (!cfg.haEnabled) inlineNote("Set up Home Assistant first (Smart home › Home Assistant connection).")
-            add(SegmentRow(this, "Style", listOf("Full", "Compact"), if (cfg.statusCompact) 1 else 0) { i ->
-                ConfigStore.edit(this) { Schema.statusCompact.put(it, i == 1) }
+            add(SegmentRow(this, "Style", listOf("Short", "Full", "Compact"), Schema.STATUS_STYLES.indexOf(cfg.statusStyle).coerceAtLeast(0)) { i ->
+                ConfigStore.edit(this) { Schema.statusStyle.put(it, Schema.STATUS_STYLES[i]) }
                 cfg = Config.load(this)
             })
-            note("Full: name and value. Compact: icon and value.")
+            note("Short: numbers without a name, words with it. Full: always name and value. Compact: icon and value.")
             val weatherWhere = if (!cfg.weatherChip) "Off" else if (cfg.weatherByClock) "Beside the clock" else "In the status bar"
             go("clock", "Weather", weatherWhere)
             note("Where the weather shows is set with the clock: Home screen › Clock and weather.")

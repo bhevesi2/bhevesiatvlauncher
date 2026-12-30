@@ -117,6 +117,14 @@ class MaActivity : PanelActivity() {
     private lateinit var message: TextView
     private lateinit var libraryHead: PageHead
     private var tab = 0
+    /** The chosen item's name and story; the albums do without: two whole lines of covers instead. */
+    private lateinit var heroBox: View
+    /** Over the albums: their genres and their order. */
+    private lateinit var genreBar: LinearLayout
+    private lateinit var genreLine: LinearLayout
+    private lateinit var orderPill: TextView
+    private var genre = ""
+    private var order = ""
     private var pageWidth = 0
 
     // the chips in the corner of every page, kept up to date together
@@ -144,8 +152,9 @@ class MaActivity : PanelActivity() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 120
     }
 
-    private val TABS = listOf("Home", "Albums", "Artists", "Playlists", "Radio")
+    private val TABS = listOf("Home", "Albums", "Artists", "Lists", "Radio")
     private val TYPES = listOf("", "album", "artist", "playlist", "radio")
+    private val ALBUMS = 1
     private val SIDE = PageHead.SIDE
     /** Lines of covers kept above and below the cursor in a long grid. */
     private val FAR = 9
@@ -366,6 +375,9 @@ class MaActivity : PanelActivity() {
         hero.addView(heroMeta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4f) })
         hero.addView(heroText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         col.addView(hero, LinearLayout.LayoutParams(dp(600f), dp(132f)).apply { topMargin = dp(14f) })
+        heroBox = hero
+        buildGenreBar()
+        col.addView(genreBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12f) })
         scroll = ColScroller(this).apply {
             clipToPadding = false
             clipChildren = false
@@ -392,32 +404,112 @@ class MaActivity : PanelActivity() {
         message.visibility = View.VISIBLE
     }
 
+    /** The genres' chips (filled once they are known) and the order at the end of the line. */
+    private fun buildGenreBar() {
+        genreBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        genreLine = LinearLayout(this).apply { clipChildren = false }
+        val chips = RowScroller(this).apply { addView(genreLine) }
+        genreBar.addView(chips, LinearLayout.LayoutParams(0, -2, 1f))
+        orderPill = pill("", null) { askOrder() }
+        genreBar.addView(orderPill, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12f) })
+    }
+
+    private fun fillGenreBar(genres: List<String>) {
+        val orders = source?.albumOrders ?: emptyList()
+        orderPill.visibility = if (orders.isEmpty()) View.GONE else View.VISIBLE
+        orderPill.text = Lang.tr("Order") + ": " + Lang.tr(orders.firstOrNull { it.first == order }?.second ?: orders.firstOrNull()?.second ?: "")
+        if (genreLine.childCount == 0 && genres.isNotEmpty()) for ((k, g) in (listOf("") + genres.take(24)).withIndex()) {
+            val chip = GenreChip(g)
+            genreLine.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { if (k > 0) leftMargin = dp(4f) })
+        }
+        for (k in 0 until genreLine.childCount) (genreLine.getChildAt(k) as GenreChip).paint()
+        genreBar.visibility = if (tab == ALBUMS && (genreLine.childCount > 0 || orders.isNotEmpty())) View.VISIBLE else View.GONE
+    }
+
+    /** One genre over the albums, the chosen one in a frame of the cursor's light; "": all of them. */
+    private inner class GenreChip(val name: String) : TextView(this@MaActivity) {
+        private val radius = dp(Look.R_TILE).toFloat()
+
+        init {
+            text = name.ifEmpty { Lang.tr("All") }
+            textSize = 13f
+            includeFontPadding = false
+            maxLines = 1
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            FocusGlide.shape(this, radius)
+            setOnFocusChangeListener { _, _ -> paint() }
+            setOnClickListener { genre = name; showTab(ALBUMS) }
+            paint()
+        }
+
+        fun paint() {
+            background = if (isFocused) FocusGlide.fill(this, radius) else if (name == genre) Look.frame(this@MaActivity, radius) else null
+            setTextColor(if (isFocused) C.DARK else if (name == genre) C.TEXT else C.TEXT2)
+        }
+    }
+
+    private fun askOrder() {
+        val orders = source?.albumOrders ?: return
+        Popup.menu(this, Lang.tr("Order"), orders.map { Lang.tr(it.second) }, orders.indexOfFirst { it.first == order }) { i ->
+            order = orders[i].first
+            Prefs.of(this).edit().putString("music_order", order).apply()
+            showTab(ALBUMS)
+        }
+    }
+
+    /** The part of the page over the covers, as the open tab has it. */
+    private fun dress(albums: Boolean) {
+        heroBox.visibility = if (albums) View.GONE else View.VISIBLE
+        if (!albums) { genreBar.visibility = View.GONE; return }
+        // nothing of the item chosen on another tab stays behind the covers
+        main.removeCallbacks(heroLater)
+        heroItem = null
+        artKey = null
+        artNext.animate().cancel()
+        artNext.alpha = 0f
+        art.animate().cancel()
+        art.animate().alpha(0f).setDuration(250).start()
+        fillGenreBar(emptyList())
+    }
+
     private fun showTab(i: Int) {
         val from = source ?: return
         if (!ready) return
         tab = i
         libraryHead.mark(i)
         val g = ++gen
+        val albums = i == ALBUMS
+        if (order.isEmpty()) order = Prefs.of(this).getString("music_order", null) ?: from.albumOrders.firstOrNull()?.first ?: ""
+        val (what, how) = genre to order
+        val knowGenres = genreLine.childCount > 0
+        dress(albums)
         message.visibility = View.GONE
         body.removeAllViews()
         body.addView(label("Loading…", 13f, C.TEXT3), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
         exec.execute {
             var why: Exception? = null
             val sections = try {
-                (if (i == 0) from.home() else listOf(from.list(TYPES[i], 0))).filter { it.items.isNotEmpty() }
+                (if (i == 0) from.home() else listOf(if (albums) from.albumList(what, how, 0) else from.list(TYPES[i], 0))).filter { it.items.isNotEmpty() }
             } catch (e: Exception) {
                 why = e
                 null
             }
+            // without its genres the page still works
+            val genres = if (!albums || knowGenres) emptyList() else try { from.albumGenres() } catch (e: Exception) { emptyList() }
             main.post {
                 if (g != gen || isFinishing) return@post
+                if (albums) fillGenreBar(genres)
                 when {
                     sections == null -> showMessage(from.sorry(why))
                     sections.isEmpty() -> showMessage("Nothing here yet.")
+                    albums -> showGrid(body, sections[0].items, pageWidth, 7, dp(12f), more = if (sections[0].more) ({ at -> from.albumList(what, how, at) }) else null)
                     i == 0 -> showRows(body, sections)
                     else -> showGrid(body, sections[0].items, pageWidth, 6, more = if (sections[0].more) ({ at -> from.list(TYPES[i], at) }) else null)
                 }
                 heroItem = null
+                if (albums) { scroll.scrollTo(0, 0); return@post }
                 val first = sections?.firstOrNull()?.items?.firstOrNull()
                 if (first != null) hero(first) else {
                     // an empty tab keeps nothing of the one before it
@@ -454,9 +546,8 @@ class MaActivity : PanelActivity() {
      * A grid of covers, [perLine] to a line across [width]. With [more] the library goes on: the
      * next part (from the so manyth item) is fetched as the cursor nears the end.
      */
-    private fun showGrid(into: LinearLayout, items: List<MusicItem>, width: Int, perLine: Int, more: ((Int) -> MusicSection)? = null) {
+    private fun showGrid(into: LinearLayout, items: List<MusicItem>, width: Int, perLine: Int, gap: Int = dp(18f), more: ((Int) -> MusicSection)? = null) {
         into.removeAllViews()
-        val gap = dp(18f)
         val w = (width - (perLine - 1) * gap) / perLine
         val g = gen
         var count = 0
@@ -557,14 +648,14 @@ class MaActivity : PanelActivity() {
         }
         FocusGlide.shape(cover, radius)
         FocusGlide.glow(cover)
-        val name = label(clean(item.name), 12f, C.TEXT2, bold = true).apply {
-            maxLines = 1
+        val name = label(clean(item.name), 12.5f, C.TEXT2, bold = true).apply {
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2f), dp(8f), dp(2f), 0)
             if (round) gravity = Gravity.CENTER
         }
-        val sub = label(item.under, 10f, C.TEXT3).apply {
-            maxLines = 1
+        val sub = label(item.under, 12f, C.TEXT3).apply {
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(dp(2f), dp(2f), dp(2f), 0)
             if (round) gravity = Gravity.CENTER
@@ -578,7 +669,7 @@ class MaActivity : PanelActivity() {
             val line = box.parent as? LinearLayout
             if (f) onFocus?.invoke()
             if (f) {
-                if (isIn(box, library)) hero(item)
+                if (heroBox.visibility == View.VISIBLE && isIn(box, library)) hero(item)
                 if (deep && line != null) { lean(line, box); light(line) }
             } else if (deep && line != null) {
                 line.post { if (line.findFocus() == null) flatten(line) }
@@ -781,6 +872,7 @@ class MaActivity : PanelActivity() {
             val g = ++gen
             tab = -1
             libraryHead.mark(-1)
+            dress(albums = false)
             message.visibility = View.GONE
             body.removeAllViews()
             body.addView(label("Searching “$q”…", 13f, C.TEXT3), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20f) })
@@ -1204,6 +1296,7 @@ class MaActivity : PanelActivity() {
             val g = ++gen
             tab = -1
             libraryHead.mark(-1)
+            dress(albums = false)
             showMessage("Choosing music… This may take a minute.")
             // on a thread of its own: the looks at the player go on meanwhile
             Bg.slow({

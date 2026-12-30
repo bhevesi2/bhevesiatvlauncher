@@ -112,8 +112,10 @@ data class Config(
     val clockCenter: Boolean = false,
     /** The weather beside the clock instead of in the status bar ([weatherChip] still switches it on). */
     val weatherByClock: Boolean = false,
-    /** The status bar with icons and values only, no names. */
-    val statusCompact: Boolean = false,
+    /** How much the status bar says: one of [Schema.STATUS_STYLES]. */
+    val statusStyle: String = "short",
+    /** The film or series begun last, on a card on the home screen. */
+    val continueCard: Boolean = true,
     /** The "Recommendations" mark at the bottom edge of the home screen. */
     val recoMarker: Boolean = true,
     /** Names under the corner buttons. */
@@ -226,7 +228,8 @@ data class Config(
                 clockDate = S.clockDate.get(json),
                 clockCenter = S.clockCenter.get(json),
                 weatherByClock = S.weatherByClock.get(json),
-                statusCompact = S.statusCompact.get(json),
+                statusStyle = S.statusStyle.get(json),
+                continueCard = S.continueCard.get(json),
                 recoMarker = S.recoMarker.get(json),
                 buttonLabels = S.buttonLabels.get(json),
                 buttonExpand = S.buttonExpand.get(json),

@@ -2,16 +2,13 @@ package hu.otthon.launcher
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.ZonedDateTime
 import hu.otthon.launcher.settings.AboutSettings
 import hu.otthon.launcher.scenery.Backdrop
 import hu.otthon.launcher.scenery.Backgrounds
@@ -33,7 +30,11 @@ import hu.otthon.launcher.settings.MediaSettings
 import hu.otthon.launcher.settings.MusicSettings
 import hu.otthon.launcher.settings.PhotosPart
 import hu.otthon.launcher.settings.GamesSettings
+import hu.otthon.launcher.ui.PageHead
 import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.PanelFrame
+import hu.otthon.launcher.ui.SegmentRow
+import hu.otthon.launcher.ui.SliderRow
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.settings.RemoteSettings
 import hu.otthon.launcher.ui.RowView
@@ -46,8 +47,8 @@ import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 
 /**
- * Launcher settings: a floating panel over the live background, so background changes
- * are previewed as they are made. Everything is edited here and saved to config.json.
+ * Launcher settings: a page over the live background, so background changes are previewed as
+ * they are made. The menu on the left is in four groups; what is seldom needed is one level down. Everything is edited here and saved to config.json.
  */
 class SettingsActivity : PanelActivity() {
 
@@ -57,8 +58,7 @@ class SettingsActivity : PanelActivity() {
 
     internal lateinit var cfg: Config
     internal lateinit var backdrop: Backdrop
-    internal lateinit var previewClock: TextView
-    internal lateinit var previewDate: TextView
+    private lateinit var head: PageHead
     internal lateinit var pane: LinearLayout
     internal lateinit var scroll: ScrollView
     internal lateinit var crumb: TextView
@@ -76,7 +76,7 @@ class SettingsActivity : PanelActivity() {
     /**
      * True while the page is being rebuilt. Removing the focused row makes Android hand focus
      * to the first focusable view, which is the first menu entry; without this flag that entry
-     * would take it as "the user moved here" and switch the page back to Appearance.
+     * would take it as "the user moved here" and switch the page back to it.
      */
     internal var rendering = false
     internal var navPending = -1
@@ -103,43 +103,33 @@ class SettingsActivity : PanelActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    internal val roots = listOf("Home screen", "Appearance", "Kids profile", "Smart home", "Films", "Music", "Photos", "Games", "Storage", "Remote", "System", "About")
+    internal val roots = listOf("Home screen and look", "Films", "Music", "Photos", "Games", "Smart home", "Kids profile", "Remote", "Storage", "System and about")
+    /** The menu's headings, each over the entry it stands above. */
+    private val groups = mapOf(0 to "Screen", 1 to "Content", 5 to "At home", 7 to "This TV")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cfg = Config.load(this)
 
-        val root = FrameLayout(this)
-        backdrop = Backdrop(this)
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-
-        // what the home screen shows in the top-left corner, as a preview
-        val preview = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        previewClock = label("", 62f, C.TEXT, light = true).apply { letterSpacing = -0.02f }
-        previewDate = label("", 15f, C.TEXT2).apply { setPadding(dp(2f), dp(6f), 0, 0) }
-        preview.addView(previewClock)
-        preview.addView(previewDate)
-        root.addView(preview, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(48f); topMargin = dp(34f) })
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = Look.panel(this@SettingsActivity)
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        }
-        FocusGlide.install(panel)
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0x0DFFFFFF)
-            setPadding(dp(12f), dp(20f), dp(12f), dp(16f))
-        }
-        nav.addView(label("Settings", 18f, C.TEXT, bold = true).apply { setPadding(dp(10f), 0, 0, dp(14f)) })
+        val frame = PanelFrame(this, "Settings")
+        head = frame.head
+        backdrop = frame.backdrop
+        // lighter than elsewhere: a new wallpaper or its darkening shows behind the rows
+        frame.veil.setBackgroundColor(0xA80B0C10.toInt())
+        frame.useLeft(true, 250f)
+        val nav = frame.left
+        nav.setPadding(0, dp(2f), 0, 0)
         roots.forEachIndexed { i, s ->
-            val v = label(s, 12f, C.TEXT2).apply {
+            groups[i]?.let { g ->
+                nav.addView(label(g, 12f, C.WARM, bold = true), LinearLayout.LayoutParams(-1, -2).apply {
+                    leftMargin = dp(10f); topMargin = dp(if (i == 0) 6f else 11f); bottomMargin = dp(3f)
+                })
+            }
+            val v = label(s, 14f, C.TEXT2).apply {
                 id = View.generateViewId()
                 isFocusable = true
                 isClickable = true
-                // twelve entries: a little less room each, so the menu fits the screen's height
+                maxLines = 1
                 setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
                 FocusGlide.shape(this, dp(Look.R_SMALL).toFloat())
                 setOnFocusChangeListener { _, f ->
@@ -160,43 +150,34 @@ class SettingsActivity : PanelActivity() {
                 setOnClickListener { showRoot(i, true) }
             }
             navViews.add(v)
-            nav.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f) })
+            nav.addView(v, LinearLayout.LayoutParams(-1, -2))
         }
-        panel.addView(nav, LinearLayout.LayoutParams(dp(172f), -1))
 
-        val right = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22f), dp(20f), dp(22f), 0)
-        }
-        crumb = label("", 17f, C.TEXT, bold = true)
+        val right = frame.panel
+        right.setPadding(dp(PanelFrame.EDGE), 0, dp(PanelFrame.EDGE), 0)
+        crumb = label("", 16f, C.TEXT, bold = true).apply { setPadding(dp(2f), dp(8f), 0, dp(4f)) }
         right.addView(crumb)
         scroll = ColScroller(this).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
-            setPadding(0, dp(6f), 0, dp(20f))
+            setPadding(0, dp(4f), 0, dp(12f))
         }
         pane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(pane)
         right.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        descView = label("", 11f, C.TEXT2).apply {
+        descView = label("", 12f, C.TEXT2).apply {
             setLineSpacing(dp(2f).toFloat(), 1f)
-            setPadding(dp(4f), dp(8f), dp(4f), dp(12f))
-            maxLines = 4
+            setPadding(dp(13f), dp(8f), dp(13f), 0)
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        right.addView(View(this).apply { setBackgroundColor(Look.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1f)))
-        right.addView(descView, LinearLayout.LayoutParams(-1, dp(80f)))
-        panel.addView(right, LinearLayout.LayoutParams(0, -1, 1f))
+        right.addView(descView, LinearLayout.LayoutParams(-1, dp(66f)))
 
-        root.addView(panel, FrameLayout.LayoutParams(dp(610f), -1, Gravity.END).apply {
-            topMargin = dp(26f)
-            bottomMargin = dp(26f)
-            rightMargin = dp(30f)
-        })
+        val root = frame.root
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> showDesc(now) }
-        animateIn(panel)
+        animateIn(frame.page)
 
         stack.add(rootPage(0))
         render(-1)
@@ -204,7 +185,7 @@ class SettingsActivity : PanelActivity() {
         // opened for one thing (the library, a button on the home screen): straight to its page
         val sub = intent.getStringExtra("sub")
         val page = intent.getStringExtra("page") ?: sub?.let { rootOf(it) }
-        val i = parts.indexOfFirst { it.first == page }
+        val i = parts.indexOfFirst { it.first == (moved[page] ?: page) }
         if (i >= 0) {
             showRoot(i, true)
             sub?.let { subPage(it) }?.let { open(it) }
@@ -240,8 +221,7 @@ class SettingsActivity : PanelActivity() {
 
     // ---------- navigation ----------
 
-    /** The menu on the left, by what one wants to do, the most used first. Deep links use these keys. */
-    /** The parts of the settings, one for each menu entry, in the menu's order. */
+    /** The parts of the settings. Look and about have no entry: their rows are on the home screen's and the system's page. */
     internal val home = HomeSettings(this)
     internal val look = LookSettings(this)
     internal val kids = KidsSettings(this)
@@ -254,8 +234,10 @@ class SettingsActivity : PanelActivity() {
     internal val remote = RemoteSettings(this)
     internal val system = SystemSettings(this)
     internal val about = AboutSettings(this)
-    private val parts: List<Pair<String, SettingsPart>> = listOf("home" to home, "look" to look, "kids" to kids, "smart" to smart,
-        "media" to media, "music" to music, "photos" to photos, "games" to games, "storage" to storage, "remote" to remote, "system" to system, "about" to about)
+    private val parts: List<Pair<String, SettingsPart>> = listOf("home" to home, "media" to media, "music" to music, "photos" to photos,
+        "games" to games, "smart" to smart, "kids" to kids, "remote" to remote, "storage" to storage, "system" to system)
+    /** Pages that were entries of their own once: old links still find them. */
+    private val moved = mapOf("look" to "home", "about" to "system")
 
     private fun rootPage(i: Int): Page {
         val at = i.coerceIn(0, parts.size - 1)
@@ -328,10 +310,7 @@ class SettingsActivity : PanelActivity() {
     /** Rebuilds the current page. [focus] is the row to focus, or -1 to leave focus alone. */
     internal fun render(focus: Int) {
         cfg = Config.load(this)
-        val now = ZonedDateTime.now()
-        previewClock.text = now.format(Lang.dtf(if (cfg.clock24) "HH:mm" else "h:mm"))
-        previewDate.text = now.format(Lang.dtf("EEEE, MMMM d"))
-        previewDate.visibility = if (cfg.clockDate) View.VISIBLE else View.GONE
+        head.clock24(cfg.clock24)
         backdrop.setDim(cfg.dim)
         backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
 
@@ -345,7 +324,9 @@ class SettingsActivity : PanelActivity() {
             descs.clear()
             indent = 0
             val page = stack.last()
-            crumb.text = if (stack.size > 1) "‹  " + Lang.tr(page.title) else page.title
+            // a first page is named by the marked entry of the menu beside it
+            crumb.text = "‹  " + Lang.tr(page.title)
+            crumb.visibility = if (stack.size > 1) View.VISIBLE else View.GONE
             page.build()
         } finally {
             rendering = false
@@ -356,7 +337,7 @@ class SettingsActivity : PanelActivity() {
         rows.forEach { it.nextFocusLeftId = navId }
         val target = if (focus >= 0) focus else hadRowFocus ?: -1
         if (target >= 0 && rows.isNotEmpty()) rows[target.coerceIn(0, rows.size - 1)].requestFocus()
-        showDesc(currentFocus)
+        showDesc(window.decorView.findFocus())
     }
 
     internal fun focusRow(i: Int) {
@@ -409,7 +390,7 @@ class SettingsActivity : PanelActivity() {
 
     /** An explanation that always shows in place: something to do before the rows below work. */
     internal fun inlineNote(text: String) {
-        pane.addView(label(text, 11f, C.TEXT3).apply {
+        pane.addView(label(text, 12f, C.TEXT2).apply {
             setLineSpacing(dp(3f).toFloat(), 1f)
             setPadding(dp(2f), dp(6f), dp(2f), dp(2f))
         })
@@ -427,7 +408,7 @@ class SettingsActivity : PanelActivity() {
     }
 
     internal fun section(title: String) {
-        pane.addView(label(title, 11f, C.TEXT2, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
+        pane.addView(label(title, 12f, C.TEXT2, bold = true), LinearLayout.LayoutParams(-2, -2).apply {
             topMargin = dp(16f)
             bottomMargin = dp(4f)
             leftMargin = dp(2f)
@@ -435,6 +416,7 @@ class SettingsActivity : PanelActivity() {
     }
 
     internal fun add(v: View) {
+        when (v) { is RowView -> v.large(); is SliderRow -> v.large(); is SegmentRow -> v.large() }
         pane.addView(v, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(4f)
             leftMargin = dp(16f) * indent

@@ -201,7 +201,7 @@ class CinemaTest {
         assertTrue("on ${(focus() as? TextView)?.text ?: focus()}; " + all(a.window.decorView).filter { it is TextView && "57" in it.text }.map { "$it ${it.isShown}" }, onText("Continue") || onText("What to watch?") || onText("About it"))
 
         // the filter
-        open("Filter"); choose(Lang.tr("Genre")); choose("Comedy")
+        open("Filter"); choose(Lang.tr("Genre")); choose(Lang.tr("Comedy"))
         until("the grid") { a.says("Comedy") }
         val comedies = a.shown().filterIsInstance<PosterCard>()
         assertTrue(comedies.isNotEmpty() && comedies.all { "Comedy" in it.title.genreList })
@@ -212,10 +212,25 @@ class CinemaTest {
         until("everything again") { a.says(Lang.tr("Recently added")) && !a.isFinishing }
 
         // a collection opens its films, in their order
+        a.shown().first { it is TextView && it.isFocusable && it.text == Lang.tr("Collections") }.performClick()
+        idle(300)
+        shot(a.window.decorView, "library-collections")
         all(a.window.decorView).filterIsInstance<PosterCard>().first { it.title.key == "c:77" }.performClick()
         idle(300)
         assertEquals(listOf("The Silent Harbour", "Harbour Two"), a.shown().filterIsInstance<PosterCard>().map { it.title.title })
+        // back to the collections, then the films' own tab, by title
         a.press(KeyEvent.KEYCODE_BACK)
+        assertTrue(a.shown().filterIsInstance<PosterCard>().all { it.title.key.startsWith("c:") })
+        a.shown().first { it is TextView && it.isFocusable && it.text == Lang.tr("Films") }.performClick()
+        idle(300)
+        val some = a.shown().filterIsInstance<PosterCard>().map { it.title }
+        assertTrue(some.isNotEmpty() && some.none { it.series })
+        // by title, an article at the front left out
+        val order = some.map { it.title.lowercase().removePrefix("the ").removePrefix("a ") }
+        assertEquals(order.sorted(), order)
+        shot(a.window.decorView, "library-films")
+        a.shown().first { it is TextView && it.isFocusable && it.text == Lang.tr("Offer") }.performClick()
+        idle(300)
 
         // tonight
         open("What to watch?"); choose("120")
