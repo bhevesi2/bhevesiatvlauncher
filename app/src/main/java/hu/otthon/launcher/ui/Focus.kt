@@ -108,6 +108,8 @@ class FocusGlide private constructor(private val host: View) {
         /** How the cursor looks on [v]. A negative radius means fully rounded ends. */
         fun shape(v: View, radius: Float, outset: Float = 0f) {
             shapes[v] = Shape(radius, outset)
+            // the system's own grey square around what has focus would stand beside the cursor
+            v.defaultFocusHighlightEnabled = false
         }
 
         /** Christmas: the glow around app tiles becomes a string of twinkling fairy lights (the setting is kept in [hu.otthon.launcher.base.Config]). */
@@ -188,6 +190,7 @@ class FocusGlide private constructor(private val host: View) {
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val margin = host.resources.displayMetrics.density * 44f
     private val glowRect = RectF()
+    private val hole = android.graphics.Path()
     private var glowMask: Bitmap? = null
     private var fromGlow = 0f
     private var nowGlow = 0f
@@ -501,7 +504,16 @@ class FocusGlide private constructor(private val host: View) {
                 glowRect.set(now)
                 glowRect.inset(-margin, -margin)
                 glowPaint.color = (nowColor and 0x00FFFFFF) or ((nowGlow * fade * 0xE6).toInt() shl 24)
+                val around = canvas.save()
+                if (nowFrame) {
+                    // a framed control keeps its own background, which may be glass: the light is
+                    // only around it, never behind its words
+                    hole.rewind()
+                    hole.addRoundRect(now, nowRadius, nowRadius, android.graphics.Path.Direction.CW)
+                    canvas.clipOutPath(hole)
+                }
                 canvas.drawBitmap(mask, null, glowRect, glowPaint)
+                canvas.restoreToCount(around)
                 if (nowFrame) {
                     // just outside the picture, a hair under its edge so no gap shows
                     val o = framePaint.strokeWidth / 2 - dens * 0.5f

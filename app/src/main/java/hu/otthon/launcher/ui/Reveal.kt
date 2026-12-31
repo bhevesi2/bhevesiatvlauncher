@@ -11,21 +11,15 @@ import android.view.ViewGroup
 import hu.otthon.launcher.base.Motion
 
 /**
- * What covers a screen for a moment while it gets ready, then gives way to it: the start screen's
- * door, the library's curtain. It stands for [hold] ms and opens in [length] ms; with reduced
- * motion it only fades. It never takes the cursor, and [skip] ends it at once.
+ * What covers a screen for a moment, then gives way to it: the start screen's door. It stands
+ * for [hold] ms and opens in [length] ms; with reduced motion it only fades. It never takes the cursor, and [skip] ends it at once.
  */
 abstract class Reveal(ctx: Context, private val hold: Long, private val length: Long, private val pace: TimeInterpolator) : View(ctx) {
     /** 0: closed, 1: out of sight. */
     internal var gone = 0f
         set(v) { field = v; invalidate() }
     private var run: ValueAnimator? = null
-    private var stood = false
-
-    /** False: it waits for [ready] (at most [WAIT] ms), so opening does not stutter over the work behind it. */
-    protected var isReady = true
-    private val held = Runnable { stood = true; if (isReady) open() }
-    private val waited = Runnable { ready() }
+    private val held = Runnable { open() }
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
@@ -39,13 +33,6 @@ abstract class Reveal(ctx: Context, private val hold: Long, private val length: 
         if (seen) return
         seen = true
         postDelayed(held, hold)
-        postDelayed(waited, WAIT)
-    }
-
-    /** The screen behind it is there. */
-    fun ready() {
-        isReady = true
-        if (stood) open()
     }
 
     private fun open() {
@@ -76,11 +63,6 @@ abstract class Reveal(ctx: Context, private val hold: Long, private val length: 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(held)
-        removeCallbacks(waited)
         run?.cancel()
-    }
-
-    companion object {
-        const val WAIT = 1500L
     }
 }

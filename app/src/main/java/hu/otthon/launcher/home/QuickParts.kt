@@ -72,6 +72,8 @@ internal class CameraTile(ctx: Context, name: String, more: String?) : FrameLayo
 /** Something that is on or off, with a switch that shows it. */
 internal class SwitchTile(ctx: Context, icon: Int, name: String) : LinearLayout(ctx) {
     private val state = ctx.label("", 12f, C.TEXT3)
+    private val sign = ImageView(ctx).apply { setImageResource(icon); setColorFilter(C.TEXT) }
+    private val title = ctx.label(name, 12f, C.TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false }
     private val knob = Knob(ctx)
 
     init {
@@ -82,15 +84,20 @@ internal class SwitchTile(ctx: Context, icon: Int, name: String) : LinearLayout(
         background = rounded(QuickLook.PART, r)
         setPadding(ctx.dp(10f), ctx.dp(8f), ctx.dp(10f), ctx.dp(6f))
         val top = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ImageView(ctx).apply { setImageResource(icon); setColorFilter(C.TEXT) }, LayoutParams(ctx.dp(18f), ctx.dp(18f)))
+        top.addView(sign, LayoutParams(ctx.dp(18f), ctx.dp(18f)))
         top.addView(View(ctx), LayoutParams(0, 1, 1f))
         top.addView(knob, LayoutParams(ctx.dp(34f), ctx.dp(19f)))
         addView(top, LayoutParams(-1, -2))
         addView(View(ctx), LayoutParams(1, 0, 1f))
-        addView(ctx.label(name, 12f, C.TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false })
+        addView(title)
         addView(state.apply { includeFontPadding = false }, LayoutParams(-2, -2).apply { topMargin = ctx.dp(1f) })
         FocusGlide.shape(this, r)
-        FocusGlide.glow(this, lights = false)
+        setOnFocusChangeListener { _, f ->
+            background = if (f) FocusGlide.fill(this, r) else rounded(QuickLook.PART, r)
+            sign.setColorFilter(if (f) C.DARK else C.TEXT)
+            title.setTextColor(if (f) C.DARK else C.TEXT)
+            state.setTextColor(if (f) C.DARK2 else C.TEXT3)
+        }
     }
 
     fun show(on: Boolean) {

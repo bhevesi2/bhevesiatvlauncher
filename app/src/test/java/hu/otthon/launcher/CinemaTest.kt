@@ -186,10 +186,6 @@ class CinemaTest {
         assertTrue(a.shown().filterIsInstance<PosterCard>().none { hu.otthon.launcher.ui.FocusGlide.covers(it) })
         until("pictures") { idle(300); true }
         repeat(20) { Thread.sleep(30); idle(100) }
-        // the curtain is out of the way by itself; until then a button would only draw it aside
-        // (its time runs from the first frame drawn, which nothing here draws by itself)
-        shot(a.window.decorView, "library-curtain")
-        until("the curtain gone") { all(a.window.decorView).none { it is hu.otthon.launcher.ui.Reveal } }
         shot(a.window.decorView, "library-offer")
         a.window.decorView.findFocus()
         // as a remote's arrow: first the screen's own views (a list scrolls within itself), then to the nearest

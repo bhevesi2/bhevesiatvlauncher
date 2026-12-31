@@ -39,7 +39,6 @@ import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.tv.Inputs
-import hu.otthon.launcher.kids.KidsLook
 import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.scenery.LandscapeView
 import hu.otthon.launcher.core.Lang
@@ -262,8 +261,8 @@ object QuickPanel {
             val round = ctx.dp(Edge.HEAD)
             head.addView(power, LinearLayout.LayoutParams(-2, round))
             val people = MagnusPeople.grown(ctx, cfg.kids)
-            if (people.size > 1) head.addView(personBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
-            if (cfg.kids.on) head.addView(kidsBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
+            // only who is there now; the others, the kids too, are in the picker it opens
+            if ((people.size > 1 || cfg.kids.on) && !Profile.kids(ctx, cfg)) head.addView(personBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
             content.addView(head, LinearLayout.LayoutParams(-1, round).apply { bottomMargin = ctx.dp(11f) })
             // the list scrolls when it is taller than the screen (the notifications are at its bottom)
             val scroller = ColScroller(ctx)
@@ -282,23 +281,7 @@ object QuickPanel {
             if (Inbox.onChange != null) Inbox.onChange = null
         }
 
-        /** The kids' picture in a bubble: one press, and the TV is theirs. Easy to spot for a child. */
-        private fun kidsBubble(): View = ImageView(ctx).apply {
-            setImageDrawable(KidsLook.kidAvatar(ctx, cfg.kids))
-            isFocusable = true
-            isClickable = true
-            contentDescription = "${cfg.kids.name}'s profile"
-            setPadding(ctx.dp(3f), ctx.dp(3f), ctx.dp(3f), ctx.dp(3f))
-            FocusGlide.shape(this, -1f)
-            FocusGlide.glow(this, KidsLook.CANDY[0], frame = false)
-            setOnFocusChangeListener { v, f -> Look.grow(v, f, 1.1f) }
-            setOnClickListener {
-                Profile.set(ctx, true)
-                open(ctx, Intent(ctx, HomeActivity::class.java))
-            }
-        }
-
-        /** Who is in front of the TV, of the profiles of the Magnus server: opens the picker. */
+        /** Who is in front of the TV: opens the picker with every profile. */
         private fun personBubble(): View = ImageView(ctx).apply {
             val who = MagnusPeople.current(ctx, cfg.kids)
             setImageDrawable(MagnusPeople.avatar(ctx, who, cfg.kids))
@@ -564,8 +547,13 @@ object QuickPanel {
                 if (text.text.isNotEmpty()) texts.addView(text, LayoutParams(-1, -2).apply { topMargin = ctx.dp(2f) })
                 addView(texts, LayoutParams(0, -2, 1f))
                 FocusGlide.shape(this, r)
-                FocusGlide.glow(this, lights = false)
                 setOnFocusChangeListener { _, f ->
+                    // a row of words: the cursor's white fill and dark words, as on every button
+                    background = if (f) FocusGlide.fill(this, r) else rounded(QuickLook.PART, r)
+                    icon.setColorFilter(if (f) C.DARK else accent)
+                    title.setTextColor(if (f) C.DARK else C.TEXT)
+                    time.setTextColor(if (f) C.DARK2 else C.TEXT3)
+                    text.setTextColor(if (f) C.DARK2 else C.TEXT3)
                     time.text = if (f) "▶ Dismiss" else whenText(item.at)
                     text.maxLines = if (f) 6 else 2
                 }

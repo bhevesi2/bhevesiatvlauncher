@@ -101,27 +101,6 @@ class OpeningTest {
         }
     }
 
-    private fun library(title: String? = null) = Robolectric.buildActivity(MediaActivity::class.java,
-        android.content.Intent().apply { if (title != null) putExtra("title", title) }).setup().get()
-
     @Test
-    fun theCurtainPartsInFrontOfTheLibrary() {
-        val v = library().window.decorView
-        for ((i, p) in listOf(0f, 0.3f, 0.6f, 0.85f).withIndex()) { find(v)!!.gone = p; shot(v, "curtain-$i") }
-        idle(5000)
-        assertNull(find(v))
-    }
-
-    @Test
-    fun aButtonDrawsTheCurtainAside() {
-        val a = library()
-        // the OK that opened the library comes up only here
-        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
-        assertNotNull(find(a.window.decorView))
-        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
-        assertNull(find(a.window.decorView))
-    }
-
-    @Test
-    fun noCurtainStraightToATitle() = assertNull(find(library("x").window.decorView))
+    fun theLibraryOpensAtOnce() = assertNull(find(Robolectric.buildActivity(MediaActivity::class.java).setup().get().window.decorView))
 }
