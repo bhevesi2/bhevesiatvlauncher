@@ -6,6 +6,7 @@ import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
+import hu.otthon.launcher.core.Origin
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.core.Tower
 import org.json.JSONObject
@@ -57,6 +58,8 @@ class NowPlaying(
     val quality: String = "",
     /** What is done to it on the way: "Bit-perfect", "To DSD256". */
     val way: String = "",
+    /** Where it comes from; null: that is not known. */
+    val origin: Origin? = null,
     val next: String = "",
     /** The track's peaks for the progress line, empty when they are not known. */
     val wave: FloatArray = FloatArray(0),

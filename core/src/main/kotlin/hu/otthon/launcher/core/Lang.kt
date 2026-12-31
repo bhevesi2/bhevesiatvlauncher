@@ -935,6 +935,7 @@ object Lang {
         "Ready, connected to Music Assistant" to "Kész, kapcsolódva a Music Assistanthoz",
         "Starting…" to "Indul…",
         "Bit-perfect" to "Bit-perfect",
+        "Own library" to "Saját zenetár",
         "through Android's mixer (resampled)" to "az Android keverőjén át (átmintavételezve)",
         "Music Assistant not reachable" to "A Music Assistant nem érhető el",
         "No Music Assistant address: set up Home Assistant or enter it here" to "Nincs Music Assistant-cím: állítsd be a Home Assistantot, vagy add meg itt",

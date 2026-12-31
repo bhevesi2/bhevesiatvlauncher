@@ -2,6 +2,7 @@ package hu.otthon.launcher.music
 
 import android.content.Context
 import android.graphics.Bitmap
+import hu.otthon.launcher.core.Origin
 import hu.otthon.launcher.audio.BuiltIn
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
@@ -257,6 +258,9 @@ class MaSource(private val ctx: Context, private val ha: HaApi, private val cfg:
         val bits = sd?.optInt("bit_depth", 0) ?: 0
         val khz = java.lang.String.format(java.util.Locale.ROOT, "%.1f", rate / 1000.0).removeSuffix(".0")
         val next = q?.optJSONObject("next_item")?.optJSONObject("media_item")
+        // the track may be known by its number in the list of everything: what sends the sound tells more
+        val origin = if (media?.optString("media_type") == "radio") Origin.RADIO
+            else Origin.of(sd?.optString("provider") ?: "") ?: Origin.of(media?.optString("uri")?.substringBefore("://", "") ?: "")
         return NowPlaying(
             playing = state == "playing",
             title = title,
@@ -270,6 +274,7 @@ class MaSource(private val ctx: Context, private val ha: HaApi, private val cfg:
             duration = cur?.optDouble("duration", 0.0) ?: a.optDouble("media_duration", 0.0),
             elapsed = q?.optDouble("elapsed_time", 0.0) ?: a.optDouble("media_position", 0.0),
             quality = if (type.isBlank()) "" else listOfNotNull(type, if (rate > 0) "$khz kHz" else null, if (bits > 0) "$bits bit" else null).joinToString(" · "),
+            origin = origin,
             next = next?.let { n -> listOf(n.optString("name"), artistsOf(n)).filter { it.isNotBlank() }.joinToString(" · ") } ?: "",
         )
     }

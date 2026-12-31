@@ -6,6 +6,7 @@ import hu.otthon.launcher.base.Pictures
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.Magnus
 import hu.otthon.launcher.core.MapAlbum
+import hu.otthon.launcher.core.Origin
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.core.Tower
 import hu.otthon.launcher.core.Wave
@@ -414,6 +415,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             elapsed = s.optDouble("second", 0.0),
             quality = Magnus.quality(t),
             way = Magnus.way(s),
+            origin = Origin.ofMagnus(t.optString("path"), t.optString("service")),
             next = next?.let { n -> listOf(n.optString("title"), n.optString("artist")).filter { it.isNotBlank() }.joinToString(" · ") } ?: "",
             wave = if (whole) waveOf(t.optString("path")) else FloatArray(0),
             volume = player in wireless,
