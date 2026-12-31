@@ -27,9 +27,22 @@ internal class Covers(private val ctx: Context, val does: DiscoverPage.Does) {
 
     /** More than ever are on the screen at once (about 70): fewer would be fetched again and again. */
     private val most = if (LowRam.on) 110 else 200
-    private val kept = object : LinkedHashMap<Long, Cover>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Cover>?) = size > most
+    /** And no more than this in bytes: the covers of the row are large. */
+    private val room = if (LowRam.on) 24L shl 20 else 56L shl 20
+    private var used = 0L
+    private val kept = LinkedHashMap<Long, Cover>(64, 0.75f, true)
+
+    private fun keep(key: Long, c: Cover) {
+        kept.put(key, c)?.let { used -= it.image.byteCount }
+        used += c.image.byteCount
+        val i = kept.entries.iterator()
+        while ((kept.size > most || used > room) && i.hasNext()) { used -= i.next().value.image.byteCount; i.remove() }
     }
+
+    /** A cover that is here already, in this size; null: it is not. */
+    fun ready(a: MapAlbum, size: Int): Cover? = kept[key(a, size, false)]
+
+    private fun key(a: MapAlbum, size: Int, round: Boolean) = a.id.toLong() shl 13 or (size.toLong().coerceAtMost(4095) shl 1) or (if (round) 1L else 0L)
     private val asked = HashSet<Long>()
     private val songs = HashMap<Int, List<Song>>()
     private val songsAsked = HashSet<Int>()
@@ -38,7 +51,7 @@ internal class Covers(private val ctx: Context, val does: DiscoverPage.Does) {
 
     /** The cover, cut to a circle when [round], [size] pixels wide; null: not here yet, [v] is drawn again when it comes. */
     fun of(a: MapAlbum, size: Int, round: Boolean, v: View): Cover? {
-        val key = a.id.toLong() shl 13 or (size.toLong().coerceAtMost(4095) shl 1) or (if (round) 1L else 0L)
+        val key = key(a, size, round)
         kept[key]?.let { return it }
         // a few at a time: those that flew by are not worth asking for
         if (asked.size >= 10 || !asked.add(key)) return null
@@ -46,7 +59,7 @@ internal class Covers(private val ctx: Context, val does: DiscoverPage.Does) {
         does.picture(a, size) { b ->
             if (mine != turn) return@picture
             asked.remove(key)
-            kept[key] = Cover(cut(b, a, size, round), if (b != null) accentOf(b) else 0xFFE8D9B8.toInt())
+            keep(key, Cover(cut(b, a, size, round), if (b != null) accentOf(b) else 0xFFE8D9B8.toInt()))
             v.invalidate()
         }
         return null
@@ -81,7 +94,7 @@ internal class Covers(private val ctx: Context, val does: DiscoverPage.Does) {
 
     fun clear() {
         turn++
-        kept.clear(); asked.clear(); songs.clear(); songsAsked.clear()
+        kept.clear(); used = 0; asked.clear(); songs.clear(); songsAsked.clear()
     }
 }
 

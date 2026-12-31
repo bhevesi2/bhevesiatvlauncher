@@ -90,4 +90,22 @@ class DiscoverTest {
         assertEquals(29, ring.step(0, -1))
         assertEquals(-1f, ring.apart(29, 0f), 0f)
     }
+
+    @Test
+    fun theRowOfCovers() {
+        val a = listOf("Abba" to 1980, "Ákos" to 2001, "The Beatles" to 1967, "Björk" to 0, "Cream" to 1967).mapIndexed { i, (n, y) -> MapAlbum(i, "t${9 - i}", n, "", "", y) }.shuffled(kotlin.random.Random(1))
+        val by = Flip(a, Flip.Order.ARTIST, 1)
+        assertEquals(listOf("Abba", "Ákos", "The Beatles", "Björk", "Cream"), by.albums.map { it.artist })
+        assertEquals("an accent is the same letter", 2, by.jump(0, 1))
+        assertEquals(4, by.jump(3, 1))
+        assertEquals(2, by.jump(4, -1))
+        assertEquals("the ends hold", 4, by.jump(4, 1))
+        assertEquals(0, by.jump(1, -1))
+        assertEquals(listOf(2001, 1980, 1967, 1967, 0), Flip(a, Flip.Order.YEAR, 1).albums.map { it.year })
+        assertEquals("Cream", Flip(a, Flip.Order.TITLE, 1).albums.first().artist)
+        val random = Flip(a, Flip.Order.RANDOM, 7)
+        assertEquals("the same order again", random.albums, Flip(a, Flip.Order.RANDOM, 7).albums)
+        assertEquals(4, random.jump(0, 1))
+        assertEquals(-1, Flip(emptyList(), Flip.Order.YEAR, 1).jump(0, 1))
+    }
 }

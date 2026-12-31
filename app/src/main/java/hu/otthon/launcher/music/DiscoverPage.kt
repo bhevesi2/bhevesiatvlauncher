@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Discover
+import hu.otthon.launcher.core.Flip
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
@@ -26,9 +27,10 @@ import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
 /**
- * Discover: the whole library in one picture, in three ways. The river ([RiverView]) shows the
+ * Discover: the whole library in one picture, in four ways. The river ([RiverView]) shows the
  * years and the genres, the star map ([SkyView]) the genres as constellations, the jukebox
- * ([RecordView]) is one great record with the covers around its rim. The arrows move about in the
+ * ([RecordView]) is one great record with the covers around its rim, the cover flow ([FlipView])
+ * a row of covers to leaf through. The arrows move about in the
  * picture; from its upper edge one more press up leads to the buttons that change the view.
  */
 class DiscoverPage(private val screen: Activity, corner: View, private val does: Does) : FrameLayout(screen) {
@@ -46,13 +48,14 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
 
     private companion object {
         const val PREF = "music_discover"
-        val NAMES = listOf("Music river", "Star map", "Jukebox")
+        const val ORDER = "music_flip"
+        val NAMES = listOf("Music river", "Star map", "Jukebox", "Cover flow")
     }
 
     private val covers = Covers(ctx, does)
     private val stage = FrameLayout(ctx)
     private val pills = ArrayList<TextView>()
-    private val filter = ctx.pill("All genres", null) { chooseGenre() }.apply { visibility = GONE }
+    private val filter = ctx.pill("All genres", null) { if (view is FlipView) chooseOrder() else chooseGenre() }.apply { visibility = GONE }
     private val message = ctx.label("Loading the library…", 15f, C.TEXT2)
     private val title = ctx.label("", 25f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val under = ctx.label("", 15f, C.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -64,6 +67,9 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
     private var now: NowPlaying? = null
     private var chosen = Prefs.of(ctx).getInt(PREF, 0).coerceIn(0, NAMES.size - 1)
     private var genre: String? = null
+    private var order = Flip.Order.entries.getOrElse(Prefs.of(ctx).getInt(ORDER, 0)) { Flip.Order.RANDOM }
+    /** The random order stays the same while the page is open. */
+    private val seed = System.nanoTime().toInt()
     private val views = arrayOfNulls<MapView>(NAMES.size)
     private val view: MapView? get() = views[chosen]
 
@@ -140,13 +146,29 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
         v.tell()
         low.visibility = if (v is RecordView) GONE else VISIBLE
         shade.visibility = low.visibility
-        filter.visibility = if (v is RecordView && map.albums.any { it.genre.isNotEmpty() }) VISIBLE else GONE
+        filter.text = if (v is FlipView) order.title else genre ?: "All genres"
+        filter.visibility = if (v is FlipView || v is RecordView && map.albums.any { it.genre.isNotEmpty() }) VISIBLE else GONE
     }
 
     private fun make(i: Int, map: LibraryMap): MapView = when (i) {
         0 -> RiverView(context, covers, map)
         1 -> SkyView(context, covers, map)
-        else -> RecordView(context, covers, Discover.byArtist(map.albums))
+        2 -> RecordView(context, covers, Discover.byArtist(map.albums))
+        else -> FlipView(context, covers, Flip(map.albums, order, seed))
+    }
+
+    /** The order of the row of covers; the one in front stays there. */
+    private fun chooseOrder() {
+        val all = Flip.Order.entries
+        Popup.menu(screen, "Order", all.map { it.title }, order.ordinal) { w ->
+            order = all[w]
+            Prefs.of(context).edit().putInt(ORDER, w).apply()
+            val front = view?.album
+            views[3] = null
+            choose(3)
+            front?.let { view?.goTo(it.id); view?.tell() }
+            view?.requestFocus()
+        }
     }
 
     /** The jukebox with one genre only. */
@@ -155,7 +177,6 @@ class DiscoverPage(private val screen: Activity, corner: View, private val does:
         val all = Discover.genres(map.albums.filter { it.genre.isNotEmpty() }, 200, "Other genres", "")
         Popup.menu(screen, "Genre", listOf("All genres") + all.map { "${it.first}  ·  ${it.second.size}" }, all.indexOfFirst { it.first == genre } + 1) { w ->
             genre = all.getOrNull(w - 1)?.first
-            filter.text = genre ?: "All genres"
             views[2] = RecordView(context, covers, Discover.byArtist(if (genre == null) map.albums else all[w - 1].second))
             choose(2)
             view?.requestFocus()
