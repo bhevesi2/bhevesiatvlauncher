@@ -422,12 +422,24 @@ class MusicTest {
         button("Cover flow").performClick()
         assertEquals("FlipView", root.findFocus().javaClass.simpleName)
         assertTrue("the same album is in front", a.says("Santana  ·  1959  ·  Rock") || a.says("Miles Davis  ·  1959  ·  Jazz"))
+        // OK turns it over: nothing plays yet
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        until("the cover in front plays") { played().size == before + 1 }
+        assertTrue(a.says("Back: the cover"))
+        assertEquals(before, played().size)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the whole album plays") { played().size == before + 1 }
+        val first = played().last()
+        assertFalse(first.has("index"))
+        // a song of it, once they are known
+        until("its second song") { press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER); played().last().optInt("index", -1) == 1 }
+        assertEquals(first.optInt("album"), played().last().optInt("album"))
+        press(KeyEvent.KEYCODE_BACK)
+        assertTrue("the cover again, the page stays", page() != null && a.says("OK: its songs"))
         // to the other end of the row, whichever that is
-        val first = played().last().optInt("album")
-        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
-        until("another one plays") { played().drop(before + 1).any { it.optInt("album") != first } }
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("another one plays") { played().any { it.optInt("album") != first.optInt("album") && played().indexOf(it) > before } }
+        // leafing on has turned the cover back; the one now in front is open
+        press(KeyEvent.KEYCODE_BACK)
         press(KeyEvent.KEYCODE_BACK)
         assertNull("back in the library", page())
         c.pause().stop().destroy()
