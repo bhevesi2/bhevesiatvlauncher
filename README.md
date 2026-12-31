@@ -251,9 +251,6 @@ English, poster, backdrop, cast, genres, episode names and pictures). Kept in `m
 pictures on the NAS (see "What is kept where"). The folders are looked through again every six hours when the library
 is opened (or from Settings).
 
-Entered from the home screen, a red velvet curtain parts in front of the library (`media/Curtain`; not with a title
-opened directly; any button skips it, reduced motion fades it, motion off leaves it out).
-
 The library: the chosen title's backdrop behind its data; rows of posters (Continue watching,
 Recently added, the larger genres); the films, the series and the collections each have a tab with a
 grid of their own; search by title, actor or genre. Where there
@@ -626,7 +623,7 @@ the same dark frosted glass. The cursor is the same everywhere on the home scree
 of the app row, gliding from one control to the next; the focused control turns solid dark inside
 its glow, with a thin light edge, and grows a little, and in a row (the round buttons, the scenes) its neighbours step
 aside with a small spring, like the app tiles. The music card and the status capsule only grow. No name labels pop up under the buttons.
-Lists elsewhere (settings, quick settings) keep the light fill. A glow is only cut where a list
+Lists elsewhere (settings, quick settings) keep the light fill. A frame with the glow around it is only for what must stay visible under the cursor: pictures and the lamps' sliders. A glow is only cut where a list
 really scrolls, and only in the direction it scrolls.
 
 ## Little visitors

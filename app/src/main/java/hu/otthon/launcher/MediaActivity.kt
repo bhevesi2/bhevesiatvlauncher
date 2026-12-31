@@ -25,7 +25,6 @@ import hu.otthon.launcher.core.Film
 import hu.otthon.launcher.core.FilmFilter
 import hu.otthon.launcher.core.FilmList
 import hu.otthon.launcher.core.FilmSort
-import hu.otthon.launcher.media.Curtain
 import hu.otthon.launcher.media.FilmMenu
 import hu.otthon.launcher.media.WatchShare
 import hu.otthon.launcher.music.FilmMusic
@@ -94,8 +93,6 @@ class MediaActivity : Activity() {
     /** "What to watch tonight": the time there is (null: any), and the draw. */
     private var tonight: Pair<Int?, Long>? = null
     private var details: View? = null
-    /** The curtain, while it is in front. */
-    private var curtain: Curtain? = null
     private var detailsTitle: MediaLib.Title? = null
     private var titles: List<MediaLib.Title> = emptyList()
     private var query = ""
@@ -184,9 +181,6 @@ class MediaActivity : Activity() {
         scroll.rowsAtTop(rows, dp(22f), dp(18f))
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
-        // entered from the home screen: the curtain parts; straight to a title, or built anew, it does not
-        if (savedInstanceState == null && intent?.hasExtra("title") != true)
-            curtain = Curtain.ifMoving(this)?.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
         reload()
         maybeScan()
@@ -261,8 +255,6 @@ class MediaActivity : Activity() {
         Bg.run({ MediaLib.titles(app, only = folders) }) { list ->
             titles = list ?: emptyList()
             build(focusKey, stays)
-            // the rows laid out first, then the curtain has the picture to itself
-            curtain?.let { it.post { it.ready() } }
             // opened from the home screen's "New in the library" row: straight to that title
             intent?.getStringExtra("title")?.let { k ->
                 intent?.removeExtra("title")
@@ -934,12 +926,6 @@ class MediaActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        // the release of the OK that opened the library is not a button of its own
-        if (e.action == KeyEvent.ACTION_DOWN) curtain?.let { c ->
-            curtain = null
-            // the first button only draws it aside at once; Back leaves the library as always
-            if (c.skip() && e.keyCode != KeyEvent.KEYCODE_BACK) return true
-        }
         if (e.keyCode == KeyEvent.KEYCODE_BACK && details != null) {
             if (e.action == KeyEvent.ACTION_UP) closeDetails()
             return true
