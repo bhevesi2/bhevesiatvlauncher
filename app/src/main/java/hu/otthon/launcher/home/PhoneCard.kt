@@ -50,9 +50,9 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
     }
 
     fun addTo(row: LinearLayout, place: LinearLayout.LayoutParams) = guard {
-        name = h.label("", 12f, C.TEXT2).apply { maxLines = 1 }
+        name = h.label("", 12f, C.TEXT).apply { maxLines = 1 }
         title = h.label("", 14f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(2f), 0, 0) }
-        by = h.label("", 12f, C.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(1f), 0, 0) }
+        by = h.label("", 12f, C.TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(1f), 0, 0) }
         picture = BadgedCover(h).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(0xFF2A2D38.toInt(), h.dp(5f).toFloat())

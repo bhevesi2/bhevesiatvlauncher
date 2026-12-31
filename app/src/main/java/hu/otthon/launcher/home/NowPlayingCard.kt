@@ -79,9 +79,9 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             }
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            npLabel = label("", 10f, C.TEXT2)
+            npLabel = label("", 10f, C.TEXT)
             npTitle = label("", 14f, C.TEXT, bold = true).apply { maxLines = 1; setPadding(0, dp(2f), 0, 0) }
-            npArtist = label("", 11f, C.TEXT2).apply { maxLines = 1; setPadding(0, dp(1f), 0, 0) }
+            npArtist = label("", 11f, C.TEXT).apply { maxLines = 1; setPadding(0, dp(1f), 0, 0) }
             col.addView(npLabel); col.addView(npTitle); col.addView(npArtist)
             npProgressTrack = FrameLayout(this).apply { background = rounded(0x2EFFFFFF, dp(1f).toFloat()) }
             npProgress = View(this).apply { background = rounded(C.ACCENT, dp(1f).toFloat()) }

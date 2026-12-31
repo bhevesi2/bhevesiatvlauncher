@@ -130,7 +130,8 @@ object Glass {
 
 /**
  * The panel itself, behind the contents of [host]: the blurred picture, the theme's colour over it,
- * a soft light from above and a fine edge. [plain]: dark see-through glass, not a solid panel, until there is a picture.
+ * a soft light from above and a fine edge. [plain]: a control right on the
+ * picture ([Pane]): clearer, without the edge, and see-through instead of solid until there is a picture.
  */
 class GlassDrawable(private val host: View, private val radius: Float, private val plain: Boolean = false) : Drawable() {
     var picture: Bitmap? = null
@@ -193,11 +194,15 @@ class GlassDrawable(private val host: View, private val radius: Float, private v
             place(p)
             c.drawRoundRect(box, radius, radius, still)
         }
-        val part = if (p == null) (if (plain) 0xA6 else 0xFF) else if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
+        val part = when {
+            plain -> if (p == null) Pane.DARK else if (LowRam.tier == LowRam.HIGH) 0x55 else 0x78
+            p == null -> 0xFF
+            else -> if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
+        }
         tint.color = solid and 0xFFFFFF or (part shl 24)
         c.drawRoundRect(box, radius, radius, tint)
         c.drawRoundRect(box, radius, radius, light)
-        c.drawRoundRect(rim, radius, radius, edge)
+        if (!plain) c.drawRoundRect(rim, radius, radius, edge)
     }
 
     override fun getOutline(o: Outline) = o.setRoundRect(bounds, radius)
