@@ -18,7 +18,7 @@ class AboutSettings(ui: SettingsActivity) : SettingsPart(ui) {
     fun aboutPage() {
         with(ui) {
             val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
-            section("About")
+            section("Magnus Atrium")
             inlineNote("A clean home screen for this TV. No ads, no tracking.")
             // seven presses on the version: Répakaland, the bunny's game
             var presses = 0

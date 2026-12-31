@@ -1,0 +1,82 @@
+package hu.otthon.launcher
+
+import android.os.Looper
+import android.provider.Settings
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import hu.otthon.launcher.home.Opening
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Config as Sdk
+import java.io.File
+import java.time.Duration
+
+/** The start screen: once for each start of the TV, gone by itself or at a button. */
+@RunWith(RobolectricTestRunner::class)
+@Sdk(sdk = [28], qualifiers = "w960dp-h540dp-land-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class OpeningTest {
+    private val ctx get() = RuntimeEnvironment.getApplication()
+    private fun boot(n: Int) = Settings.Global.putInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, n)
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun find(v: View): Opening? = v as? Opening ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+
+    private fun shot(v: View, name: String) {
+        val b = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888)
+        v.draw(android.graphics.Canvas(b))
+        val dir = System.getenv("CINEMA_SHOTS") ?: return
+        File(dir, "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun oncePerStart() {
+        assertNull("the TV does not say", Opening.ifDue(ctx))
+        boot(5)
+        assertNotNull(Opening.ifDue(ctx))
+        assertNull(Opening.ifDue(ctx))
+        boot(6)
+        assertNotNull(Opening.ifDue(ctx))
+    }
+
+    @Test
+    fun opensByItself() {
+        boot(1)
+        val a = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val v = a.window.decorView
+        assertNotNull(find(v))
+        shot(v, "start-1")
+        // the door half way: the test's clock jumps over the animation's frames
+        find(v)!!.door = 0.45f
+        shot(v, "start-2")
+        find(v)!!.door = 0f
+        idle(3000)
+        assertNull(find(v))
+        shot(v, "start-3")
+    }
+
+    @Test
+    fun aButtonOnlyEndsIt() {
+        boot(1)
+        val a = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val before = a.currentFocus
+        a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertNull(find(a.window.decorView))
+        assertEquals(before, a.currentFocus)
+    }
+
+    @Test
+    fun theNameOnTheSettings() {
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        idle(500)
+        shot(a.window.decorView, "settings")
+    }
+}

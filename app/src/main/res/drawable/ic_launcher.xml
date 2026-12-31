@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Magnus Atrium: five organ pipes that make a house, its door lit -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:pathData="M0 0h48v48H0z" android:fillColor="#2A2050" />
-    <path android:pathData="M0 30L10 20L16 25L26 14L35 24L42 19L48 23V48H0z" android:fillColor="#6E4E6E" />
-    <path android:pathData="M0 36h48v12H0z" android:fillColor="#A85C74" />
+    <path android:fillColor="#121315" android:pathData="M0 0h48v48H0z" />
+    <group android:scaleX="0.32" android:scaleY="0.32" android:translateX="8" android:translateY="7.8">
+        <path android:fillColor="#EEECE7" android:pathData="M8 48L20 38V88H8ZM26 33L38 23V88H26ZM44 18L50 13L56 18V46H44ZM62 23L74 33V88H62ZM80 38L92 48V88H80Z" />
+        <path android:fillColor="#E9A94B" android:pathData="M44 54H56V88H44Z" />
+    </group>
 </vector>

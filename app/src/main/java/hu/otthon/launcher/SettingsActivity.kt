@@ -124,6 +124,7 @@ class SettingsActivity : PanelActivity() {
 
         val frame = PanelFrame(this, "Settings")
         head = frame.head
+        head.brand()
         backdrop = frame.backdrop
         frame.veil.setBackgroundColor(PanelFrame.DARKEST)
         veil = frame.veil

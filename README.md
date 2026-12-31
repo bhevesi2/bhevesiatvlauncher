@@ -1,4 +1,9 @@
-# bhevesiatvlauncher
+# Magnus Atrium
+
+The launcher of the Magnus family (repository and package name unchanged: `bhevesiatvlauncher`,
+`hu.otthon.launcher`, or the TVs would take it for a new app). Its mark: five organ pipes that make a
+house, the door lit. After a start of the TV the name shows for a moment and the door opens onto the
+home screen (`home/Opening`); any button skips it.
 
 Letisztult, gyors kezdőképernyő (launcher) Android TV-re, a Sony AG8-ra (Android 9, 1920×1080, 960×540 dp) méretezve.
 
