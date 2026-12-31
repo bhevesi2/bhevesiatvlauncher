@@ -164,7 +164,7 @@ class MusicTest {
                         """{"ok": true, "devices": [{"id": "tv", "name": "TV", "here": true, "online": true}, {"id": "t", "name": "Tablet", "here": false, "online": false}, {"id": "p", "name": "Phone", "here": false, "online": true}]}"""
                     "show" -> """{"ok": true, "shown": ${d.optString("device") == "p"}}"""
                     "wave" -> """{"ok": true, "wave": "10ff8040"}"""
-                    "levels" -> """{"ok": true, "levels": "${"c8b4".repeat(2400)}"}"""
+                    "levels" -> """{"ok": true, "levels": "${("c8b4".repeat(3) + "8c78".repeat(3)).repeat(400)}"}"""
                     "pause" -> { playing = false; """{"ok": true}""" }
                     "resume" -> { playing = true; """{"ok": true}""" }
                     "volume" -> """{"ok": true, "volume": 98}"""
