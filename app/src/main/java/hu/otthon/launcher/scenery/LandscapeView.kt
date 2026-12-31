@@ -73,6 +73,9 @@ class LandscapeView(context: Context) : View(context) {
     }
 
     companion object {
+        /** How long the light takes from one time of the day to the next. */
+        const val TURN_MS = 4000L
+
         /** The landscapes on screen, to give their layers back all at once. */
         private val live = java.util.WeakHashMap<LandscapeView, Boolean>()
 
@@ -192,7 +195,7 @@ class LandscapeView(context: Context) : View(context) {
         val from = palette
         val wFrom = wpal
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 4000
+            duration = TURN_MS
             interpolator = DecelerateInterpolator()
             addUpdateListener {
                 val t = it.animatedValue as Float

@@ -23,6 +23,7 @@ import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.core.HomeSlots
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.Pane
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.R
 import hu.otthon.launcher.core.Schema
@@ -46,7 +47,7 @@ class CornerButtons(h: HomeActivity) : HomePart(h) {
             v.isFocusable = true
             v.isClickable = true
             v.contentDescription = name
-            val normal = Look.surface(this, Look.pillRadius(this))
+            val normal = Pane.of(v, Look.pillRadius(this))
             v.background = normal
             v.setColorFilter(C.TEXT)
             Glow.on(v, Look.pillRadius(this))

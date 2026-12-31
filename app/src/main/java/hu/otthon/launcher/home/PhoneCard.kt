@@ -22,8 +22,6 @@ import hu.otthon.launcher.music.MagnusSource
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.music.Signs
 import hu.otthon.launcher.ui.C
-import hu.otthon.launcher.ui.Glow
-import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -52,8 +50,7 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
     }
 
     fun addTo(row: LinearLayout, place: LinearLayout.LayoutParams) = guard {
-        val r = h.dp(Look.R_TILE).toFloat()
-        name = h.label("", 12f, C.TEXT3).apply { maxLines = 1 }
+        name = h.label("", 12f, C.TEXT2).apply { maxLines = 1 }
         title = h.label("", 14f, C.TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(2f), 0, 0) }
         by = h.label("", 12f, C.TEXT2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(1f), 0, 0) }
         picture = BadgedCover(h).apply {
@@ -64,17 +61,12 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
         }
         val words = LinearLayout(h).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(h.dp(11f), 0, 0, 0)
             addView(name); addView(title); addView(by)
         }
         val c = OpeningCard(h).apply {
             visibility = View.GONE
-            isFocusable = true
-            isClickable = true
             tag = "phone"
             fill(picture, 54f, 54f, words)
-            Glow.on(this, r)
-            setOnFocusChangeListener { v, f -> paint(f); Look.grow(v, f, 1.04f); open(f) }
             setOnClickListener { bring() }
             setOnLongClickListener {
                 h.startActivity(Intent(h, MaActivity::class.java).putExtra("system", MusicSystem.MAGNUS.key))
@@ -84,15 +76,6 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
         }
         row.addView(c, place)
         card = c
-        paint(false)
-    }
-
-    private fun paint(f: Boolean) {
-        val r = h.dp(Look.R_TILE).toFloat()
-        card?.background = if (f) Glow.lit(r) else Look.surface(h, r)
-        name.setTextColor(if (f) C.DARK2 else C.TEXT3)
-        title.setTextColor(if (f) C.DARK else C.TEXT)
-        by.setTextColor(if (f) C.DARK2 else C.TEXT2)
     }
 
     private fun source(): MagnusSource? =

@@ -14,8 +14,6 @@ import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.ui.C
-import hu.otthon.launcher.ui.Glow
-import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -35,8 +33,7 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
     private var shownPicture: String? = null
 
     fun addTo(row: LinearLayout, place: LinearLayout.LayoutParams) = guard {
-        val r = h.dp(Look.R_TILE).toFloat()
-        name = h.label("Continue", 12f, C.TEXT3)
+        name = h.label("Continue", 12f, C.TEXT2)
         title = h.label("", 14f, C.TEXT, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(2f), 0, 0) }
         rest = h.label("", 12f, C.TEXT2).apply { maxLines = 1; setPadding(0, h.dp(1f), 0, 0) }
         picture = ImageView(h).apply {
@@ -47,17 +44,12 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
         }
         val words = LinearLayout(h).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(h.dp(11f), 0, 0, 0)
             addView(name); addView(title); addView(rest)
         }
         val c = OpeningCard(h).apply {
             visibility = View.GONE
-            isFocusable = true
-            isClickable = true
             tag = "continue"
             fill(picture, 95f, 54f, words)
-            Glow.on(this, r)
-            setOnFocusChangeListener { v, f -> paint(f); Look.grow(v, f, 1.04f); open(f) }
             setOnClickListener { shown?.let { MediaActivity.playOn(h, it) } }
             setOnLongClickListener {
                 shown?.let { h.startActivity(Intent(h, MediaActivity::class.java).putExtra("title", it.key)); h.awayOnOwnScreen = true }
@@ -66,15 +58,6 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
         }
         row.addView(c, place)
         card = c
-        paint(false)
-    }
-
-    private fun paint(f: Boolean) {
-        val r = h.dp(Look.R_TILE).toFloat()
-        card?.background = if (f) Glow.lit(r) else Look.surface(h, r)
-        name.setTextColor(if (f) C.DARK2 else C.TEXT3)
-        title.setTextColor(if (f) C.DARK else C.TEXT)
-        rest.setTextColor(if (f) C.DARK2 else C.TEXT2)
     }
 
     /** Looks again what was begun last: when the home screen comes to the front. */

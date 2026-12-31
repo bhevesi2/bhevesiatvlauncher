@@ -67,6 +67,8 @@ import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.kids.ProfilePicker
 import hu.otthon.launcher.home.QuickPanel
+import hu.otthon.launcher.ui.HasPane
+import hu.otthon.launcher.ui.Pane
 import hu.otthon.launcher.ui.Skin
 import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.home.RecoController
@@ -84,7 +86,9 @@ import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 
-class HomeActivity : Activity() {
+class HomeActivity : Activity(), HasPane {
+    /** The glass its cards and buttons are cut from. */
+    override val pane = Pane({ backdrop }, { backdrop.shown })
 
     /** The parts of the home screen's work, each with its own state. */
     internal val recos = RecoController(this)
@@ -282,6 +286,7 @@ class HomeActivity : Activity() {
         rootView = root
         root.setBackgroundColor(Color.BLACK)
         backdrop = Backdrop(this)
+        backdrop.onSettled = { pane.refresh() }
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
 
         recoDim = View(this).apply { setBackgroundColor(0xCC07080B.toInt()); alpha = 0f }

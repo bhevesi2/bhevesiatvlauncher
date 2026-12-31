@@ -51,6 +51,9 @@ class LiveRecoView(ctx: Context) : View(ctx) {
 
     private val lite = LowRam.lite
 
+    /** Told when a new picture or glow stands still. */
+    var onStill: (() -> Unit)? = null
+
     /** The colour of the picture on screen now, when it has one; else the colour asked for. */
     val shownColor: Int get() = front?.color ?: glowTo
 
@@ -78,13 +81,14 @@ class LiveRecoView(ctx: Context) : View(ctx) {
         if (d <= 0L && delay <= 0L) {
             glowMix = 1f
             invalidate()
+            onStill?.invoke()
             return
         }
         glowMix = 0f
         glowAnim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = d
             startDelay = delay
-            addUpdateListener { glowMix = it.animatedValue as Float; invalidate() }
+            addUpdateListener { glowMix = it.animatedValue as Float; invalidate(); if (glowMix == 1f) onStill?.invoke() }
             start()
         }
     }
@@ -136,6 +140,7 @@ class LiveRecoView(ctx: Context) : View(ctx) {
             back = null
             if (pic == null) front = null
             invalidate()
+            onStill?.invoke()
             return
         }
         picAnim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -149,6 +154,7 @@ class LiveRecoView(ctx: Context) : View(ctx) {
                     back = null
                     if (pic == null) front = null
                     invalidate()
+                    onStill?.invoke()
                 }
             })
             start()

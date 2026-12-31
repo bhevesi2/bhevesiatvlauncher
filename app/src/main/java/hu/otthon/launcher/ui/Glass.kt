@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.View
+import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.LowRam
 
 /**
@@ -66,8 +67,14 @@ object Glass {
     }
 
     private fun background(glass: GlassDrawable, picture: View?, key: Any?) {
-        if (picture == null || picture.width == 0) return
-        if (key != null && key == keptOf) { glass.picture = kept; return }
+        copy(picture ?: return, key) { glass.picture = it }
+    }
+
+    /** A blurred copy of [picture], a view; [done] on the main thread, at once when it is the kept one. */
+    fun copy(picture: View, key: Any?, done: (Bitmap) -> Unit) {
+        if (picture.width == 0 || picture.height == 0) return
+        val old = kept
+        if (key != null && key == keptOf && old != null) { done(old); return }
         val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         try {
             val c = Canvas(b)
@@ -76,9 +83,11 @@ object Glass {
         } catch (e: Exception) {
             return
         }
-        blur(b)
-        if (key != null) { keptOf = key; kept = b }
-        glass.picture = b
+        Bg.run({ blur(b); true }) {
+            if (it != true) return@run
+            if (key != null) { keptOf = key; kept = b }
+            done(b)
+        }
     }
 
     /** Three soft passes each way: near enough to a real blur, and quick at this size. */
@@ -119,8 +128,11 @@ object Glass {
     private const val R = 5
 }
 
-/** The panel itself, behind the contents of [host]: the blurred picture, the theme's colour over it, a soft light from above and a fine edge. */
-class GlassDrawable(private val host: View, private val radius: Float) : Drawable() {
+/**
+ * The panel itself, behind the contents of [host]: the blurred picture, the theme's colour over it,
+ * a soft light from above and a fine edge. [plain]: dark see-through glass, not a solid panel, until there is a picture.
+ */
+class GlassDrawable(private val host: View, private val radius: Float, private val plain: Boolean = false) : Drawable() {
     var picture: Bitmap? = null
         set(v) {
             field = v
@@ -150,6 +162,19 @@ class GlassDrawable(private val host: View, private val radius: Float) : Drawabl
         light.shader = LinearGradient(0f, box.top, 0f, box.bottom, 0x17FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP)
     }
 
+    /** Drawn again where the control is now. */
+    fun again() {
+        spot[0] = Int.MIN_VALUE
+        host.invalidate()
+    }
+
+    /** Before a frame: again, if the control has moved sideways since it was drawn. */
+    fun moved() {
+        if (picture == null || spot[0] == Int.MIN_VALUE || host.background !== this) return
+        host.getLocationOnScreen(at)
+        if (at[0] != spot[0]) host.invalidate()
+    }
+
     /** The picture stands still behind the panel, wherever that is. */
     private fun place(p: Bitmap) {
         host.getLocationOnScreen(at)
@@ -168,7 +193,7 @@ class GlassDrawable(private val host: View, private val radius: Float) : Drawabl
             place(p)
             c.drawRoundRect(box, radius, radius, still)
         }
-        val part = if (p == null) 0xFF else if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
+        val part = if (p == null) (if (plain) 0xA6 else 0xFF) else if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
         tint.color = solid and 0xFFFFFF or (part shl 24)
         c.drawRoundRect(box, radius, radius, tint)
         c.drawRoundRect(box, radius, radius, light)
