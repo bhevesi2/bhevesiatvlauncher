@@ -264,6 +264,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     fun endSlide() {
         with(h) {
             backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+            pane.settle()
     }
     }
 

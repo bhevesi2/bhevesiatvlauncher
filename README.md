@@ -519,12 +519,13 @@ settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frame
 neutral by day, warmer at dawn, dusk and night): a control is filled with it (`Look.lit`, dark
 text), a picture gets a white frame and glow and grows 1.06×. An app's card glows in the app's own
 colour, a recommendation in the colour of its picture, without the frame. On the home screen the
-Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`). With Magnus there is a third one: what the listener heard on the phone (`PhoneCard`); OK moves it to the TV's player from the same second. The music screen's Favourites tab has the profile's favourite albums and songs, lists, stations and history.
+Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`); then they open, stay glass, and only their round button lights up. With Magnus there is a third one: what the listener heard on the phone (`PhoneCard`); OK moves it to the TV's player from the same second. The music screen's Favourites tab has the profile's favourite albums and songs, lists, stations and history.
 Colours follow the theme the profile has in the Magnus apps (`Skin`, the table in `core/BrioLook`): panels,
 buttons, switches, sliders and marks. The cursor's white, the app cards and the green of "all is well" do not
 change. Quick settings, the signal path, the AI DJ and the players open on glass (`Glass`): on a TV of the high
 tier what is really behind it, blurred; on the medium tier only the background picture; on the low tier, and over
-films and other apps, a solid panel.
+films and other apps, a solid panel. The home screen's cards, round buttons and status capsule are cut from one
+blurred copy of the background (`Pane`), made again only when the picture changes; on the low tier they are plain dark glass.
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
 order (the library and the music screen have no clock). The launcher's own
@@ -622,7 +623,7 @@ capsule with thin lines between them, and pills for the scenes and the inputs. A
 the same dark frosted glass. The cursor is the same everywhere on the home screen: the soft glow
 of the app row, gliding from one control to the next; the focused control turns solid dark inside
 its glow, with a thin light edge, and grows a little, and in a row (the round buttons, the scenes) its neighbours step
-aside with a small spring, like the app tiles. The music card and the status capsule only grow. No name labels pop up under the buttons.
+aside with a small spring, like the app tiles. The status capsule only grows; the cards stay glass and light up their button. No name labels pop up under the buttons.
 Lists elsewhere (settings, quick settings) keep the light fill. A frame with the glow around it is only for what must stay visible under the cursor: pictures and the lamps' sliders. A glow is only cut where a list
 really scrolls, and only in the direction it scrolls.
 

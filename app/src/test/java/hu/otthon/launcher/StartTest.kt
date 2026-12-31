@@ -214,6 +214,37 @@ class StartTest {
         c.pause().stop().destroy()
     }
 
+    /** The cards stay glass under the cursor, and one copy of the background serves every control. */
+    @Test
+    fun glassCards() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        val a = c.get()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        frame(a)
+        a.pane.refresh()
+        val card = a.npCard as hu.otthon.launcher.home.OpeningCard
+        card.visibility = android.view.View.VISIBLE
+        val glass = card.background as hu.otthon.launcher.ui.GlassDrawable
+        val end = System.currentTimeMillis() + 5000
+        while (glass.picture == null && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+        org.junit.Assert.assertNotNull(glass.picture)
+        org.junit.Assert.assertSame(glass.picture, (a.chipsRow.background as? hu.otthon.launcher.ui.GlassDrawable ?: glass).picture)
+        val dull = card.button.background
+        card.onFocusChangeListener.onFocusChange(card, true)
+        org.junit.Assert.assertSame(glass, card.background)
+        org.junit.Assert.assertNotSame(dull, card.button.background)
+        ConfigStore.edit(ctx) { it.put("performance", "low") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+        val plain = hu.otthon.launcher.ui.Pane.of(android.view.View(a), 8f)
+        org.junit.Assert.assertFalse("a weak TV has plain dark glass", plain is hu.otthon.launcher.ui.GlassDrawable)
+        ConfigStore.edit(ctx) { it.remove("performance") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+        c.pause().stop().destroy()
+    }
+
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
     @Test
     fun homeWithAPartFailing() {

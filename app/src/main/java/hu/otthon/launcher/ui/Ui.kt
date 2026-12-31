@@ -65,7 +65,7 @@ fun Context.pill(text: String, iconRes: Int?, glow: Boolean = false, onClick: ()
         if (glow) Glow.on(this, r) else FocusGlide.shape(this, r)
         fun paint(focused: Boolean) {
             val dark = focused
-            background = if (!focused) Look.surface(ctx, r) else if (glow) Glow.lit(r) else FocusGlide.fill(this, r)
+            background = if (!focused) (if (glow) Pane.of(this, r) else Look.surface(ctx, r)) else if (glow) Glow.lit(r) else FocusGlide.fill(this, r)
             setTextColor(if (dark) C.DARK else C.TEXT)
             icon?.setTint(if (dark) C.DARK else C.TEXT)
         }

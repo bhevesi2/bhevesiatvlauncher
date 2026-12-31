@@ -55,6 +55,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     /** [flat] darkens evenly (for panels); otherwise only the top and bottom are darkened. */
     fun setDim(dim: Float, flat: Boolean = false) {
         val d = dim.coerceIn(0f, 1f)
+        if (d != dimmed) { dimmed = d; changing(0L) }
         dimView.background = if (flat) {
             ColorDrawable(Color.argb((d * 255).toInt(), 6, 7, 10))
         } else {
@@ -69,8 +70,25 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
 
     private var nasLooking = false
 
-    /** Which picture is shown, for a copy of it that is kept; null: it changes by itself. */
-    val shown: String? get() = key.takeIf { live.visibility != VISIBLE }
+    /** Which picture is shown, for a copy of it that is kept; null: it changes by itself, or is still changing. */
+    val shown: String? get() = key?.takeIf { settled && live.visibility != VISIBLE }?.let { "$it/$dimmed" }
+
+    /** Told when a new picture stands still. */
+    var onSettled: (() -> Unit)? = null
+    private var settled = false
+    private var dimmed = 0f
+    private var stillAt = 0L
+    private val settle = Runnable { settled = true; onSettled?.invoke() }
+
+    private fun changing(ms: Long) {
+        settled = false
+        if (onSettled == null) { settled = ms == 0L; return }
+        // a short change during a long one does not end it early
+        val now = android.os.SystemClock.uptimeMillis()
+        stillAt = maxOf(stillAt, now + ms + 100L)
+        removeCallbacks(settle)
+        postDelayed(settle, stillAt - now)
+    }
 
     /**
      * The "Live recommendations" background, on the home screen while it is the one chosen: the
@@ -83,6 +101,8 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         live.clear()
         gen++
         key = null
+        settled = false
+        removeCallbacks(settle)
         photoA.setImageDrawable(null)
         photoB.setImageDrawable(null)
         photoA.alpha = 0f
@@ -184,6 +204,8 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         }
         front = null
         live.visibility = View.VISIBLE
+        live.onStill = { changing(0L) }
+        changing(0L)
         live.bringToFront()
         dimView.bringToFront()
     }
@@ -193,6 +215,8 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         landscape.setPhase(p, animate)
         landscape.visibility = View.VISIBLE
         val ms = if (animate) 2500L else 0L
+        // the landscape's own light changes more slowly than the photo over it
+        changing(if (animate) LandscapeView.TURN_MS else if (style == "xmas") 1500L else 0L)
         for (ph in listOf(photoA, photoB)) {
             if (ph.visibility != View.VISIBLE) continue
             ph.animate().alpha(0f).setDuration(ms).withEndAction {
@@ -227,5 +251,6 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
             }
         }.start()
         front = next
+        changing(if (animate) 2500L else 0L)
     }
 }

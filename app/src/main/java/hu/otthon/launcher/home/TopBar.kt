@@ -18,6 +18,7 @@ import hu.otthon.launcher.ui.Glow
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.Pane
 import hu.otthon.launcher.lovelace.Lovelace
 import hu.otthon.launcher.LovelaceActivity
 import hu.otthon.launcher.R
@@ -224,7 +225,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     fun paintChips(f: Boolean) {
         with(h) {
             val r = Look.pillRadius(this)
-            chipsRow.background = if (f) Glow.lit(r) else Look.surface(this, r)
+            chipsRow.background = if (f) Glow.lit(r) else Pane.of(chipsRow, r)
             val dark = f
             for (i in 0 until chipsRow.childCount) {
                 val c = chipsRow.getChildAt(i)

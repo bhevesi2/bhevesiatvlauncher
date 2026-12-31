@@ -2,7 +2,6 @@ package hu.otthon.launcher.home
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -15,11 +14,9 @@ import org.json.JSONObject
 import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.ui.C
-import hu.otthon.launcher.ui.Glow
 import hu.otthon.launcher.base.Guard
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.HomeActivity
-import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.MaActivity
 import hu.otthon.launcher.MusicActivity
 import hu.otthon.launcher.music.MagnusServer
@@ -59,19 +56,10 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
         with(h) {
             val card = OpeningCard(this)
             npCard = card.apply {
-                background = Look.surface(h, dp(Look.R_TILE).toFloat())
                 visibility = View.GONE
                 // OK plays or pauses; holding OK opens the Music panel with every zone
-                isFocusable = true
-                isClickable = true
                 isLongClickable = true
                 contentDescription = "Play / pause. Hold for music zones"
-                Glow.on(this, dp(Look.R_TILE).toFloat())
-                setOnFocusChangeListener { v, f ->
-                    paintNowPlaying(f)
-                    Look.grow(v, f, 1.04f)
-                    card.open(f)
-                }
                 setOnClickListener { togglePlay() }
                 setOnLongClickListener {
                     val shown = npShown
@@ -90,9 +78,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 clipToOutline = true
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             }
-            val details = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11f), 0, dp(11f), 0) }
-            npLabel = label("", 10f, C.TEXT3)
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            npLabel = label("", 10f, C.TEXT2)
             npTitle = label("", 14f, C.TEXT, bold = true).apply { maxLines = 1; setPadding(0, dp(2f), 0, 0) }
             npArtist = label("", 11f, C.TEXT2).apply { maxLines = 1; setPadding(0, dp(1f), 0, 0) }
             col.addView(npLabel); col.addView(npTitle); col.addView(npArtist)
@@ -100,17 +87,8 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             npProgress = View(this).apply { background = rounded(C.ACCENT, dp(1f).toFloat()) }
             npProgressTrack.addView(npProgress, FrameLayout.LayoutParams(0, dp(2f)))
             col.addView(npProgressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2f)).apply { topMargin = dp(6f) })
-            details.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            npButton = ImageView(this).apply {
-                // only shows the state now: the whole card is the button
-                setImageResource(R.drawable.ic_pause)
-                setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
-                isFocusable = false
-                background = rounded(0x33FFFFFF, dp(16f).toFloat())
-                setColorFilter(C.TEXT)
-            }
-            details.addView(npButton, LinearLayout.LayoutParams(dp(32f), dp(32f)))
-            card.fill(npCover, 54f, 54f, details)
+            npButton = card.button
+            card.fill(npCover, 54f, 54f, col)
     }
     }
 
@@ -121,19 +99,6 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             overridePendingTransition(0, 0)
             awayOnOwnScreen = true
         }
-    }
-
-    fun paintNowPlaying(f: Boolean) {
-        with(h) {
-            npCard.background = if (f) Glow.lit(dp(Look.R_TILE).toFloat()) else Look.surface(this, dp(Look.R_TILE).toFloat())
-            val dark = f
-            npLabel.setTextColor(if (dark) C.DARK2 else C.TEXT3)
-            npTitle.setTextColor(if (dark) C.DARK else C.TEXT)
-            npArtist.setTextColor(if (dark) C.DARK2 else C.TEXT2)
-            npProgress.background = rounded(if (dark) C.DARK else C.ACCENT, dp(1f).toFloat())
-            npButton.background = rounded(if (dark) 0x26141413 else 0x33FFFFFF, dp(16f).toFloat())
-            npButton.setColorFilter(if (dark) C.DARK else C.TEXT)
-    }
     }
 
     /**

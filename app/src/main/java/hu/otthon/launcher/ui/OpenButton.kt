@@ -24,7 +24,7 @@ open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: B
     private val names = LinearLayout(ctx).apply { orientation = VERTICAL; visibility = GONE; addView(words); addView(state) }
     private val round = ctx.dp(Edge.HEAD)
     private val radius = Look.pillRadius(ctx)
-    private val normal = Look.surface(ctx, radius)
+    private val normal = if (glow) Pane.of(this, radius) else Look.surface(ctx, radius)
     private var anim: ValueAnimator? = null
 
     init {

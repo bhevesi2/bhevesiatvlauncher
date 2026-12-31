@@ -4,24 +4,40 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
+import hu.otthon.launcher.R
 import hu.otthon.launcher.base.Motion
+import hu.otthon.launcher.ui.C
+import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.Pane
 import hu.otthon.launcher.ui.dp
+import hu.otthon.launcher.ui.rounded
 
 /**
  * A card of the home screen that is only its picture until the cursor is on it; then it opens to
  * its full width with the details, like the corner buttons with their names ([CornerButtons]).
- * The details keep their place while closed, so the card is always equally high.
+ * The details keep their place while closed, so the card is always equally high. The card is glass
+ * and stays so: under the cursor only its round [button] lights up, which shows what OK does.
  */
 class OpeningCard(ctx: Context) : LinearLayout(ctx) {
     companion object {
         private const val PAD = 9f
         private const val OPEN = 310f
+        private const val BUTTON = 32f
     }
 
     private var closedWidth = 0
     private val openWidth = ctx.dp(OPEN)
     private var wide = 0
+
+    /** What OK does. Part of the card, not a control of its own. */
+    val button = ImageView(ctx).apply {
+        val p = ctx.dp(8f)
+        setPadding(p, p, p, p)
+        setImageResource(R.drawable.ic_play)
+        isFocusable = false
+    }
     private var details: View? = null
     private var anim: ValueAnimator? = null
 
@@ -30,10 +46,34 @@ class OpeningCard(ctx: Context) : LinearLayout(ctx) {
         gravity = Gravity.CENTER_VERTICAL
         val p = ctx.dp(PAD)
         setPadding(p, p, p, p)
+        background = Pane.of(this, ctx.dp(Look.R_TILE).toFloat())
+        isFocusable = true
+        isClickable = true
+        // the button is the cursor here: no square of the system's around the card
+        defaultFocusHighlightEnabled = false
+        setOnFocusChangeListener { v, f ->
+            light(f)
+            Look.grow(v, f, 1.04f)
+            open(f)
+        }
+        light(false)
     }
 
-    /** What the card is made of: the [picture] ([w] × [h] dp) and the [details] beside it. */
-    fun fill(picture: View, w: Float, h: Float, details: View) {
+    private fun light(on: Boolean) {
+        val r = context.dp(BUTTON) / 2f
+        button.background = if (on) Look.lit(r) else rounded(0x33FFFFFF, r)
+        button.setColorFilter(if (on) C.DARK else C.TEXT)
+    }
+
+    /** What the card is made of: the [picture] ([w] × [h] dp), and beside it the [words] and the [button]. */
+    fun fill(picture: View, w: Float, h: Float, words: View) {
+        val details = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(words, LayoutParams(0, -2, 1f))
+            addView(button, LayoutParams(context.dp(BUTTON), context.dp(BUTTON)))
+        }
+        words.setPadding(context.dp(11f), 0, context.dp(11f), 0)
         this.details = details
         closedWidth = context.dp(w) + 2 * paddingLeft
         wide = closedWidth
