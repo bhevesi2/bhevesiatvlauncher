@@ -4,7 +4,7 @@ import hu.otthon.launcher.ui.C
 
 /** The dot in the corner of a round button. */
 internal class UpdateDot(private val r: Float, private val inset: Float) : android.graphics.drawable.Drawable() {
-    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = C.ON }
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = C.ACCENT }
 
     override fun draw(c: android.graphics.Canvas) {
         val b = bounds

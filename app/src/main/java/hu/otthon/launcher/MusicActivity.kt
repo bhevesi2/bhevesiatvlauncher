@@ -291,7 +291,7 @@ class MusicActivity : PanelActivity() {
             background = if (f) FocusGlide.fill(this, r) else rounded(C.ROW, r)
             val dead = !player.usable
             name.setTextColor(if (f) C.DARK else if (dead) C.TEXT3 else C.TEXT)
-            line.setTextColor(if (f) C.DARK2 else if (player.playing) C.ON else C.TEXT3)
+            line.setTextColor(if (f) C.DARK2 else if (player.playing) C.ACCENT else C.TEXT3)
             badge.setTextColor(if (f) C.DARK2 else C.TEXT2)
         }
 

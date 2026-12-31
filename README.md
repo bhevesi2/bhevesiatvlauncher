@@ -523,6 +523,11 @@ neutral by day, warmer at dawn, dusk and night): a control is filled with it (`L
 text), a picture gets a white frame and glow and grows 1.06×. An app's card glows in the app's own
 colour, a recommendation in the colour of its picture, without the frame. On the home screen the
 Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`).
+Colours follow the theme the profile has in the Magnus apps (`Skin`, the table in `core/BrioLook`): panels,
+buttons, switches, sliders and marks. The cursor's white, the app cards and the green of "all is well" do not
+change. Quick settings, the signal path, the AI DJ and the players open on glass (`Glass`): on a TV of the high
+tier what is really behind it, blurred; on the medium tier only the background picture; on the low tier, and over
+films and other apps, a solid panel.
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
 order (the library and the music screen have no clock). The launcher's own

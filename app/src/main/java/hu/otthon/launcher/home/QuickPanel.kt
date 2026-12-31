@@ -51,6 +51,9 @@ import hu.otthon.launcher.PopupService
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.RowView
+import hu.otthon.launcher.ui.Glass
+import hu.otthon.launcher.ui.GlassDrawable
+import hu.otthon.launcher.ui.Skin
 import hu.otthon.launcher.tv.RunningApps
 import hu.otthon.launcher.core.RoomLights
 import hu.otthon.launcher.core.Schema
@@ -76,6 +79,8 @@ object QuickPanel {
     private const val INLINE = 4
     /** The row of all the room's lamps, beside the lamps' own names. */
     private const val ALL = ""
+    /** Room beside the panel for its shadow. */
+    private const val SHADE = 24f
     private var root: View? = null
     private var wm: WindowManager? = null
     private var shownAt = 0L
@@ -114,9 +119,15 @@ object QuickPanel {
             }
         }
         val manager = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        Skin.follow(ctx, cfg)
+        // what shows through is only known while the home screen is in front; over a film or
+        // another app the panel is solid
+        val home = HomeActivity.front?.get()?.takeIf { LowRam.tier > LowRam.LOW }
+        QuickLook.glass = home != null
         val view = Panel(ctx, cfg)
+        home?.let { Glass.behind(view.glass, it, it.backdrop, it.backdrop.shown) }
         val lp = WindowManager.LayoutParams(
-            ctx.dp(QuickLook.WIDTH + Edge.SIDE), WindowManager.LayoutParams.MATCH_PARENT, type,
+            ctx.dp(QuickLook.WIDTH + Edge.SIDE + SHADE), WindowManager.LayoutParams.MATCH_PARENT, type,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_DIM_BEHIND,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -212,6 +223,7 @@ object QuickPanel {
     /** The panel. Its lists (inputs, running apps, power…) open in its place, made of the settings' rows. */
     private class Panel(private val ctx: Context, private val cfg: Config) : FrameLayout(ctx) {
         private val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val glass = GlassDrawable(content, ctx.dp(18f).toFloat())
         private val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         private var inSub = false
         private var popupsOn = cfg.popups
@@ -228,10 +240,12 @@ object QuickPanel {
 
         init {
             isFocusable = false
-            content.background = rounded(QuickLook.PANEL, ctx.dp(14f).toFloat())
+            content.background = glass
+            if (LowRam.tier == LowRam.HIGH) content.elevation = ctx.dp(18f).toFloat()
             val pad = ctx.dp(QuickLook.PAD)
             content.setPadding(pad, pad, pad, pad)
-            addView(content, LayoutParams(-1, -2, Gravity.END or Gravity.TOP).apply {
+            clipChildren = false
+            addView(content, LayoutParams(ctx.dp(QuickLook.WIDTH), -2, Gravity.END or Gravity.TOP).apply {
                 topMargin = ctx.dp(Edge.TOP)
                 bottomMargin = ctx.dp(Edge.TOP)
                 rightMargin = ctx.dp(Edge.SIDE)

@@ -16,19 +16,20 @@ import android.widget.LinearLayout
 import hu.otthon.launcher.R
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.FocusGlide
+import hu.otthon.launcher.ui.Skin
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 
 /** The quick settings' own colours and measures. */
 internal object QuickLook {
-    /** Solid, so nothing of the screen shines through behind the words. */
-    val PANEL = 0xFF14161B.toInt()
-    val PART = 0xFF262A33.toInt()
-    val LAMP = 0xFFC07A30.toInt()
-    val LAMP_DEEP = 0xFF8A4F1C.toInt()
+    /** The panel stands on glass that shows what is behind it: its parts let that through too. */
+    var glass = false
+    val PART get() = if (glass) 0x1AFFFFFF else Skin.now.part
+    val LAMP get() = Skin.now.fill
+    val LAMP_DEEP get() = Skin.now.fillDeep
     /** Something that is running or switched on. */
-    val ACTIVE = 0xFFFFCF87.toInt()
+    val ACTIVE get() = Skin.now.active
     const val WIDTH = 360f
     const val PAD = 16f
     const val GAP = 6f

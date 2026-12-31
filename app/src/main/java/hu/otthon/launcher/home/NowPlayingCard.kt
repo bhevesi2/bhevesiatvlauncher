@@ -97,7 +97,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             npArtist = label("", 11f, C.TEXT2).apply { maxLines = 1; setPadding(0, dp(1f), 0, 0) }
             col.addView(npLabel); col.addView(npTitle); col.addView(npArtist)
             npProgressTrack = FrameLayout(this).apply { background = rounded(0x2EFFFFFF, dp(1f).toFloat()) }
-            npProgress = View(this).apply { background = rounded(C.TEXT, dp(1f).toFloat()) }
+            npProgress = View(this).apply { background = rounded(C.ACCENT, dp(1f).toFloat()) }
             npProgressTrack.addView(npProgress, FrameLayout.LayoutParams(0, dp(2f)))
             col.addView(npProgressTrack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2f)).apply { topMargin = dp(6f) })
             details.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -130,7 +130,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             npLabel.setTextColor(if (dark) C.DARK2 else C.TEXT3)
             npTitle.setTextColor(if (dark) C.DARK else C.TEXT)
             npArtist.setTextColor(if (dark) C.DARK2 else C.TEXT2)
-            npProgress.background = rounded(if (dark) C.DARK else C.TEXT, dp(1f).toFloat())
+            npProgress.background = rounded(if (dark) C.DARK else C.ACCENT, dp(1f).toFloat())
             npButton.background = rounded(if (dark) 0x26141413 else 0x33FFFFFF, dp(16f).toFloat())
             npButton.setColorFilter(if (dark) C.DARK else C.TEXT)
     }

@@ -231,7 +231,7 @@ class KidsController(h: HomeActivity) : HomePart(h) {
 
     /** What the Magnus server said about its profiles has changed. */
     internal val onPeople: () -> Unit = { guard {
-        if (h.resumed) {
+        if (h.resumed && !h.reskin()) {
             h.reload()
             h.picker.update(h.cfg.kids)
         }
@@ -271,6 +271,8 @@ class KidsController(h: HomeActivity) : HomePart(h) {
                 picker.hide()
                 critters?.paused = h.recos.expanded
                 if (kids != kidsOn) Profile.set(this, kids)
+                // the profile brings its own colours
+                h.reskin()
             }
             fun enter() = if (person == null) done() else openPerson(person) { done() }
             // a grown-up who is already in needs no PIN to change places; whoever woke the TV does

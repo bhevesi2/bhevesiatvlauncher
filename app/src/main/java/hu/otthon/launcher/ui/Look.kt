@@ -14,7 +14,8 @@ object C {
     const val DARK2 = 0xFF47423A.toInt()
     const val GLASS = 0x8C0A0A0E.toInt()
     const val GLASS_SOFT = 0x730A0A0E.toInt()
-    const val PANEL = 0xE60E0F13.toInt()
+    /** Every floating panel, in the profile's theme ([Skin]). */
+    val PANEL get() = Skin.now.floating
     const val CARD = 0xB30E0F13.toInt()
     const val ROW = 0x12FFFFFF
     const val BORDER = 0x1FFFFFFF
@@ -28,7 +29,10 @@ object C {
     val FOCUS_LOW get() = Tone.now.low
     val FOCUS_FILL get() = Tone.now.fill
     val LIGHT get() = Tone.now.light
+    /** All is well. */
     const val ON = 0xFF9FE1CB.toInt()
+    /** Something switched on, playing or marked, in the profile's theme ([Skin]). */
+    val ACCENT get() = Skin.now.accent
 }
 
 /**
@@ -72,7 +76,7 @@ object Look {
         if (chosen) rounded(SURFACE_SOLID, pillRadius(ctx), ctx.dp(2f), C.LIGHT) else surface(ctx, pillRadius(ctx))
 
     /** Grey glass: dark enough on a bright photo, and its edge still seen on a black page. */
-    const val SURFACE_SOLID = 0xA6262A33.toInt()
+    val SURFACE_SOLID get() = Skin.now.surface
 
     /** Every floating panel: settings, quick settings, pop-ups, pickers. */
     fun panel(ctx: Context): GradientDrawable = rounded(C.PANEL, ctx.dp(R_PANEL).toFloat())

@@ -79,7 +79,7 @@ internal class NameCover(private val name: String, private val round: Boolean, d
 /** Three little bars that bounce while music plays. */
 internal class Bars(ctx: android.content.Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    var color = C.ON
+    var color = C.ACCENT
         set(v) { field = v; invalidate() }
     var moving = false
         set(v) { field = v; invalidate() }

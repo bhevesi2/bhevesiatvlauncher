@@ -22,7 +22,7 @@ class SwitchDot(ctx: Context) : View(ctx) {
         val w = width.toFloat()
         val h = height.toFloat()
         p.style = Paint.Style.FILL
-        p.color = if (on) (if (dark) 0xFF1D9E75.toInt() else C.ON) else (if (dark) 0x55141413 else 0x44FFFFFF)
+        p.color = if (on) (if (dark) Skin.now.accentDark else C.ACCENT) else (if (dark) 0x55141413 else 0x44FFFFFF)
         c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p)
         p.color = if (dark && !on) C.DARK2 else if (on) C.DARK else C.TEXT
         val r = h / 2 - h * 0.14f

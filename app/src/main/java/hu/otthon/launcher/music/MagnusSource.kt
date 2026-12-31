@@ -7,6 +7,7 @@ import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.Magnus
 import hu.otthon.launcher.core.MapAlbum
 import hu.otthon.launcher.core.Origin
+import hu.otthon.launcher.core.SignalPath
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.core.Tower
 import hu.otthon.launcher.core.Wave
@@ -251,7 +252,11 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         val zones = server.ask("zones").all("zones")
         wireless = zones.filter { it.optString("kind").isNotEmpty() }.map { it.optString("id") }.toSet()
         return zones.filter { it.optBoolean("on") && it.optBoolean("available") }
-            .map { MusicPlayer(it.optString("id"), it.optString("name").ifBlank { if (it.optString("id").isEmpty()) Magnus.STREAMER else it.optString("device") }, it.optString("state")) }
+            .map {
+                val id = it.optString("id")
+                MusicPlayer(id, it.optString("name").ifBlank { if (id.isEmpty()) Magnus.STREAMER else it.optString("device") }, it.optString("state"),
+                    sign = Signs.place(it.optString("icon"), id, it.optString("kind"), it.optBoolean("phone")))
+            }
     }
 
     override fun choose(player: MusicPlayer) = MagnusServer.setZone(ctx, player.id, player.name)
@@ -362,6 +367,27 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         server.ask("play", "paths" to paths, "index" to index, "shuffle" to false, "zone" to player, readMs = 60_000)
     }
 
+    // ---------- the AI DJ ----------
+
+    /** Whether streaming services may be asked as well; looked up once. */
+    @Volatile private var services: Boolean? = null
+
+    override fun dj(player: String): Dj? {
+        val o = server.ask("dj", "zone" to player, readMs = 6000)
+        // no AI is set up on the server, or it is too old to have a DJ
+        if (!o.optBoolean("there")) return null
+        val last = o.all("talk").lastOrNull()?.takeIf { it.optString("who") != "me" }
+        return Dj(o.optBoolean("on"), o.optBoolean("paused"), o.optBoolean("busy"), o.optString("title"), last?.optString("text").orEmpty())
+    }
+
+    override fun djSay(player: String, text: String, language: String) {
+        val more = services ?: (try { server.ask("services").all("offered").isNotEmpty() } catch (e: MusicTrouble) { false }).also { services = it }
+        server.ask("dj-say", "zone" to player, "text" to text, "lang" to language, "elsewhere" to more)
+    }
+
+    override fun djEnd(player: String) { server.ask("dj-end", "zone" to player) }
+    override fun djBack(player: String) { server.ask("dj-back", "zone" to player, readMs = 40_000) }
+
     // ---------- what plays ----------
 
     private var queueOf = ""
@@ -415,6 +441,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             elapsed = s.optDouble("second", 0.0),
             quality = Magnus.quality(t),
             way = Magnus.way(s),
+            path = if (whole) SignalPath.of(s, MagnusServer.zoneName(ctx), player.isEmpty()) else null,
             origin = Origin.ofMagnus(t.optString("path"), t.optString("service")),
             next = next?.let { n -> listOf(n.optString("title"), n.optString("artist")).filter { it.isNotBlank() }.joinToString(" · ") } ?: "",
             wave = if (whole) waveOf(t.optString("path")) else FloatArray(0),

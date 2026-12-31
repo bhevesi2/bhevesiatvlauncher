@@ -69,6 +69,9 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
 
     private var nasLooking = false
 
+    /** Which picture is shown, for a copy of it that is kept; null: it changes by itself. */
+    val shown: String? get() = key.takeIf { live.visibility != VISIBLE }
+
     /**
      * The "Live recommendations" background, on the home screen while it is the one chosen: the
      * home screen tells it which app has the focus. Null otherwise.
