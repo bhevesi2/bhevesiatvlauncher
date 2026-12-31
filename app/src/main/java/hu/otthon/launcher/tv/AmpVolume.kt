@@ -29,17 +29,20 @@ import hu.otthon.launcher.ui.label
 data class AmpRemote(
     val remote: String, val device: String, val up: String, val down: String, val mute: String,
     /** The TV volume the TV is kept at (its optical output set to variable); -1: wherever it was. */
-    val rest: Int = -1
+    val rest: Int = -1,
+    /** The TV silences itself as it turns off; true: the amplifier is muted with it. */
+    val muteAtOff: Boolean = true
 ) {
     companion object {
         const val DEVICE = "amplifier"
+        const val MUTE_AT_OFF = "mute_at_off"
 
         fun from(o: JSONObject?): AmpRemote? {
             if (o == null) return null
             val remote = o.optString("remote", "").trim()
             if (remote.isBlank()) return null
             fun s(k: String, d: String) = o.optString(k, "").trim().ifBlank { d }
-            return AmpRemote(remote, s("device", DEVICE), s("up", "volume_up"), s("down", "volume_down"), s("mute", "mute"), o.optInt("rest", -1))
+            return AmpRemote(remote, s("device", DEVICE), s("up", "volume_up"), s("down", "volume_down"), s("mute", "mute"), o.optInt("rest", -1), o.optBoolean(MUTE_AT_OFF, true))
         }
     }
 }
@@ -242,15 +245,58 @@ object AmpVolume {
  * steps, and the TV's volume is put straight back. The TV's volume rests one step above silent at
  * least, so that a step down is still a change it reports. Mute the same way: the amplifier mutes,
  * the TV unmutes.
+ *
+ * A TV also mutes itself as it turns off, and that looks just like the button. With
+ * [AmpRemote.muteAtOff] off, a mute therefore waits [OFF_WAIT_MS] and is dropped when the TV
+ * turns off meanwhile. (A mute button the button service sees itself does not come this way.)
  */
-class VolumeWatch(private val svc: Context, private val config: () -> Config?) {
+class VolumeWatch(
+    private val svc: Context,
+    private val mute: (Config) -> Unit = { AmpVolume.mute(svc, it) },
+    private val steps: (Config, Int) -> Unit = { c, d -> AmpVolume.steps(svc, c, d) },
+    private val config: () -> Config?
+) {
     private val audio = svc.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
     private val music = android.media.AudioManager.STREAM_MUSIC
     private var anchor = -1
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var waiting: Runnable? = null
+    private var shutdown = false
+
+    /** The TV is off, or on its way there. */
+    private fun off() = shutdown || !(svc.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+
+    private fun dropWaiting() {
+        waiting?.let {
+            handler.removeCallbacks(it)
+            android.util.Log.i("OtthonAmp", "the TV turned off: its mute is not passed on")
+        }
+        waiting = null
+    }
+
+    private fun muted(cfg: Config) {
+        if (cfg.amp?.muteAtOff != false) return mute(cfg)
+        if (waiting != null) return
+        if (off()) {
+            android.util.Log.i("OtthonAmp", "the TV is off: its mute is not passed on")
+            return
+        }
+        waiting = Runnable {
+            waiting = null
+            if (!off()) mute(cfg)
+        }.also { handler.postDelayed(it, OFF_WAIT_MS) }
+    }
 
     private val receiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context?, i: android.content.Intent?) {
             i ?: return
+            // the waiting mute goes here, not only when its time comes: a sleeping TV stops the
+            // clock, and it would go out as the TV wakes
+            if (i.action == android.content.Intent.ACTION_SCREEN_OFF || i.action == android.content.Intent.ACTION_SHUTDOWN) {
+                if (i.action == android.content.Intent.ACTION_SHUTDOWN) shutdown = true
+                dropWaiting()
+                return
+            }
             if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != music) return
             val cfg = config() ?: return
             if (cfg.amp == null || !cfg.haEnabled) {
@@ -261,7 +307,7 @@ class VolumeWatch(private val svc: Context, private val config: () -> Config?) {
                 VOLUME -> changed(cfg, i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1))
                 MUTE -> if (i.getBooleanExtra("android.media.EXTRA_STREAM_VOLUME_MUTED", false)) {
                     android.util.Log.i("OtthonAmp", "TV muted: muting the amplifier instead")
-                    AmpVolume.mute(svc, cfg)
+                    muted(cfg)
                     try { audio.adjustStreamVolume(music, android.media.AudioManager.ADJUST_UNMUTE, 0) } catch (e: Exception) { }
                 }
             }
@@ -281,13 +327,22 @@ class VolumeWatch(private val svc: Context, private val config: () -> Config?) {
         anchor = rest(cfg, if (anchor >= 0) anchor else if (prev >= 0) prev else now)
         if (now == anchor) return                  // our own putting back
         val delta = if (prev >= 0 && prev != now) now - prev else now - anchor
-        android.util.Log.i("OtthonAmp", "TV volume moved $delta: passing it to the amplifier")
-        AmpVolume.steps(svc, cfg, delta)
+        if (cfg.amp?.muteAtOff == false && off()) {
+            android.util.Log.i("OtthonAmp", "TV volume moved $delta while off: not passed on")
+        } else {
+            android.util.Log.i("OtthonAmp", "TV volume moved $delta: passing it to the amplifier")
+            steps(cfg, delta)
+        }
         try { audio.setStreamVolume(music, anchor, 0) } catch (e: Exception) { }
     }
 
     fun start() {
-        val f = android.content.IntentFilter().apply { addAction(VOLUME); addAction(MUTE) }
+        val f = android.content.IntentFilter().apply {
+            addAction(VOLUME)
+            addAction(MUTE)
+            addAction(android.content.Intent.ACTION_SCREEN_OFF)
+            addAction(android.content.Intent.ACTION_SHUTDOWN)
+        }
         try {
             if (Build.VERSION.SDK_INT >= 33) svc.registerReceiver(receiver, f, Context.RECEIVER_EXPORTED)
             else svc.registerReceiver(receiver, f)
@@ -301,10 +356,14 @@ class VolumeWatch(private val svc: Context, private val config: () -> Config?) {
     }
 
     fun stop() {
+        waiting?.let { handler.removeCallbacks(it) }
+        waiting = null
         try { svc.unregisterReceiver(receiver) } catch (e: Exception) { }
     }
 
     companion object {
+        /** From the TV muting itself to its screen going off, with room to spare. */
+        const val OFF_WAIT_MS = 1000L
         const val VOLUME = "android.media.VOLUME_CHANGED_ACTION"
         const val MUTE = "android.media.STREAM_MUTE_CHANGED_ACTION"
     }
