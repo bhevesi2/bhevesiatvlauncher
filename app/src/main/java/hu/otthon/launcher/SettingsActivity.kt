@@ -274,7 +274,7 @@ class SettingsActivity : PanelActivity() {
 
     /** In place of a page that could not be built: the other pages still work. */
     private fun brokenPage() {
-        note("This page could not be shown. The error is in the launcher's log (hold OK on the gear button).")
+        note("This page could not be shown. The error is in System and about › Error log.")
     }
 
     /** Which menu entry a page one level down belongs to: the part that has it. */

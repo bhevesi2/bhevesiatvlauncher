@@ -1,17 +1,14 @@
 package hu.otthon.launcher.home
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
 import hu.otthon.launcher.R
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.ui.BrandMark
+import hu.otthon.launcher.ui.Reveal
 import hu.otthon.launcher.ui.dp
 
 /**
@@ -19,29 +16,24 @@ import hu.otthon.launcher.ui.dp
  * home screen, which gets ready behind it meanwhile. Once after the TV itself has started, not each
  * time Android brings the launcher back; any button ends it.
  */
-class Opening(ctx: Context) : View(ctx) {
+class Opening(ctx: Context) : Reveal(ctx, 900L, 700L, Motion.EASE) {
     private val dark = Paint().apply { color = 0xFF0B0C0F.toInt() }
-    private val light = Paint().apply { color = AMBER }
+    private val light = Paint().apply { color = BrandMark.AMBER }
     private val logo = ctx.getDrawable(R.drawable.brand_logo)!!
     private val edge = ctx.dp(2f).toFloat()
-    /** 0: closed, 1: the door is as wide as the screen. */
-    internal var door = 0f
-    private var run: ValueAnimator? = null
 
-    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-
-    override fun onDraw(c: Canvas) {
+    override fun paint(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val half = w / 2 * door
+        val half = w / 2 * gone
         c.drawRect(0f, 0f, w / 2 - half, h, dark)
         c.drawRect(w / 2 + half, 0f, w, h, dark)
-        if (door > 0f) {
+        if (gone > 0f) {
             c.drawRect(w / 2 - half - edge, 0f, w / 2 - half, h, light)
             c.drawRect(w / 2 + half, 0f, w / 2 + half + edge, h, light)
         }
         // the name is gone before the door has opened far
-        val a = (255 * (1 - door * 8)).toInt()
+        val a = (255 * (1 - gone * 8)).toInt()
         if (a > 0) {
             val lw = (w * 0.44f).toInt()
             val lh = lw * logo.intrinsicHeight / logo.intrinsicWidth
@@ -49,46 +41,9 @@ class Opening(ctx: Context) : View(ctx) {
             logo.alpha = a
             logo.draw(c)
         }
-        // from the first frame on, so a slow start does not eat the picture
-        if (run == null) start()
-    }
-
-    private fun start() {
-        run = ValueAnimator.ofFloat(0f, 1f).apply {
-            startDelay = HOLD
-            duration = OPEN
-            interpolator = Motion.EASE
-            addUpdateListener { v ->
-                val f = v.animatedValue as Float
-                if (Motion.level == Motion.FULL) { door = f; invalidate() } else alpha = 1 - f
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { post { leave() } }
-            })
-            start()
-        }
-    }
-
-    private fun leave() { (parent as? ViewGroup)?.removeView(this) }
-
-    /** Straight to the home screen; true while this was still in front. */
-    fun skip(): Boolean {
-        if (parent == null) return false
-        run?.cancel()
-        leave()
-        return true
-    }
-
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        run?.cancel()
     }
 
     companion object {
-        const val AMBER = 0xFFE9A94B.toInt()
-        const val HOLD = 900L
-        const val OPEN = 700L
-
         /** The start screen when the TV has started since it was last shown, else null. */
         fun ifDue(ctx: Context): Opening? {
             val boot = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, -1)

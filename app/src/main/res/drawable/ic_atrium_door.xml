@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Magnus Atrium's mark, the door; drawn together by ui/BrandMark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="84" android:viewportHeight="84">
+    <group android:translateX="-8" android:translateY="-8.5">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M44 54H56V88H44Z" />
+    </group>
+</vector>

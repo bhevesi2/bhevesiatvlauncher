@@ -24,7 +24,7 @@ Az aláíró kulcs nincs a repóban: a GitHub-build a repó titkaiból veszi (`S
 
 ## Settings
 
-Everything is edited on the TV: the quick settings (the gear) open the launcher settings.
+Everything is edited on the TV: the quick settings (the button with the launcher's own mark) open the launcher settings.
 Entities are chosen from a searchable list loaded from Home Assistant.
 
 The menu has four groups; what is set once, if ever, is one level down:
@@ -54,7 +54,7 @@ cameras, qlights, kidsapps) as intent extras.
 On the home screen itself, Hold OK on a corner button, the status bar or a quick action opens a
 small menu: Move (◀ ▶ carry it, OK puts it down), Move to the other corner, Remove from the home
 screen, Add a button here, Settings for this (straight to its page) and Arrange the buttons. The
-error log, once on Hold OK of the gear, is under System › Error log.
+error log is under System › Error log.
 
 Settings › Smart home › Connection › Use Home Assistant is the main switch (`ha_on`). Off, the launcher
 works on its own, for a TV in a home without Home Assistant: no dashboard, cameras, Today panel,
@@ -162,8 +162,8 @@ never left, so it is written down and the launcher comes back, within the same a
 whose graphics memory runs out can be given plainer graphics with
 `"lite_graphics": true` in its settings file (panels without the landscape, the critters at
 quarter size); off by default, the 2 GB Sony copes with the full look. Everything goes to `files/crashes.log` (also under `Android/data/hu.otthon.launcher/
-files/` for ADB); the last crash is shown on the home screen the next time it opens, and holding
-OK on the gear button shows the log, so a TV without ADB or Home Assistant can show it too.
+files/` for ADB); the last crash is shown on the home screen the next time it opens, and
+the log is under System › Error log, so a TV without ADB or Home Assistant can show it too.
 
 ## Language
 
@@ -244,6 +244,9 @@ the title of bare SxxEyy files), then looked up on TMDB (Hungarian title and sto
 English, poster, backdrop, cast, genres, episode names and pictures). Kept in `media.db`; the
 pictures on the NAS (see "What is kept where"). The folders are looked through again every six hours when the library
 is opened (or from Settings).
+
+Entered from the home screen, a red velvet curtain parts in front of the library (`media/Curtain`; not with a title
+opened directly; any button skips it, reduced motion fades it, motion off leaves it out).
 
 The library: the chosen title's backdrop behind its data; rows of posters (Continue watching,
 Recently added, the larger genres); the films, the series and the collections each have a tab with a
