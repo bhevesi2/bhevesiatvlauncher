@@ -704,6 +704,8 @@ object Lang {
         "Music Assistant was not found in Home Assistant." to "A Music Assistant nem található a Home Assistantban.",
         "Music zones" to "Zenei zónák",
         "Mute" to "Némítás",
+        "Mute the amplifier when the TV turns off" to "Erősítő némítása a TV kikapcsolásakor",
+        "The mute button may then act a second later." to "A némítógomb ilyenkor egy másodperccel később hathat.",
         "NOW PLAYING" to "MOST SZÓL",
         "Name" to "Név",
         "Needs attention" to "Figyelmet igényel",

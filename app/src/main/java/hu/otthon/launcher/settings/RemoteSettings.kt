@@ -109,6 +109,10 @@ class RemoteSettings(ui: SettingsActivity) : SettingsPart(ui) {
             fun test(title: String, command: String) {
                 AmpVolume.test(this, cfg, command) { ok -> if (!ok) toast("Couldn't send $title") }
             }
+            toggle("Mute the amplifier when the TV turns off", amp.muteAtOff) { on ->
+                edit { r -> ConfigStore.obj(r, Schema.AMP).put(AmpRemote.MUTE_AT_OFF, on) }
+            }
+            if (!amp.muteAtOff) note("The mute button may then act a second later.")
             row("Try: volume up") { test("volume up", amp.up) }
             row("Try: volume down") { test("volume down", amp.down) }
             row("Try: mute") { test("mute", amp.mute) }
