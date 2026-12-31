@@ -86,6 +86,9 @@ object Profile {
     /** True while the profile picker should come up on the home screen. */
     fun askPending(ctx: Context, cfg: Config): Boolean = cfg.kids.on && Prefs.of(ctx).getBoolean("kids_ask", false)
 
+    /** Brings the profile picker up, as after waking. */
+    fun ask(ctx: Context) = Prefs.of(ctx).edit().putBoolean("kids_ask", true).apply()
+
     fun clearAsk(ctx: Context) = Prefs.of(ctx).edit().putBoolean("kids_ask", false).apply()
 
     /**

@@ -8,7 +8,9 @@ import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.HomeActivity
+import hu.otthon.launcher.core.Listener
 import hu.otthon.launcher.kids.KidsTime
+import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.kids.PinGuard
 import hu.otthon.launcher.kids.PinPad
@@ -99,7 +101,11 @@ class KidsController(h: HomeActivity) : HomePart(h) {
     /** The avatar on the kids screen: back to the grown-ups' profile, with the PIN. */
     fun leaveKids() {
         with(h) {
-            withPin({ kidsHome.say("That's not the PIN 🔒") }) { Profile.set(this, false) }
+            // several grown-ups: which of them, then the PIN
+            if (MagnusPeople.grown(this, cfg.kids).size > 1) {
+                Profile.ask(this)
+                askProfile()
+            } else withPin({ kidsHome.say("That's not the PIN 🔒") }) { Profile.set(this, false) }
     }
     }
 
@@ -142,7 +148,7 @@ class KidsController(h: HomeActivity) : HomePart(h) {
             val c = cfg
             val app = applicationContext
             val kept = try { KidsTime.pin(this, c) } catch (e: Exception) { CrashLog.note(e); "" }
-            val head = title ?: "${c.kids.mainName}'s profile"
+            val head = title ?: "${MagnusPeople.mainName(this, c.kids)}'s profile"
             // The PIN Home Assistant has now: asked in the background while the PIN is typed (a slow
             // Home Assistant must not keep the question from coming up).
             fun fresh(then: (String?) -> Unit) = Bg.run({ KidsTime.refresh(c, true); KidsTime.pin(app, c) }) { p -> then(p) }
@@ -192,25 +198,86 @@ class KidsController(h: HomeActivity) : HomePart(h) {
     /** Shows "Who's watching?" when the TV has just woken up or started. */
     private fun askProfileUnguarded() {
         with(h) {
-            if (!Profile.askPending(this, cfg)) {
+            val asked = Profile.askPending(this, cfg)
+            if (asked || kidsOn) switching = false
+            if (!asked && !switching) {
                 if (picker.visibility == View.VISIBLE && !cfg.kids.on) picker.visibility = View.GONE
                 return
             }
             if (picker.visibility == View.VISIBLE) return
             critters?.paused = true
             picker.show(cfg.kids, kidsOn)
+            MagnusPeople.refresh(this)
     }
     }
 
-    fun pick(kids: Boolean) {
+    /** The picker was opened by a grown-up from the quick settings, not by the TV waking up: Back closes it. */
+    private var switching = false
+
+    fun switchPerson() {
+        if (kidsOn) return
+        switching = true
+        askProfile()
+    }
+
+    /** Back on the picker: true when it may simply be closed. */
+    fun leavePicker(): Boolean = with(h) {
+        if (!switching || Profile.askPending(this, cfg)) return false
+        switching = false
+        picker.hide()
+        critters?.paused = recos.expanded
+        true
+    }
+
+    /** What the Magnus server said about its profiles has changed. */
+    internal val onPeople: () -> Unit = { guard {
+        if (h.resumed) {
+            h.reload()
+            h.picker.update(h.cfg.kids)
+        }
+    } }
+
+    private var opening = false
+
+    /** The profile [person] of the Magnus server; a locked one asks for its own PIN too. Without an answer the TV opens all the same. */
+    private fun openPerson(person: Listener, done: () -> Unit) {
+        with(h) {
+            fun go(pin: String) {
+                if (opening) return
+                opening = true
+                MagnusPeople.open(this, person, pin) { r, words ->
+                    opening = false
+                    if (isFinishing) return@open
+                    when (r) {
+                        MagnusPeople.Opened.YES -> done()
+                        MagnusPeople.Opened.WRONG_PIN -> picker.say(words)
+                        MagnusPeople.Opened.AWAY -> {
+                            android.widget.Toast.makeText(this, Lang.tr(words), android.widget.Toast.LENGTH_LONG).show()
+                            done()
+                        }
+                    }
+                }
+            }
+            if (!MagnusPeople.needsPin(this, person)) go("")
+            else Popup.text(this, MagnusPeople.name(person, cfg.kids), "", "PIN of the Magnus profile", secret = true) { pin -> if (pin.isNotBlank()) go(pin.trim()) }
+        }
+    }
+
+    fun pick(kids: Boolean, person: Listener?) {
         with(h) {
             fun done() {
+                switching = false
                 Profile.clearAsk(this)
                 picker.hide()
                 critters?.paused = h.recos.expanded
                 if (kids != kidsOn) Profile.set(this, kids)
             }
-            if (kids) done() else withPin({ picker.say("That's not the PIN") }) { done() }
+            fun enter() = if (person == null) done() else openPerson(person) { done() }
+            // a grown-up who is already in needs no PIN to change places; whoever woke the TV does
+            val free = !cfg.kids.on || (switching && !kidsOn && !Profile.askPending(this, cfg))
+            if (kids) done()
+            else if (free) enter()
+            else withPin({ picker.say("That's not the PIN") }, person?.let { "${MagnusPeople.name(it, cfg.kids)}'s profile" }) { enter() }
     }
     }
 }

@@ -13,17 +13,23 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Motion
+import hu.otthon.launcher.core.Listener
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 
 /**
  * "Who's watching?": the profiles as big round avatars, shown when the TV wakes up or starts.
+ * The grown-ups are the profiles of the Magnus server when the TV is connected to one ([MagnusPeople]).
  * The grown-ups' profile asks for the PIN; the kids' opens straight away. Back does nothing here.
  */
-class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolean) -> Unit) : FrameLayout(act) {
+class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolean, person: Listener?) -> Unit) : FrameLayout(act) {
     private val row = LinearLayout(act)
     private val items = ArrayList<View>()
     private val note: TextView
+
+    private companion object {
+        const val KID = -1
+    }
 
     init {
         isClickable = true
@@ -34,7 +40,7 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
         )
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         col.addView(act.label("Who's watching?", 34f, C.TEXT, light = true).apply { letterSpacing = -0.01f })
-        row.orientation = LinearLayout.HORIZONTAL
+        row.orientation = LinearLayout.VERTICAL
         row.gravity = Gravity.CENTER
         row.clipChildren = false
         col.addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = act.dp(44f) })
@@ -45,19 +51,51 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
         col.clipChildren = false
     }
 
-    fun show(k: Kids, kidsLast: Boolean) {
+    /** What is on the screen: the same is not built again. */
+    private var shown: Any? = null
+
+    /** The profiles, after something about them has changed; the cursor stays on the same one. */
+    fun update(k: Kids) {
+        if (visibility != View.VISIBLE) return
+        if (shown != what(k)) fill(k)
+        // the screen under it may have been built again, and taken the cursor
+        if (items.none { it.isFocused }) (items.firstOrNull { it.tag == at } ?: items.firstOrNull())?.requestFocus()
+    }
+
+    /** The profile the cursor was on last. */
+    private var at: Any? = null
+
+    private fun what(k: Kids) = listOf(k, MagnusPeople.grown(act, k), MagnusPeople.grown(act, k).map { MagnusPeople.face(act, it.picture) != null })
+
+    /** The grown-ups (the profiles of the Magnus server, when there is one), then the kids. */
+    private fun fill(k: Kids) {
+        shown = what(k)
         row.removeAllViews()
         items.clear()
-        val grown = item(KidsLook.grownAvatar(act, k), k.mainName) { onPick(false) }
-        val kid = item(KidsLook.kidAvatar(act, k), k.name) { onPick(true) }
-        row.addView(grown)
-        row.addView(kid, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = act.dp(64f) })
+        val people = MagnusPeople.grown(act, k).ifEmpty { listOf(null) }
+        val count = people.size + if (k.on) 1 else 0
+        // up to three stand wide apart; more of them come closer, and into several rows
+        val size = if (count <= 3) Size(136f, 180f, 64f, 3) else if (count <= 6) Size(104f, 132f, 12f, 6) else Size(80f, 116f, 6f, 7)
+        val all = people.map { p -> item(MagnusPeople.avatar(act, p, k), MagnusPeople.name(p, k), p?.id ?: 0, size) { onPick(false, p) } } +
+            if (k.on) listOf(item(KidsLook.kidAvatar(act, k), k.name, KID, size) { onPick(true, null) }) else emptyList()
+        for (line in all.chunked(size.across)) {
+            val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false }
+            line.forEachIndexed { i, v -> r.addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = act.dp(size.gap) }) }
+            row.addView(r, LinearLayout.LayoutParams(-2, -2).apply { if (row.childCount > 0) topMargin = act.dp(18f) })
+        }
+    }
+
+    private class Size(val picture: Float, val name: Float, val gap: Float, val across: Int)
+
+    fun show(k: Kids, kidsLast: Boolean) {
+        fill(k)
         visibility = View.VISIBLE
         alpha = 0f
         animate().alpha(1f).setDuration(260).start()
         row.translationY = act.dp(16f).toFloat()
         row.animate().translationY(0f).setDuration(420).setInterpolator(Motion.EASE).start()
-        (if (kidsLast) kid else grown).getChildAt(0).requestFocus()
+        val last = if (kidsLast) KID else MagnusPeople.current(act, k)?.id
+        (items.firstOrNull { it.tag == last } ?: items.firstOrNull())?.requestFocus()
     }
 
     fun hide() {
@@ -91,7 +129,7 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
         note.animate().alpha(0f).setStartDelay(2600).setDuration(400).start()
     }
 
-    private fun item(avatar: Drawable, name: String, click: () -> Unit): LinearLayout {
+    private fun item(avatar: Drawable, name: String, id: Int, size: Size, click: () -> Unit): LinearLayout {
         val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; clipChildren = false }
         val ring = android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -102,11 +140,13 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
             isFocusable = true
             isClickable = true
             contentDescription = name
+            tag = id
             setPadding(act.dp(8f), act.dp(8f), act.dp(8f), act.dp(8f))
             setOnClickListener { click() }
         }
-        val label = act.label(name, 18f, C.TEXT3).apply { gravity = Gravity.CENTER; setPadding(0, act.dp(16f), 0, 0) }
+        val label = act.label(name, if (size.across == 3) 18f else 15f, C.TEXT3).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER; setPadding(0, act.dp(16f), 0, 0) }
         img.setOnFocusChangeListener { v, f ->
+            if (f) at = id
             v.foreground = if (f) ring else null
             val s = if (f) 1.1f else 1f
             v.animate().scaleX(s).scaleY(s).setDuration(if (f) 320 else 180)
@@ -114,8 +154,8 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
             label.setTextColor(if (f) C.TEXT else C.TEXT3)
             label.typeface = if (f) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
         }
-        box.addView(img, LinearLayout.LayoutParams(act.dp(136f), act.dp(136f)))
-        box.addView(label, LinearLayout.LayoutParams(act.dp(180f), -2))
+        box.addView(img, LinearLayout.LayoutParams(act.dp(size.picture), act.dp(size.picture)))
+        box.addView(label, LinearLayout.LayoutParams(act.dp(size.name), -2))
         items.add(img)
         return box
     }

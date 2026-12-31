@@ -23,6 +23,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import java.io.File
 import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.core.Listener
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.Look
@@ -36,6 +37,7 @@ import hu.otthon.launcher.ui.rounded
  *  - "" : the name's first letter on a candy gradient (as before)
  *  - "emoji:🦊" : an animal (or other picture) on its own gradient
  *  - "photo:person.anna" : a Home Assistant person's picture, kept in the app's own storage
+ *  - "magnus:3:fox" : colour and picture of a profile on the Magnus server ([MagnusPeople])
  */
 object Avatars {
     /** Emoji every TV here can draw (Android 8 has all of these). */
@@ -47,7 +49,7 @@ object Avatars {
 
     fun isValid(choice: String): Boolean =
         choice.isEmpty() || choice.removePrefix("emoji:").let { choice.startsWith("emoji:") && it in EMOJI } ||
-            (choice.startsWith("photo:") && choice.length > 6)
+            (choice.startsWith("photo:") && choice.length > 6) || Listener.ofAvatar(choice) != null
 
     /** The gradient for an emoji: its own candy colour, so neighbouring choices differ. */
     fun colorOf(emoji: String): Int {
@@ -78,8 +80,13 @@ object Avatars {
             if (e in EMOJI) return AvatarDrawable(e, colorOf(e), emoji = true)
         }
         if (choice.startsWith("photo:")) photo(ctx, kids)?.let { return PhotoAvatarDrawable(it) }
+        Listener.ofAvatar(choice)?.let { (colour, key) -> magnus(ctx, colour, key)?.let { return it } }
         return letter(name, kids)
     }
+
+    /** A picture of a Magnus profile, or null while it has not come: a photo fills the circle, a drawing stands on the profile's colour. */
+    fun magnus(ctx: Context, colour: Int, key: String): Drawable? =
+        MagnusPeople.face(ctx, key)?.let { b -> if (b.hasAlpha()) PhotoAvatarDrawable(b, Listener.colour(colour)) else PhotoAvatarDrawable(b) }
 
     fun letter(name: String, kids: Boolean): Drawable =
         if (kids) AvatarDrawable(name.take(1).uppercase(), KidsLook.CANDY[0])
@@ -134,8 +141,11 @@ object Avatars {
      */
     fun choose(act: Activity, cfg: Config, kids: Boolean, done: (choice: String, person: Person?) -> Unit) {
         val k = cfg.kids
-        val name = if (kids) k.name else k.mainName
-        val current = if (kids) k.avatar else k.mainAvatar
+        val who = if (kids) null else MagnusPeople.current(act, k)
+        val name = if (kids) k.name else MagnusPeople.name(who, k)
+        val now = if (kids) k.avatar else who?.avatar ?: k.mainAvatar
+        // a drawing of Magnus that is one of these too
+        val current = Listener.ofAvatar(now)?.let { (_, key) -> EMOJI.firstOrNull { Listener.drawingOf(it) == key } }?.let { "emoji:$it" } ?: now
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
         val root = FrameLayout(act).apply { setBackgroundColor(0xC0000000.toInt()) }
         val panel = LinearLayout(act).apply {
@@ -215,23 +225,33 @@ object Avatars {
     }
 }
 
-/** A round photo, cut to a circle. */
-class PhotoAvatarDrawable(private val bitmap: Bitmap) : Drawable() {
+/** A round photo, cut to a circle, or a drawing on a round ground. */
+class PhotoAvatarDrawable(
+    private val bitmap: Bitmap,
+    /** For a drawing without a background: this colour, made light, under it. 0: the picture fills the circle. */
+    ground: Int = 0
+) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val m = Matrix()
+    private val under = if (ground == 0) null else Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        fun light(v: Int) = (v + (255 - v) * 0.6f).toInt()
+        color = Color.rgb(light(Color.red(ground)), light(Color.green(ground)), light(Color.blue(ground)))
+    }
 
     init {
-        p.shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        if (under == null) p.shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
 
     override fun draw(c: Canvas) {
         val b = bounds
         val size = minOf(b.width(), b.height()).toFloat()
         val side = minOf(bitmap.width, bitmap.height).toFloat()
-        val s = size / side
+        under?.let { c.drawCircle(b.exactCenterX(), b.exactCenterY(), size / 2f, it) }
+        val s = size / side * (if (under != null) 0.72f else 1f)
         m.reset()
         m.setScale(s, s)
         m.postTranslate(b.exactCenterX() - bitmap.width * s / 2f, b.exactCenterY() - bitmap.height * s / 2f)
+        if (under != null) return c.drawBitmap(bitmap, m, p)
         p.shader.setLocalMatrix(m)
         c.drawCircle(b.exactCenterX(), b.exactCenterY(), size / 2f, p)
     }

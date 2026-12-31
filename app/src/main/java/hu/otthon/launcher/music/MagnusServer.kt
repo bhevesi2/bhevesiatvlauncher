@@ -36,6 +36,8 @@ object MagnusServer {
 
     fun paired(ctx: Context): Boolean = Prefs.of(ctx).getString(URL_, "").orEmpty().isNotEmpty() && Secrets.get(ctx, TOKEN).isNotEmpty()
     fun name(ctx: Context): String = Prefs.of(ctx).getString(NAME, "").orEmpty().ifBlank { "Magnus" }
+    /** The server's own number, the same at every address. */
+    fun id(ctx: Context): String = Prefs.of(ctx).getString(ID, "").orEmpty()
     fun address(ctx: Context): String = Prefs.of(ctx).getString(URL_, "").orEmpty().removePrefix("http://")
 
     fun client(ctx: Context): MagnusClient? {
@@ -198,6 +200,9 @@ class MagnusClient(private val ctx: Context, private val token: String) {
         if (!o.optBoolean("ok")) throw MusicTrouble(o.optString("message").ifBlank { "This did not work." })
         return o
     }
+
+    /** A small file of the server's, or null: it has none. */
+    fun bytes(path: String, readMs: Int): ByteArray? = MagnusServer.get(MagnusServer.url(ctx) + path, token, readMs)
 
     /** One of the server's pictures: "/api/art/12?v=stamp", "/api/picture/id". */
     fun picture(path: String, width: Int, readMs: Int): Bitmap? {
