@@ -60,6 +60,8 @@ object Schema {
     val statusStyle = choice("status_style", "short", STATUS_STYLES)
     /** The film or series begun last, on a card on the home screen. */
     val continueCard = flag("continue_card", true)
+    /** What was heard on the phone, on a card on the home screen (Magnus). */
+    val phoneCard = flag("phone_card", true)
     val nowPlaying = optional("now_playing")
     val nowPlayingLabel = text("now_playing_label", "Now playing")
 

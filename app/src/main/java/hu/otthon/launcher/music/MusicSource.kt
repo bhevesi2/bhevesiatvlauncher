@@ -25,6 +25,8 @@ class MusicItem(
     val standIn: Boolean = false,
     /** The streaming service it comes from, when it is not in the library. */
     val from: String = "",
+    /** The picture of the player it was heard on; 0: not told. */
+    val sign: Int = 0,
 ) {
     /** The line under its name. */
     val under: String get() = listOf(sub, from).filter { it.isNotBlank() }.joinToString(" · ")
@@ -41,6 +43,17 @@ class Songs(val songs: List<Song>, val thumb: String?, val elsewhere: MusicItem?
 
 /** Where music can play; [here] is this TV's built-in player, [sign] its picture. */
 class MusicPlayer(val id: String, val name: String, val state: String, val here: Boolean = false, val sign: Int = R.drawable.ic_speaker)
+
+/** Music on one of the listener's own devices that can go on at the TV. [at]: when it was heard there last (seconds), 0: not known. */
+class Elsewhere(val zone: String, val sign: Int, val tablet: Boolean, val playing: Boolean, val at: Long, val title: String, val artist: String, val picture: String?) {
+    /** "On your phone, 12 min ago" */
+    fun said(now: Long = System.currentTimeMillis() / 1000): String {
+        val where = if (tablet) "tablet" else "phone"
+        if (playing) return "Playing on your $where"
+        val min = (now - at) / 60
+        return if (at <= 0) "Paused on your $where" else if (min < 1) "On your $where, just now" else if (min < 60) "On your $where, $min min ago" else "On your $where, ${min / 60} h ago"
+    }
+}
 
 /** The AI DJ of one player: [on] it chooses the music, [paused] other music took its place, [busy] it is thinking; [said]: its last words. */
 class Dj(val on: Boolean, val paused: Boolean, val busy: Boolean, val title: String, val said: String)
@@ -173,7 +186,10 @@ interface MusicSource {
 
     /** Songs can be marked as favourites here. */
     val hasFavourites: Boolean get() = false
-    /** The addresses of the favourite songs. */
+    /** It has a page of favourites, and of what was heard on every device ([marked]); albums can be favourites too. */
+    val hasMarks: Boolean get() = false
+    fun marked(): List<MusicSection> = emptyList()
+    /** The addresses of the favourite songs (and albums, with [hasMarks]). */
     fun favourites(): Set<String> = emptySet()
     fun favourite(uri: String, on: Boolean) {}
 

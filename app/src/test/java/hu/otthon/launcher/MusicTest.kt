@@ -109,6 +109,8 @@ class MusicTest {
     // ---------- the stand-ins ----------
 
     private val asked = CopyOnWriteArrayList<JSONObject>()
+    /** The zone of a phone, as the server tells it; "": there is none. */
+    @Volatile private var onPhone = ""
     @Volatile private var playing = true
     @Volatile private var known = true
     /** An AI is set up on the server. */
@@ -137,7 +139,11 @@ class MusicTest {
                 val d = JSONObject(body).also { asked.add(it) }
                 200 to when (d.optString("op")) {
                     "zones" -> """{"ok": true, "zones": [{"id": "", "name": "", "kind": "", "on": true, "available": true, "state": "playing"},
-                        {"id": "k", "name": "Kitchen", "kind": "cast", "on": true, "available": true, "state": "stopped"}, {"id": "x", "name": "Gone", "kind": "", "on": true, "available": false}]}"""
+                        {"id": "k", "name": "Kitchen", "kind": "cast", "on": true, "available": true, "state": "stopped"}, {"id": "x", "name": "Gone", "kind": "", "on": true, "available": false}${if (onPhone.isEmpty()) "" else ", $onPhone"}]}"""
+                    "zone-move" -> { onPhone = ""; """{"ok": true}""" }
+                    "history" -> """{"ok": true, "total": 2, "tracks": [${track.dropLast(1)}, "at": ${System.currentTimeMillis() / 1000 - 750}, "zone": "p"}, ${after.dropLast(1)}, "at": 5, "zone": null}]}"""
+                    "liked" -> """{"ok": true, "tracks": [$track]}"""
+                    "playlists" -> """{"ok": true, "playlists": [{"id": 3, "name": "Evening"}]}"""
                     "home" -> """{"ok": true, "lately": [$album], "picks": [$album], "new": [$album]}"""
                     "albums" -> """{"ok": true, "albums": [$album], "total": 1}"""
                     "sky" -> if (!sky) """{"ok": false, "message": "unknown command"}""" else {
@@ -598,6 +604,64 @@ class MusicTest {
         every(a.window.decorView).first { v -> v is TextView && v.text == "Radio" && v.isClickable }.performClick()
         until("the page") { dial(a) != null }
         return c to a
+    }
+
+    private fun phone(state: String, more: String = "", path: String = "nas/a/1.flac") = """{"id": "p", "name": "Phone", "phone": true, "kind": "", "on": true, "available": false, "state": "$state",
+        "second": 60.0, "live": false, "track": {"path": "$path", "title": "So What", "artist": "Miles Davis", "album_id": 7, "length": 240.0}$more}"""
+
+    @Test
+    fun whatWaitsOnThePhone() {
+        val s = connect()
+        val now = System.currentTimeMillis() / 1000
+        fun look(zone: String, who: Int? = 1): hu.otthon.launcher.music.Elsewhere? { onPhone = zone; return away { s.elsewhere("", who) } }
+        assertEquals(null, look(""))
+        // an older server: the history knows when; counted half a minute in, heard to its 60th second
+        assertEquals("On your phone, 12 min ago", look(phone("stopped"))!!.said())
+        assertEquals("On your phone, 5 min ago", look(phone("stopped", ""","at": ${now - 310}"""))!!.said())
+        assertEquals("On your phone, 3 h ago", look(phone("paused", ""","at": ${now - 3 * 3600 - 5}"""))!!.said())
+        assertEquals("Playing on your phone", look(phone("playing"))!!.said())
+        assertEquals("Paused on your phone", look(phone("paused", path = "podcast:1"))!!.said())
+        // too old, of unknown age, another listener's, or the TV's own player
+        assertEquals(null, look(phone("stopped", ""","at": ${now - 90_000}""")))
+        assertEquals(null, look(phone("stopped", path = "podcast:1")))
+        assertEquals(null, look(phone("playing"), who = 2))
+        onPhone = phone("playing"); assertEquals(null, away { s.elsewhere("p", 1) })
+    }
+
+    @Test
+    fun theMusicOfThePhoneGoesOnHere() {
+        connect()
+        MagnusServer.setZone(ctx, "k", "Kitchen")
+        onPhone = phone("stopped")
+        val c = Robolectric.buildActivity(HomeActivity::class.java).setup()
+        val card = { c.get().phone.card!! }
+        until("the card") { card().visibility == View.VISIBLE && c.get().phone.shown?.said() == "On your phone, 12 min ago" }
+        card().performClick()
+        until("it plays here") { asked.any { it.optString("op") == "resume" } }
+        assertEquals("p" to "k", last("zone-move").let { it.optString("from") to it.optString("to") })
+        assertEquals("k", last("resume").optString("zone"))
+        until("the card is gone") { card().visibility == View.GONE }
+        c.pause().stop().destroy()
+    }
+
+    @Test
+    fun theFavouritesPage() {
+        internet = true
+        connect()
+        onPhone = phone("stopped")
+        val c = Robolectric.buildActivity(MaActivity::class.java).setup()
+        val a = c.get()
+        until("the library") { a.says("Recently played") }
+        every(a.window.decorView).first { it is TextView && it.text == "Favourites" && it.isClickable }.performClick()
+        until("the page") { a.says("Heard lately, on every device") }
+        for (t in listOf("Favourite albums", "Your lists and favourite stations", "Evening", "Jazzy", "Favourite songs", "Blue in Green")) assertTrue(t, a.says(t))
+        assertEquals("marked", asked.last { it.optString("op") == "albums" }.optString("order"))
+        val s = connect()
+        away { s.favourite("magnus:album/7", false) }
+        assertEquals("album" to 7, last("favourite").let { it.optString("kind") to it.optInt("ref") })
+        val heard = away { s.marked() }.last().items
+        assertEquals(listOf(R.drawable.place_phone, 0), heard.map { it.sign })
+        c.pause().stop().destroy()
     }
 
     @Test

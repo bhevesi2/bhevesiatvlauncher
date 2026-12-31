@@ -158,9 +158,12 @@ class MaActivity : PanelActivity() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 120
     }
 
-    private val TABS = listOf("Home", "Albums", "Artists", "Lists", "Radio")
-    private val TYPES = listOf("", "album", "artist", "playlist", "radio")
-    private val ALBUMS = 1
+    /** The tabs and what each one lists; the favourites only where the system has them. */
+    private val tabs by lazy {
+        listOfNotNull("Home" to "", if (source?.hasMarks == true) "Favourites" to MARKED else null, "Albums" to "album", "Artists" to "artist", "Lists" to "playlist", "Radio" to "radio")
+    }
+    private val MARKED = "marked"
+    private val ALBUMS by lazy { tabs.indexOfFirst { it.second == "album" } }
     private val SIDE = Edge.SIDE
     /** Lines of covers kept above and below the cursor in a long grid. */
     private val FAR = 9
@@ -358,9 +361,9 @@ class MaActivity : PanelActivity() {
     private fun buildLibrary(): View {
         val head = PageHead(this, "Music", time = false)
         libraryHead = head
-        TABS.forEachIndexed { i, t ->
+        tabs.forEachIndexed { i, (t, type) ->
             // the radio with a scale is a page of its own
-            head.tab(t) { if (TYPES[i] == "radio" && source?.radio != null) openRadio() else showTab(i) }
+            head.tab(t) { if (type == "radio" && source?.radio != null) openRadio() else showTab(i) }
         }
         // not a tab: it opens a page of its own
         if (source?.hasMap == true) head.tab("Discover") { openDiscover() }
@@ -370,6 +373,13 @@ class MaActivity : PanelActivity() {
             listOfNotNull(
                 Lang.tr("Play on") + ": " + targetName.ifBlank { "–" } to { choosePlayer(null) },
                 if (source?.hasWish == true) "Wish" to { wish() } else null)
+        }
+        // whose favourites and history these are
+        if (source?.hasMarks == true) hu.otthon.launcher.kids.MagnusPeople.current(this, cfg.kids)?.let { who ->
+            head.addView(ImageView(this).apply {
+                setImageDrawable(hu.otthon.launcher.kids.MagnusPeople.avatar(context, who, cfg.kids))
+                contentDescription = who.name
+            }, LinearLayout.LayoutParams(dp(28f), dp(28f)).apply { leftMargin = dp(12f) })
         }
         val col = column(head)
         // the chosen album, artist or playlist, big: its name, what it is, its story
@@ -487,6 +497,9 @@ class MaActivity : PanelActivity() {
         libraryHead.mark(i)
         val g = ++gen
         val albums = i == ALBUMS
+        val type = tabs[i].second
+        // rows of covers, not one long grid
+        val rows = i == 0 || type == MARKED
         if (order.isEmpty()) order = Prefs.of(this).getString("music_order", null) ?: from.albumOrders.firstOrNull()?.first ?: ""
         val (what, how) = genre to order
         val knowGenres = genreLine.childCount > 0
@@ -497,7 +510,7 @@ class MaActivity : PanelActivity() {
         exec.execute {
             var why: Exception? = null
             val sections = try {
-                (if (i == 0) from.home() else listOf(if (albums) from.albumList(what, how, 0) else from.list(TYPES[i], 0))).filter { it.items.isNotEmpty() }
+                (if (i == 0) from.home() else if (rows) from.marked() else listOf(if (albums) from.albumList(what, how, 0) else from.list(type, 0))).filter { it.items.isNotEmpty() }
             } catch (e: Exception) {
                 why = e
                 null
@@ -511,9 +524,11 @@ class MaActivity : PanelActivity() {
                     sections == null -> showMessage(from.sorry(why))
                     sections.isEmpty() -> showMessage("Nothing here yet.")
                     albums -> showGrid(body, sections[0].items, pageWidth, 7, dp(12f), more = if (sections[0].more) ({ at -> from.albumList(what, how, at) }) else null)
-                    i == 0 -> showRows(body, sections)
-                    else -> showGrid(body, sections[0].items, pageWidth, 6, more = if (sections[0].more) ({ at -> from.list(TYPES[i], at) }) else null)
+                    rows -> showRows(body, sections)
+                    else -> showGrid(body, sections[0].items, pageWidth, 6, more = if (sections[0].more) ({ at -> from.list(type, at) }) else null)
                 }
+                // the hearts of the menus, read anew with their page
+                if (from.hasMarks && (favourites == null || type == MARKED)) away({ from.favourites() }) { got -> if (got != null && from === source) favourites = got }
                 heroItem = null
                 if (albums) { scroll.scrollTo(0, 0); return@post }
                 val first = sections?.firstOrNull()?.items?.firstOrNull()
@@ -629,6 +644,12 @@ class MaActivity : PanelActivity() {
             setImageDrawable(NameCover(item.name, round, resources.displayMetrics.density))
             val url = item.image ?: return
             tag = Runnable { picture(url, size) { b -> if (b != null && mine == turn) setImageBitmap(b) } }
+        }
+
+        private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: android.graphics.Canvas) {
+            super.onDraw(c)
+            if (item.sign != 0) hu.otthon.launcher.music.Signs.badge(c, this, item.sign, ink)
         }
     }
 
@@ -857,15 +878,31 @@ class MaActivity : PanelActivity() {
     }
 
     private fun menu(item: MusicItem) {
-        val options = listOf("Play now", "Play next", "Add to the queue", "Radio: more like this", "Play on another player…")
+        val from = source
+        // a heart for what can have one: an album of the library, a song
+        val marked = favourites?.takeIf { from?.hasMarks == true && (item.type == "track" || item.type == "album" && item.data?.has("album") == true) }?.let { item.uri in it }
+        val options = listOf("Play now", "Play next", "Add to the queue", "Radio: more like this", "Play on another player…") +
+            listOfNotNull(marked?.let { if (it) "Remove from the favourites" else "Add to the favourites" })
         Popup.menu(this, clean(item.name), options) { which ->
             when (which) {
+                5 -> mark(item, marked != true)
                 0 -> play(item, "replace", false)
                 1 -> play(item, "next", false)
                 2 -> play(item, "add", false)
                 3 -> play(item, "replace", true)
                 else -> choosePlayer { play(item, "replace", false) }
             }
+        }
+    }
+
+    /** The heart of an album or a song, for the Magnus apps as well; the open page of favourites follows. */
+    private fun mark(item: MusicItem, on: Boolean) {
+        val from = source ?: return
+        away({ try { from.favourite(item.uri, on); "" } catch (e: Exception) { from.sorry(e) } }) { why ->
+            if (why != "") { toast(why ?: "This did not work."); return@away }
+            favourites = favourites?.let { if (on) it + item.uri else it - item.uri }
+            toast(if (on) "Added to the favourites." else "Removed from the favourites.")
+            if (tab >= 0 && tabs[tab].second == MARKED && under.isEmpty()) { (libraryHead.openTab)?.requestFocus(); showTab(tab) }
         }
     }
 

@@ -215,6 +215,10 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("A card below the clock while music plays, with play and pause.")
             toggle("Continue card", cfg.continueCard) { on -> edit { Schema.continueCard.put(it, on) } }
             note("The film or series you began last, beside the Now playing card. OK plays it on, hold OK opens its page.")
+            if (MusicSystem.current(this, cfg) == MusicSystem.MAGNUS) {
+                toggle("Music from your phone", cfg.phoneCard) { on -> edit { Schema.phoneCard.put(it, on) } }
+                note("What you heard on your phone last, as a card. OK plays it on at the TV's player.")
+            }
             add(SegmentRow(this, "Tiles", listOf("Standard", "Live"), if (cfg.design == "live") 1 else 0) { i ->
                 ConfigStore.edit(this) { Schema.design.put(it, if (i == 1) "live" else "standard") }
                 cfg = Config.load(this)

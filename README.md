@@ -522,7 +522,7 @@ settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frame
 neutral by day, warmer at dawn, dusk and night): a control is filled with it (`Look.lit`, dark
 text), a picture gets a white frame and glow and grows 1.06×. An app's card glows in the app's own
 colour, a recommendation in the colour of its picture, without the frame. On the home screen the
-Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`).
+Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`). With Magnus there is a third one: what the listener heard on the phone (`PhoneCard`); OK moves it to the TV's player from the same second. The music screen's Favourites tab has the profile's favourite albums and songs, lists, stations and history.
 Colours follow the theme the profile has in the Magnus apps (`Skin`, the table in `core/BrioLook`): panels,
 buttons, switches, sliders and marks. The cursor's white, the app cards and the green of "all is well" do not
 change. Quick settings, the signal path, the AI DJ and the players open on glass (`Glass`): on a TV of the high
