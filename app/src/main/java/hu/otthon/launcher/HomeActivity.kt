@@ -57,6 +57,7 @@ import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.MusicInfo
 import hu.otthon.launcher.home.NowPlayingCard
+import hu.otthon.launcher.home.Opening
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.kids.Profile
@@ -120,6 +121,8 @@ class HomeActivity : Activity() {
     internal var swallowUp = -1
     internal lateinit var bottom: LinearLayout
     internal lateinit var rootView: FrameLayout
+    /** The start screen, while it is in front. */
+    private var opening: Opening? = null
 
     // the recommendation rows below the home screen, and the page that slides up to them
     internal lateinit var page: FrameLayout
@@ -380,6 +383,7 @@ class HomeActivity : Activity() {
         picker = ProfilePicker(this) { kids -> kidsCtl.pick(kids) }
         picker.visibility = View.GONE
         root.addView(picker, FrameLayout.LayoutParams(-1, -1))
+        opening = Opening.ifDue(this)?.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
 
         setContentView(root)
         // only now: the background, the rows and the kids' screen it looks at are all there
@@ -421,6 +425,11 @@ class HomeActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (handedOver) return super.dispatchKeyEvent(event)
+        // nothing under the start screen takes a button: the first one only ends it
+        opening?.let { o ->
+            opening = null
+            if (o.skip()) return true
+        }
         if (KeyLag.swallow(this, event)) return true
         if (picker.visibility == View.VISIBLE) {
             // a profile has to be chosen; Back does nothing here

@@ -130,6 +130,13 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
         return v
     }
 
+    /** The launcher's name and mark, on its own settings. */
+    fun brand() {
+        val logo = act.getDrawable(R.drawable.brand_logo)!!
+        val h = act.dp(28f)
+        add(ImageView(act).apply { setImageDrawable(logo) }, h * logo.intrinsicWidth / logo.intrinsicHeight, h)
+    }
+
     fun search(onClick: () -> Unit) = tool(0, R.drawable.ic_search, "Search", onClick)
     fun filter(onClick: () -> Unit) = tool(1, R.drawable.ic_filter, "Filter", onClick)
 

@@ -360,7 +360,7 @@ object Lang {
         "The server made no key" to "A szerver nem adott kulcsot",
         "The photos on the home server (Immich): browsing, slideshows, the TV's screensaver and \"On this day\"." to "A fotók az otthoni szerveren (Immich): böngészés, diavetítés, a TV képernyővédője és „Ezen a napon”.",
         "Shows once the photo server is connected (Settings › Photos)" to "Akkor jelenik meg, ha a fotószerver csatlakoztatva van (Beállítások › Fotók)",
-        "Photos (Otthon launcher)" to "Fotók (Otthon launcher)",
+        "Photos (Magnus Atrium)" to "Fotók (Magnus Atrium)",
         "The launcher stopped last time" to "A launcher legutóbb leállt",
         "Launcher log" to "Launcher napló",
         "Partly cloudy" to "Részben felhős",
