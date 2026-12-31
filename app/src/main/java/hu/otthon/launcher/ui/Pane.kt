@@ -20,9 +20,12 @@ class Pane(private val picture: () -> View?, private val key: () -> Any?) {
     private var gen = 0
 
     companion object {
+        /** How dark the plain glass is, without a picture. */
+        const val DARK = 0x85
+
         /** What the control [v] is made of: a piece of its screen's pane, or plain dark glass. */
         fun of(v: View, radius: Float): Drawable =
-            (v.context as? HasPane)?.pane?.under(v, radius) ?: Look.surface(v.context, radius)
+            (v.context as? HasPane)?.pane?.under(v, radius) ?: rounded(Look.SURFACE_SOLID and 0xFFFFFF or (DARK shl 24), radius)
     }
 
     private fun under(v: View, radius: Float): Drawable? {

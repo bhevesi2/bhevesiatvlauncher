@@ -33,9 +33,9 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
     private var shownPicture: String? = null
 
     fun addTo(row: LinearLayout, place: LinearLayout.LayoutParams) = guard {
-        name = h.label("Continue", 12f, C.TEXT2)
+        name = h.label("Continue", 12f, C.TEXT)
         title = h.label("", 14f, C.TEXT, bold = true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(2f), 0, 0) }
-        rest = h.label("", 12f, C.TEXT2).apply { maxLines = 1; setPadding(0, h.dp(1f), 0, 0) }
+        rest = h.label("", 12f, C.TEXT).apply { maxLines = 1; setPadding(0, h.dp(1f), 0, 0) }
         picture = ImageView(h).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(0xFF2A2D38.toInt(), h.dp(5f).toFloat())
