@@ -650,7 +650,7 @@ object Lang {
         "TV settings" to "TV beállításai",
         "The TV's own home screen" to "A TV saját kezdőképernyője",
         "Kids' apps" to "A gyerekek appjai",
-        "This page could not be shown. The error is in the launcher's log (hold OK on the gear button)." to "Ezt az oldalt nem sikerült megjeleníteni. A hiba a launcher naplójában van (tartsd lenyomva az OK-t a fogaskerék gombon).",
+        "This page could not be shown. The error is in System and about › Error log." to "Ezt az oldalt nem sikerült megjeleníteni. A hiba itt olvasható: Rendszer és névjegy › Hibanapló.",
         "In every app" to "Minden appban",
         "In every app only buttons with an action are taken over; the others keep working, e.g. for teletext." to "Minden appban csak a művelettel rendelkező gombokat veszi át; a többi működik tovább, pl. teletexthez.",
         "Infrared transmitter that reaches the amplifier" to "Az erősítőt elérő infravörös adó",

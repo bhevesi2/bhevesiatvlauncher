@@ -27,6 +27,7 @@ import hu.otthon.launcher.apps.Apps
 import hu.otthon.launcher.scenery.Backdrop
 import hu.otthon.launcher.scenery.Backgrounds
 import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.ui.BrandMark
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.tv.ColorKeys
@@ -51,6 +52,7 @@ import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.home.LiveTile
 import hu.otthon.launcher.tv.LocalAdb
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.OpenButton
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Motion
@@ -426,7 +428,7 @@ class HomeActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (handedOver) return super.dispatchKeyEvent(event)
         // nothing under the start screen takes a button: the first one only ends it
-        opening?.let { o ->
+        if (event.action == KeyEvent.ACTION_DOWN) opening?.let { o ->
             opening = null
             if (o.skip()) return true
         }
@@ -603,8 +605,12 @@ class HomeActivity : Activity() {
             HomeSlots.TODAY -> if (!cfg.haEnabled) null
                 else ib(R.drawable.ic_today, "Today", top, id) { open(TodayActivity::class.java) }
             // the quick settings (the launcher's settings are one row inside them)
-            HomeSlots.QUICK -> ib(R.drawable.ic_gear, "Quick settings", top, id) { QuickPanel.show(this) }.also { g ->
+            HomeSlots.QUICK -> ib(R.drawable.ic_atrium, "Quick settings", top, id) { QuickPanel.show(this) }.also { g ->
                 gearButton = g
+                when (g) {
+                    is ImageView -> g.setImageDrawable(BrandMark(this))
+                    is OpenButton -> g.icon(BrandMark(this))
+                }
             }
             // the status capsule; with nothing in it, the dashboard's way in takes its place
             HomeSlots.STATUS -> when {

@@ -55,6 +55,9 @@ open class OpenButton(ctx: Context, icon: Int, name: String, private val glow: B
         }
     }
 
+    /** A drawn icon in place of the one from the resources; it is coloured the same way. */
+    fun icon(d: android.graphics.drawable.Drawable) = picture.setImageDrawable(d)
+
     /** The icon's own colour while the cursor is elsewhere: what it stands for is on. */
     private var mark: Int? = null
 
