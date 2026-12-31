@@ -7,13 +7,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.view.View
 import hu.otthon.launcher.base.LowRam
@@ -189,9 +186,10 @@ internal fun landOf(s: Station): String = if (s.code.length == 2) landOf(s.code)
 internal fun landOf(code: String): String = java.util.Locale("", code).getDisplayCountry(hu.otthon.launcher.core.Lang.locale)
 
 /**
- * The radio as a receiver of the late seventies: a front of brushed aluminium, a scale lit
- * warmly from behind, and under it a tuning meter, a display of amber points, two keys and a
- * toggle switch; below, keys of metal for the favourites. Left and right turn to the next
+ * The radio as a receiver of the late seventies: a front of brushed aluminium in a case of
+ * walnut, behind glass a scale lit warmly from below, and under it a tuning meter, a display of
+ * amber points, two keys and a toggle switch; below, keys of metal for the favourites. What
+ * stands still is drawn once ([RadioBaked]), the moving parts are pictures ([RadioParts]). Left and right turn to the next
  * station, OK plays it, down leads to the panel and then to the favourites.
  */
 internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : StationsView(ctx, logos) {
@@ -231,31 +229,32 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     // the set's places on this screen
     private val glass = RectF()
     private val set = RectF()
-    private val edge = android.graphics.Path()
     private var logo = 1f
     private var high = 1f
     private val meter = RectF()
     private val display = RectF()
+    private val badge = RectF()
     private val info = RectF()
     private val like = RectF()
     private val toggle = RectF()
-    private var cap: Shader? = null
-    private var capDown: Shader? = null
-    private var nut: Shader? = null
-    private var bat: Shader? = null
-    private val hexagon = android.graphics.Path()
-    private val stick = android.graphics.Path()
     private val points = Points()
-    private var metal: Shader? = null
-    private var shine: Shader? = null
-    private var lamps: Shader? = null
-    private var shade: Shader? = null
-    private var dial: Shader? = null
-    private var keyMetal: Shader? = null
-    private var screw: Shader? = null
-    private var rim: Shader? = null
-    private var turned: Shader? = null
-    private val grain = BitmapShader(GRAIN, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    private var needle: Shader? = null
+    private var glow: Shader? = null
+    private var slide: Shader? = null
+    private var skirt: Shader? = null
+    private var hollow: Shader? = null
+    private var brim: Shader? = null
+    private var frame: Shader? = null
+    private var unlit: Shader? = null
+    private var lit: Shader? = null
+
+    private var parts: RadioParts? = null
+    private var baked: RadioBaked? = null
+    private var plan: RadioPlan? = null
+    /** Counts what was asked to be drawn: only the last one is wanted. */
+    @Volatile private var turnOf = 0
+    /** Until the pictures are ready the front is drawn plainly. */
+    private var plain = RadioFront(d, null)
 
     override val station: Station? get() = if (key >= 0) keys.getOrNull(key) else strip.spots.getOrNull(here)?.station
 
@@ -346,49 +345,67 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = layOut()
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (baked == null) bake()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        turnOf++
+        baked = null
+        parts = null
+        plain = RadioFront(d, null)
+    }
+
+    /** The front is drawn off the screen's thread. */
+    private fun bake() {
+        baked = null
+        val at = plan ?: return
+        val mine = ++turnOf
+        val had = parts
+        kotlin.concurrent.thread(name = "radio-front") {
+            val all = had ?: RadioParts(context)
+            // two at once would need twice the memory
+            val done = synchronized(BAKING) { if (mine != turnOf) null else try { RadioBaked(d, all, at) } catch (e: OutOfMemoryError) { null } }
+            post {
+                if (!isAttachedToWindow) return@post
+                if (parts == null) { parts = all; plain = RadioFront(d, all) }
+                if (mine == turnOf) baked = done
+                invalidate()
+            }
+        }
+    }
+
     private fun layOut() {
         if (width == 0) return
         val low = if (keys.isEmpty()) 40 * d else 116 * d
         set.set(Edge.SIDE * d, 76 * d, width - Edge.SIDE * d, height - low)
-        glass.set(set.left + 20 * d, set.top + 18 * d, set.right - 20 * d, set.bottom - 106 * d)
+        glass.set(set.left + 14 * d, set.top + 14 * d, set.right - 14 * d, set.bottom - 104 * d)
         val mid = (glass.bottom + set.bottom) / 2
-        meter.set(glass.left, mid - 39 * d, glass.left + 112 * d, mid + 39 * d)
-        toggle.set(set.right - 178 * d, meter.top, set.right - 116 * d, meter.bottom)
-        val right = if (airs) toggle.left - 8 * d else set.right - 120 * d
+        meter.set(set.left + 18 * d, mid - 38 * d, set.left + 126 * d, mid + 38 * d)
+        badge.set(set.left + 140 * d, meter.top, set.left + 216 * d, meter.bottom)
+        toggle.set(set.right - 160 * d, meter.top, set.right - 110 * d, meter.bottom)
+        val right = if (airs) set.right - 170 * d else set.right - 114 * d
         like.set(right - 44 * d, mid - 17 * d, right, mid + 27 * d)
         info.set(like)
-        info.offset(-52 * d, 0f)
-        display.set(meter.right + 106 * d, meter.top, info.left - 16 * d, meter.bottom)
-        edge.rewind()
-        edge.addRoundRect(glass, 4 * d, 4 * d, android.graphics.Path.Direction.CW)
-        high = (glass.height() * .665f - 14 * d) / 3
+        info.offset(-54 * d, 0f)
+        display.set(set.left + 230 * d, meter.top, info.left - 16 * d, meter.bottom)
+        high = (glass.height() * .665f - 20 * d) / 3
         logo = minOf(high - 9 * d, 46 * d)
-        fun down(a: Float, b: Float, vararg c: Int) = LinearGradient(0f, a, 0f, b, c, null, Shader.TileMode.CLAMP)
-        metal = down(set.top, set.bottom, 0xFFE2E4E5.toInt(), 0xFFC3C7CA.toInt(), 0xFFABB0B4.toInt())
-        // the grain lies along, so the light stands across it
-        shine = LinearGradient(set.left, 0f, set.right, 0f, intArrayOf(0x26000000, 0x40FFFFFF, 0x00FFFFFF, 0x1A000000, 0x4DFFFFFF, 0x2E000000),
-            floatArrayOf(0f, .16f, .34f, .58f, .78f, 1f), Shader.TileMode.CLAMP)
-        // the scale and the meter have the same light behind them
-        val lit = intArrayOf(0xFFFFF0C2.toInt(), 0xFFF7C76C.toInt(), 0xFFB06A1E.toInt())
-        lamps = RadialGradient(glass.centerX(), glass.top + glass.height() * .95f, max(glass.width() * .72f, glass.height() * 1.15f), lit, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        shade = LinearGradient(0f, glass.top, 0f, glass.bottom, intArrayOf(0x40000000, 0, 0, 0x33000000), floatArrayOf(0f, .12f, .9f, 1f), Shader.TileMode.CLAMP)
-        dial = RadialGradient(meter.centerX(), meter.top + meter.height() * .95f, meter.width() * .72f,
-            lit, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        keyMetal = down(0f, 58 * d, 0xFFE2E4E5.toInt(), 0xFFC3C7CA.toInt(), 0xFFABB0B4.toInt())
-        screw = LinearGradient(-4 * d, -4 * d, 4 * d, 4 * d, 0xFFF2F3F4.toInt(), 0xFF8D9398.toInt(), Shader.TileMode.CLAMP)
-        rim = LinearGradient(-KNOB * d, -KNOB * d, KNOB * d, KNOB * d, 0xFFD5D8DA.toInt(), 0xFF6C7276.toInt(), Shader.TileMode.CLAMP)
-        val light = intArrayOf(0xFFF6F7F7.toInt(), 0xFFA6ABAF.toInt(), 0xFFDDE0E1.toInt(), 0xFF979DA1.toInt())
-        turned = SweepGradient(0f, 0f, light + light + light[0], null)
-        cap = down(0f, 44 * d, 0xFFFAFBFB.toInt(), 0xFFC6CBCE.toInt(), 0xFFA0A6AA.toInt())
-        capDown = down(0f, 44 * d, 0xFF9DA3A7.toInt(), 0xFFC9CDD0.toInt())
-        nut = LinearGradient(-NUT * d, -NUT * d, NUT * d, NUT * d, 0xFFF7F8F8.toInt(), 0xFF8B9196.toInt(), Shader.TileMode.CLAMP)
-        bat = LinearGradient(-BALL * d, 0f, BALL * d, 0f, intArrayOf(0xFF7B8287.toInt(), 0xFFFDFDFD.toInt(), 0xFFC3C8CB.toInt(), 0xFF5B6267.toInt()), floatArrayOf(0f, .3f, .55f, 1f), Shader.TileMode.CLAMP)
-        hexagon.rewind()
-        for (i in 0..5) {
-            val a = i * PI.toFloat() / 3
-            if (i == 0) hexagon.moveTo(cos(a) * NUT * d, sin(a) * NUT * d) else hexagon.lineTo(cos(a) * NUT * d, sin(a) * NUT * d)
-        }
-        hexagon.close()
+        // these are drawn with their own place moved to the origin
+        needle = RadioFront.along(-1.6f * d, 1.6f * d, 0f to 0xFF9E1604, .35f to 0xFFFF6A45, .6f to 0xFFE22D0F, 1f to 0xFF8E1202)
+        glow = RadioFront.along(-11 * d, 11 * d, 0f to 0x00FF3A14L, .5f to 0x59FF3A14L, 1f to 0x00FF3A14L)
+        slide = RadioFront.down(d, 11 * d, 0f to 0xFFF4F5F5, .5f to 0xFFA2A8AC, 1f to 0xFF70767A)
+        skirt = RadioFront.down(50 * d, 64 * d, 0f to 0xFF7C8286, 1f to 0xFF3B4043)
+        val q = KNOB * .092f * d
+        brim = RadioFront.down(-q, q, 0f to 0xFF6E7478, 1f to 0xFFFFFFFF)
+        hollow = RadioFront.down(-q, q, 0f to 0xFF3A3F43, .5f to 0xFF9BA1A5, 1f to 0xFFE6E8E9)
+        frame = RadioFront.down(-d, 5 * d, 0f to 0xFF50565A, 1f to 0xFFFFFFFF)
+        unlit = RadioFront.down(0f, 4 * d, 0f to 0xFF2A0C07, 1f to 0xFF6B2416)
+        lit = RadioFront.down(0f, 4 * d, 0f to 0xFFFFC79A, 1f to 0xFFFF5A30)
+        plan = RadioPlan(RectF(set), RectF(glass), RectF(meter), RectF(badge), RectF(display), (set.width() - 30 * d) / 6)
+        if (isAttachedToWindow) bake()
         measureNames()
     }
 
@@ -412,21 +429,20 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val tuned = if (s == null) 0f else (1 - abs(s.x - at) / 34).coerceIn(0f, 1f)
         var moves = at != goal
 
-        // the front
-        p.color = 0x66000000
-        box.set(set.left + 2 * d, set.top + 5 * d, set.right - 2 * d, set.bottom + 6 * d)
-        c.drawRoundRect(box, 7 * d, 7 * d, p)
-        p.color = Color.WHITE
-        for (s1 in listOf(metal, grain, shine)) { p.shader = s1; c.drawRoundRect(set, 6 * d, 6 * d, p) }
-        p.shader = null
-        p.color = 0xD9FFFFFF.toInt()
-        c.drawRect(set.left + 5 * d, set.top, set.right - 5 * d, set.top + 1.5f * d, p)
-        p.color = 0x59000000
-        c.drawRect(set.left + 5 * d, set.bottom - 1.5f * d, set.right - 5 * d, set.bottom, p)
-        for (i in 0 until 4) screw(c, if (i % 2 == 0) set.left + 10 * d else set.right - 10 * d, if (i < 2) set.top + 10 * d else set.bottom - 10 * d, .5f + i * 1.1f)
-        sunk(c, glass)
+        val done = baked
+        if (done != null) { p.color = Color.WHITE; c.drawBitmap(done.cabinet, done.x, done.y, p) } else plan?.let { plain.cabinet(c, it) }
         glass(c, tuned)
-        if (isFocused && key < 0 && part < 0) chosen(c, glass.left - 3 * d, glass.top - 3 * d, glass.right + 3 * d, glass.bottom + 3 * d)
+        if (isFocused && key < 0 && part < 0) {
+            line.color = INK
+            line.strokeWidth = 6 * d
+            box.set(glass)
+            box.inset(3 * d, 3 * d)
+            c.drawRoundRect(box, 4 * d, 4 * d, line)
+            line.color = Color.WHITE
+            line.strokeWidth = 4 * d
+            box.inset(-d, -d)
+            c.drawRoundRect(box, 4 * d, 4 * d, line)
+        }
 
         moves = under(c, tuned, dt) || moves
         if (keys.isNotEmpty()) moves = keysRow(c, h, dt) || moves
@@ -459,17 +475,26 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val top = glass.top
         val mid = glass.centerX()
         c.save()
-        c.clipPath(edge)
-        p.color = Color.WHITE
-        p.shader = lamps
-        c.drawRect(glass, p)
-        p.shader = null
-        light(c, mid, top + glass.height() * .6f, 210 * d, 0xFFFFF8DE.toInt(), .25f + .35f * tuned)
-        // the needle, under the writing
+        c.clipRect(glass)
+        light(c, mid, top + glass.height() * .7f, 260 * d, 0xFFFFF8DE.toInt(), .25f + .35f * tuned)
+        // the needle, under the writing: it hangs from a slide in the slot, and stands before the sheet, so its shadow lies beside it
         val foot = glass.bottom - 30 * d
-        for (i in 3 downTo 1) { p.color = 0x1AD9290E; c.drawRect(mid - (1.5f + 3 * i) * d, top + 6 * d, mid + (1.5f + 3 * i) * d, foot, p) }
-        p.color = 0xFFD9290E.toInt()
-        c.drawRect(mid - 1.5f * d, top + 6 * d, mid + 1.5f * d, foot, p)
+        c.save()
+        c.translate(mid, top)
+        val long = foot - top
+        p.color = 0x14000000
+        for (i in 0..3) c.drawRect((2.6f + i) * d, 5 * d, (5.2f + i) * d, long + 3 * d, p)
+        fun shaded(s: Shader?, l: Float, t: Float, r: Float, b: Float, round: Float = 0f) { p.color = Color.BLACK; p.shader = s; c.drawRoundRect(l, t, r, b, round, round, p); p.shader = null }
+        shaded(glow, -11 * d, 5 * d, 11 * d, long)
+        shaded(needle, -1.6f * d, 5 * d, 1.6f * d, long)
+        p.color = 0x4D000000
+        c.drawRoundRect(-12 * d, 2.5f * d, 14 * d, 12.5f * d, 2 * d, 2 * d, p)
+        shaded(slide, -13 * d, d, 13 * d, 11 * d, 2 * d)
+        for (i in -2..2) {
+            p.color = 0x99000000.toInt(); c.drawRect(i * 3.4f * d, 3.5f * d, (i * 3.4f + .8f) * d, 8.5f * d, p)
+            p.color = 0x99FFFFFF.toInt(); c.drawRect((i * 3.4f + .8f) * d, 3.5f * d, (i * 3.4f + 1.4f) * d, 8.5f * d, p)
+        }
+        c.restore()
 
         val y = top + glass.height() * .665f
         if (strip.air) frequencies(c, mid, y) else places(c, mid, y)
@@ -487,11 +512,22 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
             val b = bx(at)
             c.drawRect(b - 1.5f * d, glass.bottom - 18 * d, b + 1.5f * d, glass.bottom - 3 * d, p)
         }
-        p.color = Color.WHITE
-        p.shader = shade
-        c.drawRect(glass, p)
-        p.shader = null
+        pane(c, baked?.scale, glass.left, glass.top, glass.width(), glass.height()) { w, h -> plain.pane(c, w, h, .13f, 18f) }
         if (note.isNotEmpty()) write(c, tr(note), mid, glass.centerY(), 17 * d, INK, align = Paint.Align.CENTER, wide = glass.width() - 60 * d)
+        c.restore()
+    }
+
+    /** The glass over a window; [plainly]: how it is drawn while its picture is not ready. */
+    private inline fun pane(c: Canvas, b: Bitmap?, x: Float, y: Float, w: Float, h: Float, plainly: (Float, Float) -> Unit) {
+        if (b != null) {
+            p.color = Color.WHITE
+            box.set(x, y, x + w, y + h)
+            c.drawBitmap(b, null, box, p)
+            return
+        }
+        c.save()
+        c.translate(x, y)
+        plainly(w, h)
         c.restore()
     }
 
@@ -581,6 +617,12 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         c.drawLine(x, foot + 2 * d, x, y, line)
         p.color = if (on) INK else alpha(INK, a)
         c.drawCircle(x, y, (if (on) 5.5f else 3.5f) * d, p)
+        // it stands a little before the sheet
+        if (!LowRam.lite) for (k in 1..3) {
+            p.color = alpha(Color.BLACK, .1f * a)
+            box.set(left - k * .5f * d, top + (1 + k * .8f) * d, left + (if (on) all + 8 * d else side) + k * .5f * d, top + (1 + k * 1.1f) * d + side + if (on) 5 * d else 0f)
+            c.drawRoundRect(box, side * .17f, side * .17f, p)
+        }
         if (on) {
             p.color = 0xFF1C1006.toInt()
             box.set(left - 6 * d, top - 5 * d, left + all + 8 * d, foot + 5 * d)
@@ -594,7 +636,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
     /** True: something on it is still moving. */
     private fun under(c: Canvas, tuned: Float, dt: Float): Boolean {
         meter(c, tuned)
-        knob(c, set.right - 62 * d, meter.centerY() - 1.5f * d)
+        knob(c, set.right - 60 * d, meter.centerY())
         val s = station
         var moves = if (airs) switch(c, dt) else false
         val liked = s != null && s.url in kept
@@ -604,13 +646,17 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val down = android.os.SystemClock.uptimeMillis() - pressed < 160
         push(c, info, part == INFO, down, s != null, false)
         push(c, like, part == HEART_KEY, down, s != null, liked)
-        sunk(c, display)
         val spot = strip.spots.getOrNull(here)
         val x = display.left + 14 * d
         val room = display.width() - 28 * d
         points.dark(c, x, display.top + 6 * d, room)
-        val name = (if (key >= 0) s?.name else spot?.name) ?: return moves || down
-        plaque(c, name, if (key >= 0) s?.icon ?: "" else spot?.icon ?: "", meter.right + 14 * d, meter.top, meter.height())
+        fun glazed() {
+            pane(c, baked?.logo, badge.left + 3 * d, badge.top + 3 * d, badge.width() - 6 * d, badge.height() - 6 * d) { w, h -> plain.pane(c, w, h, .10f, 5f) }
+            pane(c, baked?.display, display.left + 3 * d, display.top + 3 * d, display.width() - 6 * d, display.height() - 6 * d) { w, h -> plain.pane(c, w, h, .09f, 8f) }
+        }
+        val name = (if (key >= 0) s?.name else spot?.name) 
+        if (name == null) { glazed(); return moves || down }
+        plaque(c, name, if (key >= 0) s?.icon ?: "" else spot?.icon ?: "", badge.left + 3 * d, badge.top + 3 * d, badge.width() - 6 * d)
         val now = if (s == null) "" else if (live == s.url) song.ifEmpty { tr("Now playing") } else if (opening == s.url) tr("Opening…") else ""
         moves = points.lit(c, name, x, display.top + 6 * d, room) || moves
         // without the third line the second stands in the middle of its place
@@ -620,6 +666,7 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         write(c, (if (s == null) listOf(place, tr("Its stream on the internet is not known.")) else listOf(place, about(s))).filter { it.isNotEmpty() }.joinToString("  ·  "),
             x, y + 52 * d, 13 * d, 0xFFE6CFA4.toInt(), wide = room)
         write(c, now, x, y + 70 * d, 13.5f * d, 0xFFFFF3DC.toInt(), wide = room)
+        glazed()
         return moves || down
     }
 
@@ -629,23 +676,14 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val heart = at === like
         c.save()
         c.translate(at.left, at.top)
-        if (heart) {
-            if (lamp > 0) light(c, 22 * d, -8 * d, 13 * d, 0xFFFF5A2A.toInt(), .75f * lamp)
-            box.set(14 * d, -10.5f * d, 30 * d, -5.5f * d)
-            p.color = 0xFF4A1A12.toInt(); c.drawRoundRect(box, 2 * d, 2 * d, p)
-            p.color = alpha(0xFFFF6A38.toInt(), lamp); c.drawRoundRect(box, 2 * d, 2 * d, p)
+        if (heart) lamp(c, 15 * d, -14 * d, 14 * d, lamp)
+        if (!RadioFront.piece(c, p, parts?.key, if (down) 1 else 0, 0, 22 * d, 22 * d, 44 * d * 2.9f / 2.1f)) {
+            box.set(0f, 0f, 44 * d, 44 * d)
+            p.color = 0xFF0A0A0B.toInt(); c.drawRoundRect(box, 5 * d, 5 * d, p)
+            box.inset(2 * d, 2 * d)
+            p.color = 0xFFC9CDD0.toInt(); c.drawRoundRect(box, 4 * d, 4 * d, p)
         }
-        box.set(0f, d, 44 * d, 45 * d)
-        p.color = 0x80FFFFFF.toInt(); c.drawRoundRect(box, 5 * d, 5 * d, p)
-        box.offset(0f, -d)
-        p.color = 0xFF2C3134.toInt(); c.drawRoundRect(box, 5 * d, 5 * d, p)
-        val sink = if (down) 1.5f * d else 0f
-        box.set(2 * d, 2 * d + sink, 42 * d, 40.5f * d + sink)
-        p.color = Color.WHITE
-        p.shader = if (down) capDown else cap
-        c.drawRoundRect(box, 4 * d, 4 * d, p)
-        p.shader = null
-        c.translate(22 * d, 21.2f * d + sink)
+        c.translate(22 * d, 22 * d + if (down) .7f * d else 0f)
         val ink = if (!works) 0x5923282C else if (liked) 0xFFB3260C.toInt() else ENGRAVED
         line.color = ink
         if (heart) {
@@ -665,6 +703,26 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         if (on && isFocused) chosen(c, at.left - 3 * d, at.top - 3 * d, at.right + 3 * d, at.bottom + 3 * d)
     }
 
+    /** A small lamp behind red glass in a frame of metal; [on]: how bright. */
+    private fun lamp(c: Canvas, x: Float, y: Float, w: Float, on: Float) {
+        val h = 4 * d
+        c.save()
+        c.translate(x, y)
+        fun bar(out: Float, shader: Shader?, color: Int) {
+            p.color = color
+            p.shader = shader
+            c.drawRoundRect(-out, -out, w + out, h + out, h / 2 + out, h / 2 + out, p)
+            p.shader = null
+        }
+        if (on > 0) for (g in 4 downTo 1) bar(g * 2 * d, null, alpha(0xFFFF4A26.toInt(), .13f * on))
+        bar(d, frame, Color.BLACK)
+        bar(0f, unlit, Color.BLACK)
+        if (on > 0) bar(0f, lit, alpha(Color.BLACK, on))
+        p.color = alpha(Color.WHITE, .22f + .28f * on)
+        c.drawRoundRect(w * .16f, h * .14f, w * .84f, h * .38f, h * .12f, h * .12f, p)
+        c.restore()
+    }
+
     /** The toggle switch between the air and the internet; true: the lever is on its way. */
     private fun switch(c: Canvas, dt: Float): Boolean {
         val to = if (fm) -1f else 1f
@@ -679,33 +737,16 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         val moves = abs(to - lever) > .005f || abs(speed) > .05f
         if (!moves) { lever = to; speed = 0f }
         val x = toggle.centerX()
-        write(c, "FM", x, toggle.top + 11 * d, 12.5f * d, ENGRAVED, if (fm) 1f else .62f, if (fm) strong else print, Paint.Align.CENTER)
-        write(c, "Internet", x, toggle.bottom - 3 * d, 12.5f * d, ENGRAVED, if (fm) .62f else 1f, if (fm) print else strong, Paint.Align.CENTER)
-        c.save()
-        c.translate(x, toggle.centerY() - .5f * d)
-        p.color = 0x4D000000; c.drawCircle(0f, 1.5f * d, (NUT + 1.5f) * d, p)
-        p.color = Color.WHITE
-        p.shader = nut
-        c.drawPath(hexagon, p)
-        p.shader = null
-        p.color = 0xFF4A5054.toInt(); c.drawCircle(0f, 0f, NUT * .66f * d, p)
-        p.color = 0xFF15181A.toInt(); c.drawCircle(0f, 0f, NUT * .58f * d, p)
-        val end = lever * 14 * d
-        stick.rewind()
-        stick.moveTo(-3 * d, 0f); stick.lineTo(-BALL * d, end); stick.lineTo(BALL * d, end); stick.lineTo(3 * d, 0f)
-        stick.close()
-        fun bat() { c.drawPath(stick, p); c.drawCircle(0f, end, BALL * d, p); c.drawCircle(0f, 0f, 3 * d, p) }
-        c.save()
-        c.translate(1.5f * d, 3 * d)
-        p.color = 0x47000000; bat()
-        c.restore()
-        p.color = Color.WHITE
-        p.shader = bat
-        bat()
-        p.shader = null
-        p.color = 0xBFFFFFFF.toInt(); c.drawCircle(-BALL * .32f * d, end, BALL * .3f * d, p)
-        c.restore()
-        if (part == SWITCH && isFocused) chosen(c, toggle.left - d, toggle.top - 4 * d, toggle.right + d, toggle.bottom + 4 * d)
+        write(c, "FM", x, toggle.top + 10 * d, 12 * d, ENGRAVED, if (fm) 1f else .62f, if (fm) strong else print, Paint.Align.CENTER)
+        write(c, "Internet", x, toggle.bottom - 2 * d, 12 * d, ENGRAVED, if (fm) .62f else 1f, if (fm) print else strong, Paint.Align.CENTER)
+        // at its ends the bat lies, in between it points at whoever looks
+        val y = toggle.centerY() - d
+        val r = 15 * d
+        if (!RadioFront.piece(c, p, parts?.lever, ((lever.coerceIn(-1f, 1f) + 1) * 4).roundToInt(), 0, x, y, r * 2 * 1.5f / .86f)) {
+            p.color = 0xFF8B9196.toInt(); c.drawCircle(x, y, r, p)
+            p.color = 0xFFF2F3F4.toInt(); c.drawCircle(x, y + lever * r * .8f, r * .4f, p)
+        }
+        if (part == SWITCH && isFocused) chosen(c, toggle.left - 4 * d, toggle.top - 4 * d, toggle.right + 4 * d, toggle.bottom + 4 * d)
         return moves
     }
 
@@ -790,116 +831,72 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         }
     }
 
-    /** A window of black glass let into the metal. */
-    private fun sunk(c: Canvas, r: RectF) {
-        val e = 3 * d
-        box.set(r.left - e, r.top - e + 1.5f * d, r.right + e, r.bottom + e + 1.5f * d)
-        p.color = 0xB3FFFFFF.toInt(); c.drawRoundRect(box, 6 * d, 6 * d, p)
-        box.offset(0f, -1.5f * d)
-        p.color = 0xFF5E6468.toInt(); c.drawRoundRect(box, 6 * d, 6 * d, p)
-        box.inset(1.5f * d, 1.5f * d)
-        p.color = 0xFF0E0A07.toInt(); c.drawRoundRect(box, 5 * d, 5 * d, p)
-    }
-
-    /** Where the cursor is: orange, for white is lost on the metal. */
+    /** Where the cursor is: white, with a dark edge so that it is not lost on the metal. */
     private fun chosen(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
-        line.color = AMBER
-        line.strokeWidth = 3.5f * d
+        line.color = 0xFF101214.toInt()
+        line.strokeWidth = 6 * d
         box.set(l, t, r, b)
-        c.drawRoundRect(box, 6 * d, 6 * d, line)
-    }
-
-    private fun screw(c: Canvas, x: Float, y: Float, a: Float) {
-        c.save()
-        c.translate(x, y)
-        p.color = 0xFF6B7176.toInt(); c.drawCircle(0f, 0f, 5 * d, p)
-        p.color = Color.WHITE
-        p.shader = screw
-        c.drawCircle(0f, 0f, 4 * d, p)
-        p.shader = null
-        line.color = 0xFF3B4145.toInt()
-        line.strokeWidth = 1.3f * d
-        val dx = cos(a) * 3.1f * d
-        val dy = sin(a) * 3.1f * d
-        c.drawLine(-dx, -dy, dx, dy, line)
-        c.restore()
+        c.drawRoundRect(box, 7 * d, 7 * d, line)
+        line.color = Color.WHITE
+        line.strokeWidth = 3 * d
+        box.inset(-d, -d)
+        c.drawRoundRect(box, 8 * d, 8 * d, line)
     }
 
     /** Its needle stands in the middle on a station, and leans to the side where the station is; then the lamp is lit too. */
     private fun meter(c: Canvas, tuned: Float) {
-        sunk(c, meter)
-        c.save()
-        c.clipRect(meter)
-        p.color = Color.WHITE
-        p.shader = dial
-        c.drawRect(meter, p)
-        p.shader = null
-        val w = meter.width()
-        val h = meter.height()
+        val l = meter.left + 3 * d
+        val t = meter.top + 3 * d
+        val w = meter.width() - 6 * d
+        val h = meter.height() - 6 * d
+        val u = meter.height() / 92
         val x = meter.centerX()
-        val y = meter.top + h * 1.12f
-        val r = h * .84f
-        fun ray(k: Float, from: Float, to: Float, shift: Float = 0f) {
-            val a = (k * 42 - 90) * PI.toFloat() / 180
-            c.drawLine(x + cos(a) * from + shift, y + sin(a) * from + shift / 2, x + cos(a) * to + shift, y + sin(a) * to + shift / 2, line)
-        }
-        for (i in -5..5) {
-            line.color = if (i == 0) 0xFFB3260C.toInt() else 0xFF2A1606.toInt()
-            line.strokeWidth = (if (i == 0) 2.4f else 1.3f) * d
-            ray(i / 5f, r, r + (if (i % 5 == 0) 7.5f else 4.5f) * d)
-        }
-        line.color = 0xFF2A1606.toInt()
-        line.strokeWidth = 1.2f * d
-        box.set(x - r, y - r, x + r, y + r)
-        c.drawArc(box, -132f, 84f, false, line)
+        val y = meter.top + meter.height() * 1.08f
+        val from = meter.height() * .1f
+        val to = meter.height() * .80f + 7 * u
+        c.save()
+        c.clipRect(l, t, l + w, t + h)
         // while the station is heard the needle trembles a little
         val sound = if (live != null && live == strip.spots.getOrNull(here)?.station?.url && tuned > .9f) .025f * sin(time * 5.9f) * sin(time * 2.4f) else 0f
         val off = (strip.spots.getOrNull(here)?.let { (it.x - at) / 44 } ?: 1f).coerceIn(-1f, 1f) + sound
-        line.strokeWidth = 1.7f * d
-        line.color = 0x40000000
-        ray(off, h * .1f, r + 3 * d, 2 * d)
-        line.color = 0xFF101416.toInt()
-        ray(off, h * .1f, r + 3 * d)
-        val top = meter.top + h * .74f
-        p.color = 0xFF14100C.toInt()
-        c.drawRect(meter.left, top, meter.right, meter.bottom, p)
-        write(c, tr("Tuning"), x, top + 14.5f * d, 12 * d, CREAM, align = Paint.Align.CENTER, wide = w - 8 * d)
-        val lx = meter.right - 10 * d
-        val ly = meter.top + 10 * d
-        if (tuned > .9f) light(c, lx, ly, 9 * d, 0xFFFF4A26.toInt(), .8f)
-        p.color = if (tuned > .9f) 0xFFFF5A36.toInt() else 0xFF5A1D13.toInt()
-        c.drawCircle(lx, ly, 3 * d, p)
+        val a = (off * 42 - 90) * PI.toFloat() / 180
+        fun ray(right: Float, low: Float) = c.drawLine(x + cos(a) * from + right, y + sin(a) * from + low, x + cos(a) * to + right, y + sin(a) * to + low, line)
+        line.color = 0x1C000000
+        line.strokeWidth = 2 * u
+        for (i in 0..2) ray((1.6f + i * .5f) * u, 3 * u)
+        line.color = 0xFF14100E.toInt()
+        line.strokeWidth = 1.5f * u
+        ray(0f, 0f)
+        pane(c, baked?.meter, l, t, w, h) { a1, b1 -> plain.meterPane(c, a1, b1) }
+        write(c, tr("Tuning"), x, t + h * RadioFront.METER_FOOT + 13.5f * d, 12 * d, CREAM, face = print, align = Paint.Align.CENTER, wide = w - 8 * d)
+        if (tuned > .9f) {
+            val lx = l + w - 10 * d
+            val ly = t + 9 * d
+            light(c, lx, ly, 11 * d, 0xFFFF4A26.toInt(), .8f)
+            p.color = 0xFFFF5A36.toInt(); c.drawCircle(lx, ly, 3.6f * d, p)
+            p.color = 0xFFFFE6D0.toInt(); c.drawCircle(lx - d, ly - 1.2f * d, 1.1f * d, p)
+        }
         c.restore()
     }
 
-    /** Turned from solid aluminium: the light on it stands still, its edge and its mark go round. */
+    /** Turned from solid aluminium: the light on it stands still while its teeth and its mark go by. */
     private fun knob(c: Canvas, x: Float, y: Float) {
         val r = KNOB * d
-        c.save()
-        c.translate(x, y)
-        p.color = 0x21000000
-        for (i in 1..3) c.drawCircle(0f, 2 * d, r + i * d, p)
-        p.color = Color.WHITE
-        p.shader = rim
-        c.drawCircle(0f, 0f, r, p)
-        p.shader = null
-        line.color = 0xFF3A4044.toInt()
-        line.strokeWidth = 1.3f * d
-        for (i in 0 until 60) {
-            val a = (i * 6 + turn) * PI.toFloat() / 180
-            c.drawLine(cos(a) * r * .9f, sin(a) * r * .9f, cos(a) * r * .985f, sin(a) * r * .985f, line)
+        // a tooth is four degrees wide, and there is a picture for each of them
+        if (!RadioFront.piece(c, p, parts?.knob, Math.floorMod(floor(-turn).toInt(), 4), 0, x, y, r * 2 * 1.45f / 1.085f)) {
+            p.color = 0xFF1B1D1F.toInt(); c.drawCircle(x, y, r, p)
+            p.color = 0xFFC4C8CB.toInt(); c.drawCircle(x, y, r * .8f, p)
         }
-        p.shader = turned
-        c.drawCircle(0f, 0f, r * .87f, p)
-        p.shader = null
-        // left by the lathe
-        line.strokeWidth = d
-        for (i in 1..8) { line.color = if (i % 2 == 0) 0x1AFFFFFF else 0x1A000000; c.drawCircle(0f, 0f, r * (.1f + i * .088f), line) }
-        line.color = 0xFF70767A.toInt()
-        c.drawCircle(0f, 0f, r * .87f, line)
+        // a hollow for the finger: its upper edge is dark, its lower one catches the light
         val a = (turn - 90) * PI.toFloat() / 180
-        p.color = 0xFF5C6266.toInt(); c.drawCircle(cos(a) * r * .64f, sin(a) * r * .64f, r * .11f, p)
-        p.color = 0xFF1C2023.toInt(); c.drawCircle(cos(a) * r * .64f, sin(a) * r * .64f, r * .088f, p)
+        c.save()
+        c.translate(x + cos(a) * r * .56f, y + sin(a) * r * .56f)
+        p.color = Color.BLACK
+        p.shader = brim
+        c.drawCircle(0f, 0f, r * .103f, p)
+        p.shader = hollow
+        c.drawCircle(0f, 0f, r * .092f, p)
+        p.shader = null
         c.restore()
     }
 
@@ -923,22 +920,22 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
             val on = isFocused && i == key
             c.save()
             c.translate(x, y + if (down) 4 * d else 0f)
-            p.color = 0xFF50565A.toInt()
+            // the dark slot it moves in, its front side and its top
+            p.color = 0xFF040404.toInt()
+            c.drawRect(-3 * d, (if (down) -7 else -3) * d, wide + 3 * d, (if (down) 63 else 67) * d, p)
+            p.color = Color.BLACK
+            p.shader = skirt
             box.set(0f, 6 * d, wide, if (down) 60 * d else 64 * d)
             c.drawRoundRect(box, 5 * d, 5 * d, p)
-            p.color = Color.WHITE
-            box.set(0f, 0f, wide, 58 * d)
-            for (s1 in listOf(keyMetal, grain)) { p.shader = s1; c.drawRoundRect(box, 4 * d, 4 * d, p) }
             p.shader = null
-            if (down) { p.color = 0x1A000000; c.drawRoundRect(box, 4 * d, 4 * d, p) }
+            box.set(0f, 0f, wide, 58 * d)
+            baked?.let { p.color = Color.WHITE; c.drawBitmap(it.keys[i % 3], null, box, p) } ?: plain.metal(c, RectF(box), 4 * d, false, i % 3 + 1)
+            if (down) { p.color = 0x1A000000; box.set(0f, 0f, wide, 58 * d); c.drawRoundRect(box, 4 * d, 4 * d, p) }
             plaque(c, s.name, s.icon, 8 * d, 9 * d, 40 * d)
             val mhz = if (strip.air) strip.spots.getOrNull(strip.find(s))?.mhz ?: 0.0 else 0.0
             write(c, s.name, 56 * d, 29 * d, 13 * d, 0xFF15191C.toInt(), wide = wide - 62 * d)
             write(c, if (mhz > 0) "${Radio.mhz(mhz)} MHz" else s.city.ifEmpty { landOf(s) }.ifEmpty { tr("Internet radio") }, 56 * d, 46 * d, 11 * d, 0xFF1D2225.toInt(), wide = wide - 62 * d)
-            if (down) light(c, wide - 17 * d, 9 * d, 14 * d, 0xFFFF4A26.toInt(), .8f)
-            p.color = if (down) 0xFFFF6A45.toInt() else 0xFF4A1A12.toInt()
-            box.set(wide - 26 * d, 7 * d, wide - 8 * d, 11 * d)
-            c.drawRoundRect(box, 2 * d, 2 * d, p)
+            lamp(c, wide - 24 * d, 7 * d, 16 * d, if (down) 1f else 0f)
             if (on) chosen(c, -.5f * d, -.5f * d, wide + .5f * d, 64.5f * d)
             c.restore()
         }
@@ -951,33 +948,15 @@ internal class RadioView(ctx: Context, logos: Logos, private val does: Does) : S
         const val INFO = 0
         const val HEART_KEY = 1
         const val SWITCH = 2
-        /** The switch's nut and the ball at the end of its lever, in dp. */
-        const val NUT = 11f
-        const val BALL = 5.5f
+        /** Held while a front is drawn. */
+        val BAKING = Any()
         /** What is cut into the metal. */
         const val ENGRAVED = 0xFF23282C.toInt()
         /** So long a name stands before it runs, in ms. */
         const val PAUSE = 2500L
         /** Half the knob's width, in dp. */
-        const val KNOB = 44f
+        const val KNOB = 40f
         /** The print on the lit scale. */
         const val INK = 0xFF2A1606.toInt()
-
-        /** The fine lines a brush leaves in aluminium, made once and laid over the metal again and again. */
-        val GRAIN: Bitmap by lazy {
-            val r = java.util.Random(7)
-            Bitmap.createBitmap(512, 256, Bitmap.Config.ARGB_8888).also { b ->
-                val c = Canvas(b)
-                val p = Paint()
-                for (i in 0 until 2200) {
-                    val y = r.nextInt(256).toFloat()
-                    val x = r.nextFloat() * 512
-                    val long = 40 + 260 * r.nextFloat()
-                    p.color = Color.argb(((.03f + .09f * r.nextFloat()) * 255).toInt(), if (i % 2 == 0) 255 else 0, if (i % 2 == 0) 255 else 0, if (i % 2 == 0) 255 else 0)
-                    // what runs out on the right comes in on the left
-                    for (at in floatArrayOf(x, x - 512)) c.drawRect(at, y, at + long, y + 1, p)
-                }
-            }
-        }
     }
 }
