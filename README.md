@@ -715,6 +715,12 @@ of players. The one connected last is used until then.
   album) go away after eight seconds without a button and what comes next takes their place; any
   arrow brings them back, OK plays or pauses at once. Everything moves a few steps aside each
   minute against burn-in, and the TV stays awake while music plays.
+  With Magnus a button beside the clock puts two VU meters in the cover's place (`MetersView`, the same
+  as in the Magnus apps); the TV remembers it. The server measured the levels beforehand (op `levels`,
+  server 1.32 on), the TV asks once for each song and moves the needles by its own clock
+  (`core/Levels.kt`); a song not measured yet goes by its peaks, both needles alike, and at a radio
+  station they rest. Everything but the needles is painted once. The medium tier moves them 30 times a
+  second, the low one 20 times and without their shadow.
 - Radio stations and songs in search results play at once; hold OK on any cover for play next,
   add to the queue, radio mode, or another player.
 

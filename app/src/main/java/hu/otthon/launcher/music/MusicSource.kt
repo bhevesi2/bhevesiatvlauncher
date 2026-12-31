@@ -176,6 +176,10 @@ interface MusicSource {
     /** Null: nothing there. */
     fun now(player: String): NowPlaying?
 
+    /** The system measured how loud its songs are along their time (see [hu.otthon.launcher.core.Levels]). */
+    val hasLevels: Boolean get() = false
+    fun levels(uri: String): String = ""
+
     /** The system can show and jump about in what comes next. */
     val hasQueue: Boolean get() = false
     fun queue(player: String): List<Waiting> = emptyList()
