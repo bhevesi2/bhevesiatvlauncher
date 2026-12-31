@@ -40,6 +40,7 @@ import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.ha.Inbox
 import hu.otthon.launcher.tv.Inputs
 import hu.otthon.launcher.kids.KidsLook
+import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.scenery.LandscapeView
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
@@ -246,6 +247,8 @@ object QuickPanel {
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = ctx.dp(10f) })
             val round = ctx.dp(Edge.HEAD)
             head.addView(power, LinearLayout.LayoutParams(-2, round))
+            val people = MagnusPeople.grown(ctx, cfg.kids)
+            if (people.size > 1) head.addView(personBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
             if (cfg.kids.on) head.addView(kidsBubble(), LinearLayout.LayoutParams(round, round).apply { leftMargin = ctx.dp(8f) })
             content.addView(head, LinearLayout.LayoutParams(-1, round).apply { bottomMargin = ctx.dp(11f) })
             // the list scrolls when it is taller than the screen (the notifications are at its bottom)
@@ -279,6 +282,19 @@ object QuickPanel {
                 Profile.set(ctx, true)
                 open(ctx, Intent(ctx, HomeActivity::class.java))
             }
+        }
+
+        /** Who is in front of the TV, of the profiles of the Magnus server: opens the picker. */
+        private fun personBubble(): View = ImageView(ctx).apply {
+            val who = MagnusPeople.current(ctx, cfg.kids)
+            setImageDrawable(MagnusPeople.avatar(ctx, who, cfg.kids))
+            isFocusable = true
+            isClickable = true
+            contentDescription = "${MagnusPeople.name(who, cfg.kids)}'s profile"
+            setPadding(ctx.dp(3f), ctx.dp(3f), ctx.dp(3f), ctx.dp(3f))
+            FocusGlide.shape(this, -1f)
+            setOnFocusChangeListener { v, f -> Look.grow(v, f, 1.1f) }
+            setOnClickListener { open(ctx, Intent(ctx, HomeActivity::class.java).putExtra(HomeActivity.SWITCH, true)) }
         }
 
         fun enter() {

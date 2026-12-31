@@ -39,6 +39,12 @@ The menu has four groups; what is set once, if ever, is one level down:
 | | Storage | Every folder the launcher reads |
 | | System and about | Updates, Home button, ADB, memory tier, language, error log, shortcuts, version, sources |
 
+Connected to a Magnus server, the TV shares its profiles (Settings › Music › Magnus › Shared profiles):
+the profile picker shows everybody who has one there, and one of them can be the kids profile, whose
+name and picture are then the same on both sides, wherever they are changed. What the kids may do
+(apps, films, time, PIN) stays on the TV, and every other profile opens with the grown-ups' PIN.
+Without the server the last known profiles stay; a choice or a change made then reaches it later.
+
 How the page works: ▶ from the menu goes to the page's first row, ▲ ▼ stop at either end of a
 column instead of jumping over to the other one, ◀ goes back to the menu; a row with an arrow
 opens a page one level down; up to four choices are a

@@ -62,6 +62,7 @@ import hu.otthon.launcher.home.NowPlayingCard
 import hu.otthon.launcher.home.Opening
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.kids.ProfilePicker
 import hu.otthon.launcher.home.QuickPanel
@@ -90,6 +91,11 @@ class HomeActivity : Activity() {
     internal val goOn = ContinueCard(this)
     internal val corners = CornerButtons(this)
     internal val kidsCtl = KidsController(this)
+
+    internal companion object {
+        /** Asks this screen for the profile picker (the picture in the quick settings). */
+        const val SWITCH = "switch_profile"
+    }
     internal val favs = FavoritesRow(this)
     internal val focusMem = FocusMemory(this)
     internal val ambient = AmbientController(this)
@@ -201,6 +207,7 @@ class HomeActivity : Activity() {
         builtHu = Lang.hu
         buildUi()
         Profile.listeners.add(kidsCtl.onProfile)
+        MagnusPeople.listeners.add(kidsCtl.onPeople)
         RecoWatch.onSettled = recos.onRecoChanged
         try {
             registerReceiver(screen, IntentFilter().apply {
@@ -216,6 +223,7 @@ class HomeActivity : Activity() {
             return
         }
         Profile.listeners.remove(kidsCtl.onProfile)
+        MagnusPeople.listeners.remove(kidsCtl.onPeople)
         if (RecoWatch.onSettled === recos.onRecoChanged) RecoWatch.onSettled = null
         try { unregisterReceiver(screen) } catch (e: Exception) { }
         super.onDestroy()
@@ -382,7 +390,7 @@ class HomeActivity : Activity() {
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         root.addView(hint, FrameLayout.LayoutParams(-2, -2))
         // "Who's watching?" over everything, when the TV wakes up
-        picker = ProfilePicker(this) { kids -> kidsCtl.pick(kids) }
+        picker = ProfilePicker(this) { kids, person -> kidsCtl.pick(kids, person) }
         picker.visibility = View.GONE
         root.addView(picker, FrameLayout.LayoutParams(-1, -1))
         opening = Opening.ifDue(this)?.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
@@ -434,8 +442,11 @@ class HomeActivity : Activity() {
         }
         if (KeyLag.swallow(this, event)) return true
         if (picker.visibility == View.VISIBLE) {
-            // a profile has to be chosen; Back does nothing here
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) return true
+            // a profile has to be chosen; Back only leaves a picker that a grown-up opened
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) kidsCtl.leavePicker()
+                return true
+            }
             // nothing under the picker takes a key: the cursor is put back on a profile first
             if (!picker.owns(currentFocus)) {
                 if (event.action == KeyEvent.ACTION_DOWN) picker.focusFirst()
@@ -743,7 +754,12 @@ class HomeActivity : Activity() {
             if (!kidsCtl.kidsOn && picker.visibility != View.VISIBLE && (currentFocus?.tag as? String) != t) rootView.findViewWithTag<View>(t)?.requestFocus()
         }
         topBar.onMinute()
+        if (intent?.getBooleanExtra(SWITCH, false) == true) {
+            intent.removeExtra(SWITCH)
+            kidsCtl.switchPerson()
+        }
         kidsCtl.askProfile()
+        MagnusPeople.refresh(this)
         PopupService.sync(this)
         markUpdate()
         checkUpdates()
@@ -793,6 +809,7 @@ class HomeActivity : Activity() {
         // Home pressed on the home screen itself: back to the first favourite, as always
         if (resumed) focusMem.returnTo = null
         recos.collapse(false)
+        if (intent?.getBooleanExtra(SWITCH, false) == true) return kidsCtl.switchPerson()
         if (intent?.getBooleanExtra("wake", false) == true) {
             signature = ""
             if (resumed) {

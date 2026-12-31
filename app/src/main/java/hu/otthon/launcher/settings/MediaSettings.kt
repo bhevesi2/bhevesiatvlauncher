@@ -4,6 +4,7 @@ import android.content.Intent
 import java.io.IOException
 import org.json.JSONObject
 import hu.otthon.launcher.kids.PinPad
+import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.music.MagnusServer
 import hu.otthon.launcher.music.MusicSystem
 import hu.otthon.launcher.music.MusicTrouble
@@ -325,8 +326,9 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
             val list = people?.optJSONArray("profiles")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
             if (list.size > 1) {
                 val mine = list.indexOfFirst { it.optInt("id") == people?.optInt("mine") }
-                row("Listener", list.getOrNull(mine)?.optString("name")) {
-                    Popup.menu(this, "Listener", list.map { it.optString("name") }, mine) { i ->
+                fun called(o: JSONObject?) = o?.optString("name")?.ifBlank { null } ?: cfg.kids.mainName
+                row("Listener", called(list.getOrNull(mine))) {
+                    Popup.menu(this, "Listener", list.map { called(it) }, mine) { i ->
                         val p = list[i]
                         if (i == mine) return@menu
                         if (p.optBoolean("locked")) Popup.text(this, p.optString("name"), "", "PIN", secret = true) { pin -> listen(p.optInt("id"), pin) }
@@ -335,6 +337,13 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }.forward()
                 note("Whose favourites and history this TV uses.")
             }
+            toggle("Shared profiles", MagnusPeople.wanted(this)) { now ->
+                MagnusPeople.setWanted(this, now)
+                if (now) MagnusPeople.refresh(this, force = true)
+                refresh(0)
+            }
+            note("Names and pictures are the same here and in Magnus, and the profile picker shows everyone. Without the server the last known ones stay.")
+            if (MagnusPeople.on(this) && cfg.kids.on && list.isNotEmpty()) kidRow()
             row("Disconnect") {
                 Popup.menu(this, "Disconnect from Magnus?", listOf("Yes", "Cancel")) { k ->
                     if (k != 0) return@menu
@@ -346,6 +355,26 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
                 }
             }
             note("To connect again, a new code is needed.")
+        }
+    }
+
+    /** Which profile of the server is the kids profile of this TV. */
+    private fun kidRow() {
+        with(ui) {
+            val h = MagnusPeople.known(this)
+            val people = h.people
+            row("Kids profile in Magnus", h.kidProfile?.name ?: "None") {
+                val names = people.map { MagnusPeople.name(it, cfg.kids) } + listOf(Lang.tr("New profile:") + " " + cfg.kids.name, Lang.tr("None"))
+                Popup.menu(this, "Kids profile in Magnus", names, people.indexOfFirst { it.id == h.kid }.takeIf { it >= 0 } ?: names.lastIndex) { i ->
+                    when (i) {
+                        in people.indices -> { MagnusPeople.setKid(this, people[i]); refresh(0) }
+                        people.size -> ask({ MagnusPeople.addKid(applicationContext) }) { askPeople() }
+                        else -> { MagnusPeople.setKid(this, null); refresh(0) }
+                    }
+                }
+            }.forward()
+            note(if (h.push) "The last change has not reached Magnus yet. A locked profile holds it up."
+                 else "Allowed apps, time and PIN stay on this TV.")
         }
     }
 
@@ -363,6 +392,7 @@ class MusicSettings(ui: SettingsActivity) : SettingsPart(ui) {
         }) { r ->
             asking = false
             people = r?.first
+            if (r?.first != null) MagnusPeople.refresh(ui, force = true)
             trouble = if (r?.first != null) null else r?.second ?: "The Magnus server does not answer."
             again()
         }

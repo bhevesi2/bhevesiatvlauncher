@@ -14,6 +14,9 @@ import hu.otthon.launcher.kids.KidsLibrary
 import hu.otthon.launcher.kids.KidsStore
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.core.Lang
+import hu.otthon.launcher.core.Listener
+import hu.otthon.launcher.kids.MagnusPeople
+import hu.otthon.launcher.music.MusicTrouble
 import hu.otthon.launcher.kids.KidsTime
 import hu.otthon.launcher.kids.PinPad
 import hu.otthon.launcher.ui.Popup
@@ -54,13 +57,19 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
 
             section("Profiles")
             row("Name", k.name) {
-                Popup.text(this, "Name", k.name, "The kids screen says: Hi, …!") { v -> if (v.isNotBlank()) kidsEdit { Schema.Kids.name.put(it, v) } }
+                Popup.text(this, "Name", k.name, "The kids screen says: Hi, …!") { v -> if (v.isNotBlank()) { kidsEdit { Schema.Kids.name.put(it, v) }; MagnusPeople.kidsChanged(this) } }
             }
             row("Kids' picture", avatarName(k.avatar)) { chooseAvatar(true) }
-            row("Grown-ups' profile name", k.mainName) {
-                Popup.text(this, "Grown-ups' profile name", k.mainName, "Shown on the profile picker") { v -> if (v.isNotBlank()) kidsEdit { Schema.Kids.mainName.put(it, v) } }
+            val who = MagnusPeople.current(this, k)
+            val mainName = MagnusPeople.name(who, k)
+            row("Grown-ups' profile name", mainName) {
+                Popup.text(this, "Grown-ups' profile name", mainName, "Shown on the profile picker") { v ->
+                    if (v.isBlank()) return@text
+                    if (who != null) onServer(v, null) else kidsEdit { Schema.Kids.mainName.put(it, v) }
+                }
             }
-            row("Grown-ups' picture", avatarName(k.mainAvatar)) { chooseAvatar(false) }
+            row("Grown-ups' picture", avatarName(who?.avatar ?: k.mainAvatar)) { chooseAvatar(false) }
+            if (who != null) note("The profiles are shared with Magnus: Settings › Music › Magnus.")
             val pin = KidsTime.pin(this, cfg)
             row("PIN", if (pin.isBlank()) "Not set" else if (KidsTime.haPinHelper) "•••• · Home Assistant" else "••••") { askPin() }
             note(when {
@@ -126,7 +135,22 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
         when {
             choice.startsWith("emoji:") -> choice.removePrefix("emoji:")
             choice.startsWith("photo:") -> "Photo"
+            choice.startsWith(Listener.MARK) -> "From Magnus"
             else -> "Letter"
+        }
+    }
+
+    /** The name or the picture of the Magnus profile in front of the TV, changed where it lives. */
+    private fun onServer(name: String?, avatar: String?) {
+        with(ui) {
+            val app = applicationContext
+            Bg.slow({
+                try { MagnusPeople.change(app, name, avatar); "" } catch (e: MusicTrouble) { e.message } catch (e: java.io.IOException) { "The Magnus server does not answer." }
+            }) { r ->
+                if (isFinishing) return@slow
+                if (r != "") toast(r ?: "This did not work.")
+                change { }
+            }
         }
     }
 
@@ -135,15 +159,21 @@ class KidsSettings(ui: SettingsActivity) : SettingsPart(ui) {
         with(ui) {
             val c = cfg
             val pref = if (kids) Schema.Kids.avatar else Schema.Kids.mainAvatar
+            val there = !kids && MagnusPeople.current(this, c.kids) != null
+            fun keep(choice: String) {
+                if (there) return onServer(null, choice)
+                kidsEdit { pref.put(it, choice) }
+                if (kids) MagnusPeople.kidsChanged(this)
+            }
             Avatars.choose(this, c, kids) { choice, person ->
                 if (person == null) {
                     if (!choice.startsWith("photo:")) Avatars.forget(this, kids)
-                    kidsEdit { pref.put(it, choice) }
+                    keep(choice)
                     return@choose
                 }
                 toast("Fetching the picture…")
                 Bg.run({ Avatars.savePhoto(this, c, person, kids) }) { ok ->
-                    if (ok == true) kidsEdit { pref.put(it, choice) } else toast("Couldn't fetch the picture")
+                    if (ok == true) keep(choice) else toast("Couldn't fetch the picture")
                 }
             }
     }
