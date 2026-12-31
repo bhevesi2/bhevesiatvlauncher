@@ -1304,6 +1304,7 @@ class MaActivity : PanelActivity() {
             override fun players() = choosePlayer(null)
             override fun path() = showPath()
             override fun dj() = showDj()
+            override fun levels(uri: String, done: (String?) -> Unit) { val from = source ?: return; away({ from.levels(uri) }, done) }
         })
         nowPage = p
         push(p, p.play)
@@ -1371,7 +1372,7 @@ class MaActivity : PanelActivity() {
         val from = source
         // a song of the own library, once the favourites are known
         val liked = n?.uri?.takeIf { from?.hasFavourites == true && n.albumItem != null }?.let { uri -> favourites?.let { uri in it } }
-        p.show(n, npBitmap, targetName, from?.hasQueue == true, liked, targetSign, dj)
+        p.show(n, npBitmap, targetName, from?.hasQueue == true, liked, targetSign, dj, from?.hasLevels == true)
         fillPath()
         if (from?.hasFavourites == true && favourites == null && !askingFavourites) {
             askingFavourites = true
@@ -1672,7 +1673,12 @@ class MaActivity : PanelActivity() {
     }
     private val progressLoop = object : Runnable {
         override fun run() {
-            nowPage?.takeIf { it.parent != null }?.tick()
+            nowPage?.takeIf { it.parent != null }?.let {
+                it.tick()
+                // the song is over: the next one is shown (and moves the meters) at once, not seconds later
+                val n = now
+                if (n != null && n.playing && n.duration > 0 && n.position() >= n.duration) refreshNow()
+            }
             main.postDelayed(this, 1000)
         }
     }

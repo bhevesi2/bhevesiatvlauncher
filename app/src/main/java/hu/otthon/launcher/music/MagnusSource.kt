@@ -29,6 +29,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
 
     private companion object {
         const val PAGE = 300
+        const val TRACK = "magnus:track/"
         /** So many tracks at most for "play this artist". */
         const val MOST = 500
         const val STEP = 4
@@ -80,7 +81,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         if (o.optString("kind") == "artist") "" else o.optString("artist"), icon(o),
         JSONObject().put("service", JSONObject().put("uri", o.optString("uri")).put("kind", o.optString("kind"))), from = o.optString("service"))
 
-    private fun uriOf(track: JSONObject) = "magnus:track/" + track.optString("path")
+    private fun uriOf(track: JSONObject) = TRACK + track.optString("path")
 
     private fun pictureOf(track: JSONObject): String? = icon(track) ?: art(track.optInt("album_id"), track.optString("art"))
 
@@ -485,11 +486,16 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         return wave
     }
 
+    override val hasLevels get() = true
+    override fun levels(uri: String): String = server.ask("levels", "path" to uri.removePrefix(TRACK)).optString("levels")
+
     override fun now(player: String): NowPlaying? = now(player, whole = true)
 
     /** [whole] false: without the next song and the track's peaks, for the home screen's card. */
     fun now(player: String, whole: Boolean): NowPlaying? {
         val s = server.ask("state", "zone" to player)
+        // its "second" is of this moment, not of when the questions below are answered too
+        val read = System.currentTimeMillis()
         val t = s.optJSONObject("track") ?: return null
         val live = s.optBoolean("live")
         // a station says what it plays; its own name takes the artist's place then
@@ -515,6 +521,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             volume = player in wireless,
             trouble = s.optString("error"),
             active = s.optString("state") == "playing" || s.optString("state") == "paused",
+            at = read,
         )
     }
 

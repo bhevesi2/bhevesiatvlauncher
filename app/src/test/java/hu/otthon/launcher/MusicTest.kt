@@ -24,6 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.ConfigStore
 import hu.otthon.launcher.base.Prefs
+import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.music.FilmMusic
 import hu.otthon.launcher.music.MusicPlayer
 import hu.otthon.launcher.music.DiscoverPage
@@ -163,6 +164,7 @@ class MusicTest {
                         """{"ok": true, "devices": [{"id": "tv", "name": "TV", "here": true, "online": true}, {"id": "t", "name": "Tablet", "here": false, "online": false}, {"id": "p", "name": "Phone", "here": false, "online": true}]}"""
                     "show" -> """{"ok": true, "shown": ${d.optString("device") == "p"}}"""
                     "wave" -> """{"ok": true, "wave": "10ff8040"}"""
+                    "levels" -> """{"ok": true, "levels": "${"c8b4".repeat(2400)}"}"""
                     "pause" -> { playing = false; """{"ok": true}""" }
                     "resume" -> { playing = true; """{"ok": true}""" }
                     "volume" -> """{"ok": true, "volume": 98}"""
@@ -383,6 +385,47 @@ class MusicTest {
         a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
         assertTrue("and it comes back", !p.hushed && light() > 0.6f)
         c.pause().stop().destroy()
+    }
+
+    /** The button beside the clock puts two level meters in the cover's place, and the TV remembers it. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun metersInPlaceOfTheCover() {
+        connect()
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        for (tier in listOf("high", "low")) {
+            ConfigStore.edit(ctx) { it.put("performance", tier) }
+            Prefs.of(ctx).edit().remove("now_meters").commit()
+            asked.clear()
+            fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+            fun open(then: (MaActivity) -> Unit) {
+                val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
+                until("the song is shown") { c.get().says("So What") }
+                then(c.get())
+                c.pause().stop().destroy()
+            }
+            fun meters(a: MaActivity) = all(a.window.decorView).first { it.javaClass.simpleName == "MetersView" }
+            fun button(a: MaActivity) = all(a.window.decorView).first { it is hu.otthon.launcher.ui.OpenButton && it.contentDescription in listOf(Lang.tr("VU meters"), Lang.tr("Cover")) }
+            fun picture(a: MaActivity): android.graphics.Bitmap {
+                val v = meters(a)
+                return android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+            }
+            open { a ->
+                assertEquals(View.GONE, meters(a).visibility)
+                assertTrue("nothing is asked for while the cover is shown", asked.none { it.optString("op") == "levels" })
+                button(a).performClick()
+                assertEquals(View.VISIBLE, meters(a).visibility)
+                until("the levels") { asked.any { it.optString("op") == "levels" && it.optString("path") == "nas/a/1.flac" } }
+                until("painted") { picture(a).getPixel(4, 200) != 0 }
+                val rest = picture(a)
+                until("the needles move") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); !picture(a).sameAs(rest) }
+            }
+            open { a ->
+                assertEquals("remembered", View.VISIBLE, meters(a).visibility)
+                button(a).performClick()
+                assertEquals(View.GONE, meters(a).visibility)
+            }
+        }
     }
 
     @Test
