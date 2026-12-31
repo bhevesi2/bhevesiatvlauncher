@@ -116,6 +116,7 @@ data class Config(
     val statusStyle: String = "short",
     /** The film or series begun last, on a card on the home screen. */
     val continueCard: Boolean = true,
+    val phoneCard: Boolean = true,
     /** The "Recommendations" mark at the bottom edge of the home screen. */
     val recoMarker: Boolean = true,
     /** Names under the corner buttons. */
@@ -229,6 +230,7 @@ data class Config(
                 weatherByClock = S.weatherByClock.get(json),
                 statusStyle = S.statusStyle.get(json),
                 continueCard = S.continueCard.get(json),
+                phoneCard = S.phoneCard.get(json),
                 recoMarker = S.recoMarker.get(json),
                 buttonLabels = S.buttonLabels.get(json),
                 buttonExpand = S.buttonExpand.get(json),

@@ -34,6 +34,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
         const val STEP = 4
         /** So many stations come at a time. */
         const val STATIONS = 60
+        const val DAY = 86_400L
     }
 
     /** The places with a volume of their own (Chromecast, AirPlay): the others play at full level into the amplifier. */
@@ -83,7 +84,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
 
     private fun pictureOf(track: JSONObject): String? = icon(track) ?: art(track.optInt("album_id"), track.optString("art"))
 
-    private fun track(o: JSONObject) = MusicItem(uriOf(o), "track", o.optString("title"), o.optString("artist"), pictureOf(o), o, from = o.optString("service"))
+    private fun track(o: JSONObject, sign: Int = 0) = MusicItem(uriOf(o), "track", o.optString("title"), o.optString("artist"), pictureOf(o), o, from = o.optString("service"), sign = sign)
 
     override fun home(): List<MusicSection> {
         val home = server.ask("home")
@@ -92,7 +93,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             MusicSection("Recently played", home.all("lately").take(20).map(::album)),
             MusicSection("Picked for today", home.all("picks").map(::album)),
             MusicSection("Playlists", server.ask("playlists").all("playlists").take(20).map(::playlist)),
-            MusicSection("Favourite songs", try { server.ask("liked", "limit" to 30).all("tracks").map(::track) } catch (e: MusicTrouble) { emptyList() }),
+            MusicSection("Favourite songs", try { server.ask("liked", "limit" to 30).all("tracks").map { track(it) } } catch (e: MusicTrouble) { emptyList() }),
             MusicSection("Radio", stations()),
             MusicSection("Artists you play most", most.all("artists").map(::artist)),
             MusicSection("Recently added albums", home.all("new").take(20).map(::album)),
@@ -219,7 +220,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             return listOf(
                 MusicSection("Artists", own.all("artists").map(::artist) + more.all("artists").map(::offer)),
                 MusicSection("Albums", own.all("albums").take(30).map(::album) + more.all("albums").map(::offer)),
-                MusicSection("Songs", own.all("tracks").take(30).map(::track) + more.all("tracks").map(::track)),
+                MusicSection("Songs", own.all("tracks").take(30).map { track(it) } + more.all("tracks").map { track(it) }),
                 MusicSection("Playlists", more.all("playlists").map(::offer)),
                 MusicSection("Radio", stations.map(::station)),
             )
@@ -255,7 +256,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
             .map {
                 val id = it.optString("id")
                 MusicPlayer(id, it.optString("name").ifBlank { if (id.isEmpty()) Magnus.STREAMER else it.optString("device") }, it.optString("state"),
-                    sign = Signs.place(it.optString("icon"), id, it.optString("kind"), it.optBoolean("phone")))
+                    sign = sign(it))
             }
     }
 
@@ -310,7 +311,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
 
     /** What is heard most of an artist of a streaming service. The server takes such songs one by one. */
     private fun playOffered(player: String, artist: JSONObject, enqueue: String) {
-        val tracks = server.ask("services-artist", "uri" to artist.optString("uri"), readMs = 50_000).all("tracks").map(::track)
+        val tracks = server.ask("services-artist", "uri" to artist.optString("uri"), readMs = 50_000).all("tracks").map { track(it) }
         if (tracks.isEmpty()) throw MusicTrouble("There is nothing to play in it.")
         // "next" puts each one straight after what plays: the last one first keeps their order
         if (enqueue == "next") tracks.reversed().forEach { play(player, it, "next", false, null) }
@@ -345,13 +346,79 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
 
     private val TRACK = "magnus:track/"
 
+    private val ALBUM = "magnus:album/"
+
     override fun favourites(): Set<String> {
-        val a = server.ask("favourites").optJSONArray("tracks") ?: return emptySet()
-        return (0 until a.length()).mapTo(HashSet()) { TRACK + a.optString(it) }
+        val r = server.ask("favourites")
+        fun all(key: String, start: String) = r.optJSONArray(key)?.let { a -> (0 until a.length()).map { start + a.optString(it) } }.orEmpty()
+        return (all("tracks", TRACK) + all("albums", ALBUM)).toHashSet()
     }
 
     override fun favourite(uri: String, on: Boolean) {
-        server.ask("favourite", "kind" to "track", "ref" to uri.removePrefix(TRACK), "on" to on)
+        if (uri.startsWith(ALBUM)) server.ask("favourite", "kind" to "album", "ref" to uri.removePrefix(ALBUM).toInt(), "on" to on)
+        else server.ask("favourite", "kind" to "track", "ref" to uri.removePrefix(TRACK), "on" to on)
+    }
+
+    override val hasMarks = true
+
+    override fun marked(): List<MusicSection> {
+        val albums = server.ask("albums", "favourites" to true, "order" to "marked", "limit" to 60).all("albums")
+        val lists = server.ask("playlists").all("playlists")
+        // the internet part of the server may be off: then there are no stations
+        val kept = try { server.ask("radio").all("kept") } catch (e: MusicTrouble) { emptyList() }
+        val liked = server.ask("liked", "limit" to 60).all("tracks")
+        val signs = server.ask("zones").all("zones").associate { it.optString("id") to sign(it) }
+        val heard = server.ask("history", "limit" to 100).all("tracks")
+        return listOf(
+            MusicSection("Favourite albums", albums.map(::album)),
+            MusicSection("Your lists and favourite stations", lists.map(::playlist) + kept.map(::station)),
+            MusicSection("Favourite songs", liked.map { track(it) }),
+            // a server up to 1.29 does not tell where: then the covers are without the sign
+            MusicSection("Heard lately, on every device", heard.distinctBy { it.optString("path") }.take(60).map { t ->
+                track(t, if (t.has("zone") && !t.isNull("zone")) signs[t.optString("zone")] ?: 0 else 0)
+            }),
+        )
+    }
+
+    // ---------- from the phone to the TV ----------
+
+    private fun sign(zone: JSONObject) = Signs.place(zone.optString("icon"), zone.optString("id"), zone.optString("kind"), zone.optBoolean("phone"))
+
+    /**
+     * What [listener] heard last on a phone or a tablet and could hear on at [here]; null: nothing.
+     * Something that only waits counts for a day. Another listener's music is theirs.
+     */
+    fun elsewhere(here: String, listener: Int?): Elsewhere? {
+        val now = System.currentTimeMillis() / 1000
+        val there = server.ask("zones").all("zones").filter { z ->
+            val t = z.optJSONObject("track")
+            z.optBoolean("phone") && z.optString("id") != here && t != null && (listener == null || t.optInt("profile", 1) == listener) &&
+                (z.optString("state") == "playing" || (!z.optBoolean("live") && z.optDouble("second", 0.0) >= 1))
+        }
+        if (there.isEmpty()) return null
+        // a server up to 1.29 does not say when a player was heard; the history knows it of a song
+        val heard = if (there.all { it.has("at") }) emptyList() else server.ask("history", "limit" to 100).all("tracks")
+        fun at(z: JSONObject): Long {
+            if (z.has("at")) return z.optLong("at")
+            val t = z.getJSONObject("track")
+            val counted = heard.firstOrNull { it.optString("path") == t.optString("path") }?.optLong("at") ?: return 0
+            // it is counted half a minute into the song
+            return minOf(now, counted + maxOf(0, z.optDouble("second", 0.0).toLong() - 30))
+        }
+        return there.map { z ->
+            val t = z.getJSONObject("track")
+            val live = z.optBoolean("live")
+            Elsewhere(z.optString("id"), sign(z), z.optString("icon") == "tablet", z.optString("state") == "playing", at(z),
+                if (live) z.optString("title").ifBlank { t.optString("title") } else t.optString("title"),
+                if (live && z.optString("title").isNotBlank()) t.optString("title") else if (live) "" else t.optString("artist"), pictureOf(t)) to z.optString("state")
+        }.filter { (e, state) -> e.playing || (if (e.at > 0) now - e.at < DAY else state == "paused") }
+            .map { it.first }.maxWithOrNull(compareBy({ it.playing }, { it.at }))
+    }
+
+    /** [what] goes on at the player [here], from the same second, also when it had been stopped. */
+    fun bring(what: Elsewhere, here: String) {
+        transfer(what.zone, here)
+        if (!what.playing) server.ask("resume", "zone" to here)
     }
 
     override val hasWish = true
@@ -359,7 +426,7 @@ class MagnusSource(private val ctx: Context, private val server: MagnusClient) :
     /** The server's AI turns the wish into rules, the server chooses by them from the own library. It may think for a minute. */
     override fun wish(text: String, language: String): MusicSection {
         val r = server.ask("wish", "text" to text, "lang" to language, readMs = 75_000)
-        return MusicSection(r.optString("title").ifBlank { text }, r.all("tracks").map(::track).distinctBy { it.uri })
+        return MusicSection(r.optString("title").ifBlank { text }, r.all("tracks").map { track(it) }.distinctBy { it.uri })
     }
 
     override fun playSongs(player: String, songs: List<MusicItem>, index: Int) {

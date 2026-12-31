@@ -33,6 +33,7 @@ import hu.otthon.launcher.ui.ColScroller
 import hu.otthon.launcher.tv.ColorKeys
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.home.ContinueCard
+import hu.otthon.launcher.home.PhoneCard
 import hu.otthon.launcher.home.CornerButtons
 import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.scenery.CritterLayer
@@ -90,6 +91,7 @@ class HomeActivity : Activity() {
     internal val topBar = TopBar(this)
     internal val np = NowPlayingCard(this)
     internal val goOn = ContinueCard(this)
+    internal val phone = PhoneCard(this)
     internal val corners = CornerButtons(this)
     internal val kidsCtl = KidsController(this)
 
@@ -179,9 +181,12 @@ class HomeActivity : Activity() {
             Bg.main.postDelayed(this, 20_000)
         }
     }
+    private var npRound = 0
     internal val npLoop = object : Runnable {
         override fun run() {
             np.refreshNowPlaying()
+            // the phone's music at once and then every minute
+            if (npRound++ % 12 == 0) phone.refresh()
             Bg.main.postDelayed(this, 5_000)
         }
     }
@@ -340,6 +345,7 @@ class HomeActivity : Activity() {
         // what plays and what was begun, side by side; as high as the higher one
         val cards = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         cards.addView(npCard, LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(12f) })
+        phone.addTo(cards, LinearLayout.LayoutParams(-2, -1).apply { rightMargin = dp(12f) })
         goOn.addTo(cards, LinearLayout.LayoutParams(-2, -1))
         content.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; topMargin = dp(24f) })
 
@@ -420,7 +426,7 @@ class HomeActivity : Activity() {
         }
         walk(bottom)
         if (npCard.visibility == View.VISIBLE) out.add(npCard)
-        goOn.card?.takeIf { it.visibility == View.VISIBLE }?.let { out.add(it) }
+        for (c in listOf(phone.card, goOn.card)) c?.takeIf { it.visibility == View.VISIBLE }?.let { out.add(it) }
         return out
     }
 
@@ -796,7 +802,8 @@ class HomeActivity : Activity() {
             MusicInfo.prefetch(this, ha)
         }
         // what plays: from Home Assistant, or from Magnus, which needs none
-        if (ha != null || MusicSystem.current(this, cfg) != null) Bg.main.post(npLoop)
+        npRound = 0
+        if (ha != null || MusicSystem.current(this, cfg) != null) Bg.main.post(npLoop) else phone.refresh()
     }
 
     override fun onStop() {

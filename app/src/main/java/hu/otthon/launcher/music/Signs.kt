@@ -1,6 +1,10 @@
 package hu.otthon.launcher.music
 
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
 import hu.otthon.launcher.R
+import hu.otthon.launcher.ui.dp
 
 /** The signs of the Magnus apps, drawn the same: the players' own (chosen there by the listener) and the steps of the signal path. */
 object Signs {
@@ -54,6 +58,21 @@ object Signs {
         kind == "airplay" -> R.drawable.place_airplay
         phone -> R.drawable.place_phone
         else -> R.drawable.place_computer
+    }
+
+    /** The [sign] of a player, small in the lower right corner of a cover: that is where it was heard. */
+    fun badge(c: Canvas, on: View, sign: Int, paint: Paint) {
+        val d = on.context.dp(20f)
+        val gap = on.context.dp(3f)
+        val left = on.scrollX + on.width - gap - d
+        val top = on.scrollY + on.height - gap - d
+        paint.color = 0xD9101216.toInt()
+        c.drawCircle(left + d / 2f, top + d / 2f, d / 2f, paint)
+        val p = on.context.getDrawable(sign)?.mutate() ?: return
+        val inset = on.context.dp(4f)
+        p.setTint(0xFFFFFFFF.toInt())
+        p.setBounds(left + inset, top + inset, left + d - inset, top + d - inset)
+        p.draw(c)
     }
 
     /** The sign of a step of the signal path; [place]: the player's. */
