@@ -111,6 +111,8 @@ class MusicTest {
     private val asked = CopyOnWriteArrayList<JSONObject>()
     @Volatile private var playing = true
     @Volatile private var known = true
+    /** An AI is set up on the server. */
+    @Volatile private var clever = true
     /** The server knows "sky" (from 1.15 on), and tells the years there. */
     @Volatile private var sky = true
     @Volatile private var years = true
@@ -148,6 +150,8 @@ class MusicTest {
                     "queue" -> """{"ok": true, "tracks": [$track, $after], "queue_version": 3}"""
                     "state" -> """{"ok": true, "state": "${if (playing) "playing" else "paused"}", "index": 0, "second": 12.0, "track": $track, "queue_version": 3, "path": {"exact": true, "work": ""}}"""
                     "favourites" -> """{"ok": true, "tracks": ["nas/a/1.flac"]}"""
+                    "dj" -> """{"ok": true, "there": $clever, "on": true, "busy": false, "paused": false, "title": "Quiet evening", "talk": [{"who": "dj", "text": "Piano first."}]}"""
+                    "services" -> """{"ok": true, "offered": []}"""
                     "wish" -> """{"ok": true, "title": "Quiet evening", "tracks": [$track, $after]}"""
                     "devices" -> if (!shows) """{"ok": false, "message": "unknown command"}""" else
                         """{"ok": true, "devices": [{"id": "tv", "name": "TV", "here": true, "online": true}, {"id": "t", "name": "Tablet", "here": false, "online": false}, {"id": "p", "name": "Phone", "here": false, "online": true}]}"""
@@ -221,6 +225,31 @@ class MusicTest {
         known = false
         try { away { s.players() }; fail() } catch (e: MusicTrouble) { assertTrue("removed" in e.message!!) }
         assertFalse(MagnusServer.paired(ctx))
+    }
+
+    @Test
+    fun theSignalPathAndTheDj() {
+        val s = connect()
+        assertEquals(hu.otthon.launcher.R.drawable.place_cast, away { s.players() }.first { it.id == "k" }.sign)
+        assertEquals("Piano first.", away { s.dj("") }!!.said)
+        away { s.djSay("", "Calmer", "en") }
+        assertFalse(last("dj-say").getBoolean("elsewhere"))
+        val a = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup().get()
+        fun button(name: String): View? {
+            fun find(v: View): View? = if (v.contentDescription == name && v is hu.otthon.launcher.ui.OpenButton) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+            return find(a.window.decorView)
+        }
+        until("the DJ's button") { button("AI DJ")?.visibility == View.VISIBLE }
+        button("Signal path")!!.performClick()
+        val path = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(texts(path.window!!.decorView).containsAll(listOf("Bit-perfect", "File", "DAC")))
+        path.dismiss()
+        button("Playback device")!!.performClick()
+        until("the players") { org.robolectric.shadows.ShadowDialog.getLatestDialog() !== path }
+        assertTrue("Kitchen" in texts(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView))
+        // no AI on the server: no button
+        clever = false
+        until("the DJ's button gone") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4)); button("AI DJ")?.visibility == View.GONE }
     }
 
     private fun last(op: String) = asked.last { it.optString("op") == op }

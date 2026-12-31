@@ -1,0 +1,182 @@
+package hu.otthon.launcher.ui
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.View
+import hu.otthon.launcher.base.LowRam
+
+/**
+ * The glass of the Magnus apps for a panel of the launcher, as much of it as the TV can take
+ * ([LowRam.tier]):
+ *
+ *  - high: what is really on the screen behind the panel, blurred;
+ *  - medium: only the picture in the background, blurred, and kept for the next time;
+ *  - low: no picture, a solid panel with the same edge and light.
+ *
+ * The blur is made once, on a copy an eighth the size of the screen, never while something moves.
+ */
+object Glass {
+    private const val W = 240
+    private const val H = 135
+
+    private var keptOf: Any? = null
+    private var kept: Bitmap? = null
+
+    init {
+        LowRam.register(alsoWhenLow = true) { keptOf = null; kept = null }
+    }
+
+    /**
+     * Gives [glass] what is behind it in the window of [act]. [picture]: the background alone, for
+     * a TV of the medium tier; [key] says which picture that is (the same key: the copy made
+     * before serves again).
+     */
+    fun behind(glass: GlassDrawable, act: Activity, picture: View?, key: Any?) {
+        when (LowRam.tier) {
+            LowRam.HIGH -> screen(act) { b -> if (b != null) glass.picture = b else background(glass, picture, key) }
+            LowRam.MEDIUM -> background(glass, picture, key)
+        }
+    }
+
+    private fun screen(act: Activity, done: (Bitmap?) -> Unit) {
+        val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(act.window, null, b, { r -> done(if (r == PixelCopy.SUCCESS) b.also(::blur) else null) }, Handler(Looper.getMainLooper()))
+        } catch (e: Exception) {
+            // the window has nothing to copy (not drawn yet, or going)
+            done(null)
+        }
+    }
+
+    private fun background(glass: GlassDrawable, picture: View?, key: Any?) {
+        if (picture == null || picture.width == 0) return
+        if (key != null && key == keptOf) { glass.picture = kept; return }
+        val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        try {
+            val c = Canvas(b)
+            c.scale(W / picture.width.toFloat(), H / picture.height.toFloat())
+            picture.draw(c)
+        } catch (e: Exception) {
+            return
+        }
+        blur(b)
+        if (key != null) { keptOf = key; kept = b }
+        glass.picture = b
+    }
+
+    /** Three soft passes each way: near enough to a real blur, and quick at this size. */
+    internal fun blur(b: Bitmap) {
+        val w = b.width
+        val h = b.height
+        var from = IntArray(w * h)
+        var to = IntArray(w * h)
+        b.getPixels(from, 0, w, 0, 0, w, h)
+        repeat(3) {
+            pass(from, to, w, h)
+            pass(to, from, h, w)
+        }
+        b.setPixels(from, 0, w, 0, 0, w, h)
+    }
+
+    /** The mean of [R] pixels each side, along the rows of [a]; the result lies on its side in [out]. */
+    private fun pass(a: IntArray, out: IntArray, w: Int, h: Int) {
+        val n = 2 * R + 1
+        for (y in 0 until h) {
+            val row = y * w
+            var r = 0; var g = 0; var bl = 0
+            for (i in -R..R) {
+                val p = a[row + i.coerceIn(0, w - 1)]
+                r += p shr 16 and 255; g += p shr 8 and 255; bl += p and 255
+            }
+            for (x in 0 until w) {
+                out[x * h + y] = (0xFF shl 24) or (r / n shl 16) or (g / n shl 8) or (bl / n)
+                val on = a[row + minOf(x + R + 1, w - 1)]
+                val off = a[row + maxOf(x - R, 0)]
+                r += (on shr 16 and 255) - (off shr 16 and 255)
+                g += (on shr 8 and 255) - (off shr 8 and 255)
+                bl += (on and 255) - (off and 255)
+            }
+        }
+    }
+
+    private const val R = 5
+}
+
+/** The panel itself, behind the contents of [host]: the blurred picture, the theme's colour over it, a soft light from above and a fine edge. */
+class GlassDrawable(private val host: View, private val radius: Float) : Drawable() {
+    var picture: Bitmap? = null
+        set(v) {
+            field = v
+            still.shader = v?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            spot[0] = Int.MIN_VALUE
+            // the cursor of the panel is drawn with its background, so the whole view
+            host.invalidate()
+        }
+
+    private val still = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        // livelier, as glass is, and darker, for the words
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.45f); postConcat(ColorMatrix().apply { setScale(0.8f, 0.8f, 0.8f, 1f) }) })
+    }
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val light = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = host.context.dp(1f).toFloat(); color = 0x24FFFFFF }
+    private val box = RectF()
+    private val rim = RectF()
+    private val at = IntArray(2)
+    private val spot = intArrayOf(Int.MIN_VALUE, 0)
+    private val move = Matrix()
+
+    override fun onBoundsChange(b: Rect) {
+        box.set(b)
+        rim.set(b)
+        rim.inset(edge.strokeWidth / 2, edge.strokeWidth / 2)
+        light.shader = LinearGradient(0f, box.top, 0f, box.bottom, 0x17FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP)
+    }
+
+    /** The picture stands still behind the panel, wherever that is. */
+    private fun place(p: Bitmap) {
+        host.getLocationOnScreen(at)
+        if (at[0] == spot[0] && at[1] == spot[1]) return
+        at.copyInto(spot)
+        val screen = host.resources.displayMetrics
+        move.setScale(screen.widthPixels / p.width.toFloat(), screen.heightPixels / p.height.toFloat())
+        move.postTranslate(-at[0].toFloat(), -at[1].toFloat())
+        still.shader.setLocalMatrix(move)
+    }
+
+    override fun draw(c: Canvas) {
+        val p = picture
+        val solid = Skin.now.panel
+        if (p != null) {
+            place(p)
+            c.drawRoundRect(box, radius, radius, still)
+        }
+        val part = if (p == null) 0xFF else if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
+        tint.color = solid and 0xFFFFFF or (part shl 24)
+        c.drawRoundRect(box, radius, radius, tint)
+        c.drawRoundRect(box, radius, radius, light)
+        c.drawRoundRect(rim, radius, radius, edge)
+    }
+
+    override fun getOutline(o: Outline) = o.setRoundRect(bounds, radius)
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

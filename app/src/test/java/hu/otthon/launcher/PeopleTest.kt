@@ -42,7 +42,7 @@ class PeopleTest {
     private val ctx get() = RuntimeEnvironment.getApplication()
     private var socket: ServerSocket? = null
 
-    private class Somebody(val id: Int, var name: String, var picture: String = "", var pin: String = "", var colour: Int = 0)
+    private class Somebody(val id: Int, var name: String, var picture: String = "", var pin: String = "", var colour: Int = 0, var look: String? = null)
 
     private val people = CopyOnWriteArrayList<Somebody>()
     @Volatile private var mine = 1
@@ -50,7 +50,7 @@ class PeopleTest {
     private val asked = CopyOnWriteArrayList<JSONObject>()
 
     private fun profiles() = JSONObject().put("ok", true).put("mine", mine).put("profiles", JSONArray(people.map {
-        JSONObject().put("id", it.id).put("name", it.name).put("colour", it.colour).put("locked", it.pin.isNotEmpty()).put("picture", it.picture)
+        JSONObject().put("id", it.id).put("name", it.name).put("colour", it.colour).put("locked", it.pin.isNotEmpty()).put("picture", it.picture).put("look", it.look ?: JSONObject.NULL)
     }))
 
     private fun no(words: String) = JSONObject().put("ok", false).put("message", words)
@@ -161,6 +161,25 @@ class PeopleTest {
         assertEquals("", kids.avatar)
         assertEquals("nothing was changed on the server", 0, asked.count { it.getString("op") !in listOf("profiles") })
         limitsStand()
+    }
+
+    @Test
+    fun theProfileBringsItsColours() {
+        val cfg = { hu.otthon.launcher.base.Config.load(ctx) }
+        aside { MagnusPeople.sync(ctx) }
+        hu.otthon.launcher.ui.Skin.follow(ctx, cfg())
+        val own = hu.otthon.launcher.ui.Skin.now
+        // a theme chosen on the phone
+        people[0].look = "arctic"
+        aside { MagnusPeople.sync(ctx) }
+        assertTrue(hu.otthon.launcher.ui.Skin.follow(ctx, cfg()))
+        assertEquals(0xFF7CC8F2.toInt(), hu.otthon.launcher.ui.C.ACCENT)
+        assertFalse(hu.otthon.launcher.ui.Skin.follow(ctx, cfg()))
+        // one this launcher does not know, or the phone's own light and dark: the launcher's own again
+        people[0].look = "system"
+        aside { MagnusPeople.sync(ctx) }
+        assertTrue(hu.otthon.launcher.ui.Skin.follow(ctx, cfg()))
+        assertTrue(own === hu.otthon.launcher.ui.Skin.now)
     }
 
     @Test

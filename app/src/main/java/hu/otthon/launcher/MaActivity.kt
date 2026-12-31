@@ -51,6 +51,10 @@ import hu.otthon.launcher.music.NowPage
 import hu.otthon.launcher.music.NowPlaying
 import hu.otthon.launcher.music.Song
 import hu.otthon.launcher.music.roundButton
+import hu.otthon.launcher.music.Dj
+import hu.otthon.launcher.music.Signs
+import hu.otthon.launcher.core.SignalPath
+import hu.otthon.launcher.ui.SidePanel
 import hu.otthon.launcher.ui.PanelActivity
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.base.Prefs
@@ -149,6 +153,7 @@ class MaActivity : PanelActivity() {
     private var ready = false
     private var target: String? = null
     private var targetName = ""
+    private var targetSign = R.drawable.ic_speaker
     private val covers = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 120
     }
@@ -334,7 +339,7 @@ class MaActivity : PanelActivity() {
         private fun paint(f: Boolean) {
             background = if (f) FocusGlide.fill(this, Look.pillRadius(this@MaActivity)) else Look.surface(context, Look.pillRadius(this@MaActivity))
             text.setTextColor(if (f) C.DARK else C.TEXT)
-            bars.color = if (f) C.DARK else C.ON
+            bars.color = if (f) C.DARK else C.ACCENT
         }
 
         fun update() {
@@ -1030,7 +1035,7 @@ class MaActivity : PanelActivity() {
             minimumHeight = dp(44f)
         }
         val num = label("${at + 1}", 12f, C.TEXT3).apply { gravity = Gravity.END }
-        val mark = label("♪", 13f, C.ON, bold = true).apply { gravity = Gravity.END; visibility = View.GONE }
+        val mark = label("♪", 13f, C.ACCENT, bold = true).apply { gravity = Gravity.END; visibility = View.GONE }
         val numBox = FrameLayout(this)
         numBox.addView(num, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
         numBox.addView(mark, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
@@ -1049,7 +1054,7 @@ class MaActivity : PanelActivity() {
             title.setTextColor(if (f) C.DARK else C.TEXT)
             artist.setTextColor(if (f) C.DARK2 else C.TEXT3)
             num.setTextColor(if (f) C.DARK2 else C.TEXT3)
-            mark.setTextColor(if (f) C.DARK else C.ON)
+            mark.setTextColor(if (f) C.DARK else C.ACCENT)
         }
         row.setOnClickListener { playFrom(from, song, at) }
         row.setOnLongClickListener {
@@ -1260,6 +1265,8 @@ class MaActivity : PanelActivity() {
             override fun album() { now?.albumItem?.let { openCollection(it) } }
             override fun queue() = showQueue()
             override fun players() = choosePlayer(null)
+            override fun path() = showPath()
+            override fun dj() = showDj()
         })
         nowPage = p
         push(p, p.play)
@@ -1327,7 +1334,8 @@ class MaActivity : PanelActivity() {
         val from = source
         // a song of the own library, once the favourites are known
         val liked = n?.uri?.takeIf { from?.hasFavourites == true && n.albumItem != null }?.let { uri -> favourites?.let { uri in it } }
-        p.show(n, npBitmap, targetName, from?.hasQueue == true, liked)
+        p.show(n, npBitmap, targetName, from?.hasQueue == true, liked, targetSign, dj)
+        fillPath()
         if (from?.hasFavourites == true && favourites == null && !askingFavourites) {
             askingFavourites = true
             away({ from.favourites() }) { got -> if (from === source) { favourites = got ?: emptySet(); showNow() } }
@@ -1353,6 +1361,66 @@ class MaActivity : PanelActivity() {
     private fun photo(artist: String, info: MusicInfo.Info) {
         val url = info.backdrop ?: return
         artPicture(url) { b -> if (b != null) nowPage?.photo(artist, url, b) }
+    }
+
+    // ---------- the way of the sound, and the AI DJ: panels of glass, as in the Magnus apps ----------
+
+    private var pathPanel: SidePanel? = null
+    private var pathShown: SignalPath? = null
+
+    /** What lies behind a panel: the picture of the Now playing page, or the screen's background. */
+    private fun behind(): View = nowPage?.takeIf { it.parent != null }?.picture ?: backdrop
+
+    private fun showPath() {
+        if (now?.path == null) return
+        pathPanel = SidePanel(this, behind()).apply { onClose = { pathPanel = null; pathShown = null } }
+        fillPath()
+        pathPanel?.show()
+    }
+
+    /** The open panel follows what plays. */
+    private fun fillPath() {
+        val panel = pathPanel ?: return
+        val p = now?.path ?: return panel.close()
+        if (p == pathShown) return
+        pathShown = p
+        panel.head(R.drawable.sign_path, p.verdict, "Signal path")
+        panel.clear()
+        panel.note(p.about)
+        panel.steps(p.steps.map { SidePanel.Step(Signs.step(it.sign, targetSign), it.title, it.text) }, if (p.exact) C.ON else C.ACCENT)
+        for (t in p.troubles) panel.note(t, 0xFFFFB4A0.toInt())
+    }
+
+    private var dj: Dj? = null
+
+    private fun showDj() {
+        val from = source ?: return
+        val player = target ?: return
+        val d = dj ?: return
+        if (d.busy) return toast("AI DJ is still busy with what was said before.")
+        val panel = SidePanel(this, behind())
+        fun say(text: String) = djAct("AI DJ is choosing music…") { from.djSay(player, text, if (Lang.hu) "hu" else "en") }
+        fun ask() = Popup.text(this, "What should come?", "", "For example: quiet piano for the evening") { if (it.isNotBlank()) say(it) }
+        panel.head(R.drawable.sign_dj, "AI DJ", if (d.on) d.title else "")
+        panel.note(d.said.ifBlank { "Tell it the occasion or the style, and one fitting track follows the other." })
+        if (d.paused) panel.choice(R.drawable.ic_play, "Back to AI DJ", "") { djAct("") { from.djBack(player) } }
+        val ideas = if (d.on) listOf("Calmer", "More lively", "Something else", "Not this one")
+            else listOf("Quiet dinner with friends", "A party, everybody dances", "A rainy afternoon with a book", "Hungarian hits from the eighties")
+        if (!d.paused) for (x in ideas) panel.choice(R.drawable.sign_dj, x, "") { say(Lang.tr(x)) }
+        panel.choice(R.drawable.ic_search, "In your own words…", "") { ask() }
+        if (d.on) panel.choice(R.drawable.ic_exit, "Stop AI DJ", "") { djAct("") { from.djEnd(player) } }
+        panel.show()
+    }
+
+    private fun djAct(done: String, work: () -> Unit) {
+        exec.execute {
+            val said = try { work(); done } catch (e: MusicTrouble) { e.message!! } catch (e: Exception) { "This did not work." }
+            main.post {
+                if (isFinishing) return@post
+                if (said.isNotEmpty()) toast(said)
+                refreshNow()
+            }
+        }
     }
 
     /** What comes next; OK on a song goes on from there. */
@@ -1451,11 +1519,12 @@ class MaActivity : PanelActivity() {
                     return@post
                 }
                 val sel = list.indexOfFirst { it.id == target }
-                val lines = list.map { if (it.state == "playing") "${it.name}  ♪" else it.name } + listOfNotNull(other?.let { "Switch to ${it.title}" })
-                Popup.menu(this, if (other == null) "Play on" else "Play on · ${from.system.title}", lines, sel) { i ->
+                val panel = SidePanel(this, behind())
+                panel.head(R.drawable.ic_speaker.let { if (sel >= 0) list[sel].sign else it }, "Playback device", if (other == null) "" else from.system.title)
+                fun picked(i: Int) {
                     if (i == list.size) {
                         switchTo(other!!)
-                        return@menu
+                        return
                     }
                     val old = target
                     val chosen = list[i]
@@ -1470,6 +1539,12 @@ class MaActivity : PanelActivity() {
                     }
                     then?.invoke()
                 }
+                list.forEachIndexed { i, p ->
+                    val here = i == sel
+                    panel.choice(p.sign, p.name, if (here) "Music plays here" else if (p.state == "playing") "Something else plays there" else "", here) { picked(i) }
+                }
+                other?.let { panel.choice(R.drawable.ic_music, "Switch to ${it.title}", "") { picked(list.size) } }
+                panel.show()
             }
         }
     }
@@ -1502,6 +1577,8 @@ class MaActivity : PanelActivity() {
         }
         target = p.id
         targetName = p.name.substringBefore(" · ").trim()
+        targetSign = p.sign
+        if (dj != null) dj = null
         playerPills.forEach { it.text = targetName }
         source?.choose(p)
     }
@@ -1510,11 +1587,15 @@ class MaActivity : PanelActivity() {
     private fun refreshNow() {
         val t = target ?: return
         val from = source ?: return
+        // the DJ only shows on the Now playing page
+        val open = nowPage?.parent != null
         exec.execute {
             var lost = false
             val n = try { from.now(t) } catch (e: Exception) { lost = true; null }
+            val d = if (!open || lost) null else try { from.dj(t) } catch (e: Exception) { null }
             main.post {
                 if (isFinishing || t != target) return@post
+                if (open && !lost) dj = d
                 // one answer lost is no news: the screen stays as it is until several are
                 if (lost && ++silent < 4) return@post
                 if (!lost) silent = 0

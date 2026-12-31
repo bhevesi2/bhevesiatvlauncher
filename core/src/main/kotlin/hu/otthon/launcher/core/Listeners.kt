@@ -4,8 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A profile of the Magnus server. [picture]: a key of its drawings ("fox"), a photo of the listener's own, or "" (the letter). */
-data class Listener(val id: Int, val name: String, val colour: Int = 0, val locked: Boolean = false, val picture: String = "") {
-    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("colour", colour).put("locked", locked).put("picture", picture)
+data class Listener(val id: Int, val name: String, val colour: Int = 0, val locked: Boolean = false, val picture: String = "",
+    /** The key of the theme it has in the Magnus apps ([BrioLook]); "": none chosen yet. */ val look: String = "") {
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("colour", colour).put("locked", locked).put("picture", picture).put("look", look)
 
     /** What the TV shows of it is the same. */
     fun looksLike(o: Listener) = name == o.name && samePicture(o)
@@ -20,6 +21,7 @@ data class Listener(val id: Int, val name: String, val colour: Int = 0, val lock
         val COLOURS = intArrayOf(0xFFB8612F.toInt(), 0xFF2F7D6B.toInt(), 0xFF4A6FA5.toInt(), 0xFF8A4F7D.toInt(), 0xFF7A7A2E.toInt(), 0xFFA33B4A.toInt(), 0xFF5B5F97.toInt(), 0xFF3F7F3A.toInt())
 
         private val OWN = Regex("l[0-9a-f]{24}")
+        private val LOOK = Regex("[a-z]{1,20}")
         private val DRAWING = Regex("[A-Za-z]{1,20}")
 
         /** It names a file here and an address there: nothing but a key is taken. */
@@ -38,7 +40,8 @@ data class Listener(val id: Int, val name: String, val colour: Int = 0, val lock
         }
 
         fun of(o: JSONObject): Listener? = o.optInt("id").takeIf { it > 0 }?.let {
-            Listener(it, o.optString("name").trim(), o.optInt("colour"), o.optBoolean("locked"), o.optString("picture").takeIf(::isPicture) ?: "")
+            Listener(it, o.optString("name").trim(), o.optInt("colour"), o.optBoolean("locked"), o.optString("picture").takeIf(::isPicture) ?: "",
+                if (o.isNull("look")) "" else o.optString("look").takeIf(LOOK::matches) ?: "")
         }
 
         fun all(a: JSONArray?): List<Listener> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::of) }

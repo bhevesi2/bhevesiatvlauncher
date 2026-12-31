@@ -27,9 +27,9 @@ import hu.otthon.launcher.media.volumeIcon
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ui.Look
+import hu.otthon.launcher.ui.OpenButton
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
-import hu.otthon.launcher.ui.pill
 import hu.otthon.launcher.ui.rounded
 import java.text.DateFormat
 import java.util.Date
@@ -51,6 +51,9 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         fun album()
         fun queue()
         fun players()
+        /** What happens to the sound on its way. */
+        fun path()
+        fun dj()
     }
 
     private companion object {
@@ -84,9 +87,18 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private val down = round(null, "Volume down") { does.command(MusicCommand.VOLUME_DOWN) }.apply { setImageDrawable(volumeIcon(false)) }
     private val up = round(null, "Volume up") { does.command(MusicCommand.VOLUME_UP) }.apply { setImageDrawable(volumeIcon(true)) }
     private val heart = round(R.drawable.ic_heart, "Favourite") { does.favourite() }
-    private val toAlbum = ctx.pill("Album", null) { does.album() }
-    private val toQueue = ctx.pill("Queue", null) { does.queue() }
-    private val toPlayer = ctx.pill("Choose a player", R.drawable.ic_speaker) { does.players() }
+    private val toAlbum = open(R.drawable.ic_disc, "Album") { does.album() }
+    private val toQueue = open(R.drawable.sign_queue, "Queue") { does.queue() }
+    // as in the Magnus apps: the same three, with the same signs
+    private val toPath = open(R.drawable.sign_path, "Signal path") { does.path() }
+    private val toDj = open(R.drawable.sign_dj, "AI DJ") { does.dj() }
+    private val toPlayer = open(R.drawable.ic_speaker, "Playback device") { does.players() }
+    /** Beside the clock: the album and what comes next. */
+    private val corner = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+    private val tools = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+
+    /** The artist's photo or the cover, for a glass panel over this page. */
+    val picture: View get() = back
 
     /** The control to start from. */
     val play: ImageView = round(R.drawable.ic_play, "Play / pause") { does.command(MusicCommand.TOGGLE) }
@@ -124,8 +136,11 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         place.maxLines = 1
         place.ellipsize = TextUtils.TruncateAt.END
         head.addView(place, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(time)
-        content.addView(head, LinearLayout.LayoutParams(-1, -2))
+        for (b in listOf(toAlbum, toQueue)) corner.addView(b, LinearLayout.LayoutParams(-2, ctx.dp(Edge.HEAD)).apply { rightMargin = ctx.dp(8f) })
+        head.addView(corner)
+        head.addView(time, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
+        head.clipChildren = false
+        content.addView(head, LinearLayout.LayoutParams(-1, ctx.dp(Edge.HEAD)))
         content.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
 
         val low = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; clipChildren = false }
@@ -145,7 +160,6 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         album.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         words.addView(album, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(3f) })
         val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        origin.compoundDrawablePadding = ctx.dp(6f)
         chips.addView(origin)
         chips.addView(quality, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
         chips.addView(way, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
@@ -164,13 +178,8 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         put(heart, 36f, 16f)
         put(down, 36f)
         put(up, 36f)
-        for ((i, p) in listOf(toPlayer, toQueue, toAlbum).withIndex()) {
-            p.maxLines = 1
-            p.ellipsize = TextUtils.TruncateAt.END
-            p.maxWidth = ctx.dp(if (i == 0) 118f else 110f)
-            controls.addView(p, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(if (i == 0) 16f else 8f) })
-        }
-        toPlayer.contentDescription = "Play on"
+        for (b in listOf(toPath, toDj, toPlayer)) tools.addView(b, LinearLayout.LayoutParams(-2, ctx.dp(Edge.HEAD)).apply { if (tools.childCount > 0) leftMargin = ctx.dp(8f) })
+        foot.addView(tools, LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
         foot.addView(controls, LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START))
         next.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; alpha = 0f }
         foot.addView(next, LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
@@ -190,23 +199,31 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         visibility = View.GONE
     }
 
+    private fun open(icon: Int, name: String, onClick: () -> Unit) = OpenButton(context, icon, name).apply { setOnClickListener { onClick() } }
+
     private fun round(icon: Int?, name: String, onClick: () -> Unit) = roundButton(context, icon, name, onClick)
 
     // ---------- what is shown ----------
 
     /** [cover]: its picture, when it has come; [player]: where it plays; [queue]: there is one to look at. */
-    fun show(now: NowPlaying?, cover: Bitmap?, player: String, queue: Boolean, favourite: Boolean? = null) {
+    fun show(now: NowPlaying?, cover: Bitmap?, player: String, queue: Boolean, favourite: Boolean? = null, sign: Int = R.drawable.ic_speaker, dj: Dj? = null) {
         val was = this.now
         this.now = now
-        toPlayer.text = player.ifBlank { "Choose a player" }
-        toQueue.visibility = if (queue && now?.next?.isNotBlank() == true) View.VISIBLE else View.GONE
-        toAlbum.visibility = if (now?.albumItem != null) View.VISIBLE else View.GONE
+        toPlayer.state(player.ifBlank { "Choose a player" })
+        toPlayer.icon(context.getDrawable(sign)!!)
+        val path = now?.path
+        if (path != null) toPath.state(path.verdict, if (path.exact) C.ON else C.ACCENT)
+        gone(toPath, path == null)
+        if (dj != null) toDj.state(if (dj.busy) "Choosing music…" else if (dj.paused) "Paused" else if (dj.on) "On" else "Off", if (dj.on) C.ACCENT else null)
+        gone(toDj, dj == null)
+        gone(toQueue, !(queue && now?.next?.isNotBlank() == true))
+        gone(toAlbum, now?.albumItem == null)
         val loud = if (now == null || now.volume) View.VISIBLE else View.GONE
         // a control about to go must not take the focus with it
         heart.setImageResource(if (favourite == true) R.drawable.ic_heart_on else R.drawable.ic_heart)
         if (heart.isFocused && favourite == null) play.requestFocus()
         heart.visibility = if (favourite != null && now != null) View.VISIBLE else View.GONE
-        for (v in listOf(down, up, toQueue, toAlbum)) if (v.isFocused && (if (v === down || v === up) loud else v.visibility) != View.VISIBLE) play.requestFocus()
+        if ((down.isFocused || up.isFocused) && loud != View.VISIBLE) play.requestFocus()
         down.visibility = loud
         up.visibility = loud
         bars.moving = now?.playing == true
@@ -240,6 +257,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         from(now.origin)
         put(quality, now.quality)
         put(way, now.way)
+        mark(way, if (now.path == null) null else R.drawable.sign_path, if (now.path?.exact == true) C.ON else C.TEXT)
         next.text = if (now.next.isBlank()) "" else "Up next   ${now.next}"
         val length = if (now.duration > 0) View.VISIBLE else View.GONE
         line.visibility = length
@@ -282,12 +300,26 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
             Origin.Kind.SERVICE -> R.drawable.ic_cloud
             Origin.Kind.RADIO, Origin.Kind.PODCAST -> R.drawable.ic_wifi
         }
-        if (origin.tag == icon) return
-        origin.tag = icon
-        val d = context.getDrawable(icon)!!.mutate()
-        d.setTint(C.TEXT)
-        d.setBounds(0, 0, context.dp(14f), context.dp(14f))
-        origin.setCompoundDrawables(d, null, null, null)
+        mark(origin, icon, C.TEXT)
+    }
+
+    /** A small sign before the words of a chip. */
+    private fun mark(chip: TextView, icon: Int?, color: Int) {
+        chip.setTextColor(color)
+        val made = icon to color
+        if (chip.tag == made) return
+        chip.tag = made
+        val d = icon?.let { context.getDrawable(it)!!.mutate() }
+        d?.setTint(color)
+        d?.setBounds(0, 0, context.dp(14f), context.dp(14f))
+        chip.compoundDrawablePadding = context.dp(6f)
+        chip.setCompoundDrawables(d, null, null, null)
+    }
+
+    /** A control that may go: not with the cursor on it. */
+    private fun gone(v: View, away: Boolean) {
+        if (away && v.isFocused) play.requestFocus()
+        v.visibility = if (away) View.GONE else View.VISIBLE
     }
 
     private fun tint(c: Int) {
@@ -379,7 +411,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         if (now?.playing == true) postDelayed(quiet, QUIET_MS)
         if (!hushed) return
         hushed = false
-        fade(controls, 1f)
+        for (v in listOf(controls, tools, corner)) fade(v, 1f)
         fade(next, 0f)
     }
 
@@ -391,7 +423,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         hushed = true
         // the next OK is for the music, whatever was chosen last
         play.requestFocus()
-        fade(controls, 0f)
+        for (v in listOf(controls, tools, corner)) fade(v, 0f)
         fade(next, 1f)
     }
 

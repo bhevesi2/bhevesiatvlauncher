@@ -2,11 +2,13 @@ package hu.otthon.launcher.music
 
 import android.content.Context
 import android.graphics.Bitmap
+import hu.otthon.launcher.R
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.LibraryMap
 import hu.otthon.launcher.core.MapAlbum
 import hu.otthon.launcher.core.Origin
+import hu.otthon.launcher.core.SignalPath
 import hu.otthon.launcher.core.Station
 import hu.otthon.launcher.core.Tower
 import org.json.JSONObject
@@ -37,8 +39,11 @@ class Song(val uri: String, val title: String, val artist: String, val data: JSO
 /** The songs of an album or a playlist; [elsewhere]: the same album in a music service, when the library has none of its songs. */
 class Songs(val songs: List<Song>, val thumb: String?, val elsewhere: MusicItem?)
 
-/** Where music can play; [here] is this TV's built-in player. */
-class MusicPlayer(val id: String, val name: String, val state: String, val here: Boolean = false)
+/** Where music can play; [here] is this TV's built-in player, [sign] its picture. */
+class MusicPlayer(val id: String, val name: String, val state: String, val here: Boolean = false, val sign: Int = R.drawable.ic_speaker)
+
+/** The AI DJ of one player: [on] it chooses the music, [paused] other music took its place, [busy] it is thinking; [said]: its last words. */
+class Dj(val on: Boolean, val paused: Boolean, val busy: Boolean, val title: String, val said: String)
 
 /** A song waiting in the queue. */
 class Waiting(val id: String, val title: String, val artist: String)
@@ -58,6 +63,8 @@ class NowPlaying(
     val quality: String = "",
     /** What is done to it on the way: "Bit-perfect", "To DSD256". */
     val way: String = "",
+    /** The same in all its steps; null: the system does not tell. */
+    val path: SignalPath? = null,
     /** Where it comes from; null: that is not known. */
     val origin: Origin? = null,
     val next: String = "",
@@ -176,6 +183,14 @@ interface MusicSource {
     fun wish(text: String, language: String): MusicSection = throw MusicTrouble("This did not work.")
     /** Plays these songs one after the other, from the [index]th. */
     fun playSongs(player: String, songs: List<MusicItem>, index: Int) {}
+
+    /** Its AI DJ at this player; null: it has none. */
+    fun dj(player: String): Dj? = null
+    /** Tells the DJ what should come; it answers by itself after a while. [language]: "hu", "en". */
+    fun djSay(player: String, text: String, language: String) {}
+    fun djEnd(player: String) {}
+    /** Goes on where it was when other music came. */
+    fun djBack(player: String) {}
 
     /** A cover or an artist's picture, also from the internet, about [width] pixels wide. */
     fun bitmap(url: String, width: Int, readMs: Int = 10_000): Bitmap?

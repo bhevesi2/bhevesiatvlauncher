@@ -66,6 +66,7 @@ import hu.otthon.launcher.kids.MagnusPeople
 import hu.otthon.launcher.kids.Profile
 import hu.otthon.launcher.kids.ProfilePicker
 import hu.otthon.launcher.home.QuickPanel
+import hu.otthon.launcher.ui.Skin
 import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.home.RecoController
 import hu.otthon.launcher.media.RecoPanel
@@ -95,6 +96,9 @@ class HomeActivity : Activity() {
     internal companion object {
         /** Asks this screen for the profile picker (the picture in the quick settings). */
         const val SWITCH = "switch_profile"
+        /** The home screen while it is in front. */
+        var front: java.lang.ref.WeakReference<HomeActivity>? = null
+            private set
     }
     internal val favs = FavoritesRow(this)
     internal val focusMem = FocusMemory(this)
@@ -205,6 +209,8 @@ class HomeActivity : Activity() {
         // before the screen first comes to the front (onResume), which used to load them first
         cfg = Config.load(this)
         builtHu = Lang.hu
+        Skin.follow(this, cfg)
+        builtSkin = Skin.now
         buildUi()
         Profile.listeners.add(kidsCtl.onProfile)
         MagnusPeople.listeners.add(kidsCtl.onPeople)
@@ -712,6 +718,17 @@ class HomeActivity : Activity() {
 
     /** The language the screen was built in: a change in Settings builds it again. */
     internal var builtHu = Lang.hu
+    /** The colours it was built in ([Skin]): another theme or profile builds it again too. */
+    private var builtSkin = Skin.now
+
+    /** True when the profile's theme is another one now: the screen is on its way to being built again. */
+    internal fun reskin(): Boolean {
+        Skin.follow(this, cfg)
+        if (builtSkin === Skin.now) return false
+        builtSkin = Skin.now
+        recreate()
+        return true
+    }
 
     override fun onResume() {
         super.onResume()
@@ -723,7 +740,10 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
+        cfg = Config.load(this)
+        if (reskin()) return
         resumed = true
+        front = java.lang.ref.WeakReference(this)
         reload()
         ServiceKeeper.ensure(this, cfg)
         if (BuiltIn.on(this)) BuiltIn.apply(this)
@@ -797,6 +817,7 @@ class HomeActivity : Activity() {
         favs.closeFolder(false)
         CrashLog.left(this)
         resumed = false
+        if (front?.get() === this) front = null
         critters?.paused = true
         try { unregisterReceiver(tick) } catch (e: Exception) { }
         Bg.main.removeCallbacks(statusLoop)

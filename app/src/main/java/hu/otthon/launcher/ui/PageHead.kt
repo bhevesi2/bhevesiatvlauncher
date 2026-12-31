@@ -60,6 +60,7 @@ class PageHead(private val act: Activity, title: String, time: Boolean = true) :
     /** Every minute: the clock, and the cursor's white by the time of day. */
     fun tick() {
         Tone.follow(act, cfg)
+        Skin.follow(act, cfg)
         clock.text = java.time.ZonedDateTime.now().format(clockFormat)
         removeCallbacks(beat)
         if (isAttachedToWindow) postDelayed(beat, 60_000L - System.currentTimeMillis() % 60_000L)
