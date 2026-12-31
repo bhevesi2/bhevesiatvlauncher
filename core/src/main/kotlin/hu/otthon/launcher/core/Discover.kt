@@ -58,9 +58,11 @@ object Discover {
     }
 
     /** By artist as they are filed ("The Beatles" under B), then by year. */
-    fun byArtist(albums: List<MapAlbum>): List<MapAlbum> {
+    fun byArtist(albums: List<MapAlbum>): List<MapAlbum> = byName(albums) { it.artist }
+
+    fun byName(albums: List<MapAlbum>, name: (MapAlbum) -> String): List<MapAlbum> {
         val c = Collator.getInstance(Lang.locale).apply { strength = Collator.SECONDARY }
-        val keys = albums.associate { it.id to c.getCollationKey(filed(it.artist)) }
+        val keys = albums.associate { it.id to c.getCollationKey(filed(name(it))) }
         return albums.sortedWith(Comparator<MapAlbum> { a, b -> keys[a.id]!!.compareTo(keys[b.id]!!) }.thenBy { it.year }.thenBy { it.title })
     }
 
@@ -335,5 +337,43 @@ class Rim(val albums: List<MapAlbum>) {
     fun apart(i: Int, turn: Float): Float {
         val d = i - turn
         return if (ring) d - Math.round(d / albums.size) * albums.size else d
+    }
+}
+
+/** The library as one row of covers, in an order of the listener's choice. */
+class Flip(library: List<MapAlbum>, val order: Order, seed: Int) {
+    enum class Order(val title: String) { RANDOM("In random order"), ARTIST("By artist"), TITLE("By title"), YEAR("By year") }
+
+    val albums: List<MapAlbum> = when (order) {
+        Order.RANDOM -> library.shuffled(kotlin.random.Random(seed))
+        Order.ARTIST -> Discover.byArtist(library)
+        Order.TITLE -> Discover.byName(library) { it.title }
+        // the newest first, those without a year at the end
+        Order.YEAR -> Discover.byArtist(library).sortedByDescending { it.year }
+    }
+
+    /** What the albums beside each other have in common: the letter or the year; empty in the random order. */
+    fun mark(i: Int): String = albums.getOrNull(i)?.let {
+        when (order) {
+            Order.RANDOM -> ""
+            Order.ARTIST -> plain(it.artist)
+            Order.TITLE -> plain(it.title)
+            Order.YEAR -> if (it.year > 0) "${it.year}" else "–"
+        }
+    } ?: ""
+
+    private fun plain(name: String) = java.text.Normalizer.normalize(Discover.letter(name), java.text.Normalizer.Form.NFD).take(1)
+
+    fun step(from: Int, by: Int): Int = if (albums.isEmpty()) -1 else (from + by).coerceIn(0, albums.size - 1)
+
+    /** A long way at once: to the first album of the next or the previous letter or year; in the random order ten covers. */
+    fun jump(from: Int, by: Int): Int {
+        if (albums.isEmpty() || order == Order.RANDOM) return step(from, by * 10)
+        val now = mark(from)
+        var i = from
+        while (i in albums.indices && mark(i) == now) i += by
+        if (i !in albums.indices) return step(i, 0)
+        if (by < 0) { val m = mark(i); while (i > 0 && mark(i - 1) == m) i-- }
+        return i
     }
 }

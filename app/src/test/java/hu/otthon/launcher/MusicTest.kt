@@ -369,7 +369,7 @@ class MusicTest {
         }
     }
 
-    /** Discover: into each of the three pictures, to a song, and out again. */
+    /** Discover: into each of the four pictures, to a song, and out again. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theLibraryInOnePicture() {
@@ -417,6 +417,17 @@ class MusicTest {
         until("the album plays") { played().any { it.optInt("album") == 8 && !it.has("index") } }
         press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER)
         until("the one before it plays") { played().any { it.optInt("album") == 7 } }
+
+        val before = played().size
+        button("Cover flow").performClick()
+        assertEquals("FlipView", root.findFocus().javaClass.simpleName)
+        assertTrue("the same album is in front", a.says("Santana  ·  1959  ·  Rock") || a.says("Miles Davis  ·  1959  ·  Jazz"))
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        until("the cover in front plays") { played().size == before + 1 }
+        // to the other end of the row, whichever that is
+        val first = played().last().optInt("album")
+        press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER)
+        until("another one plays") { played().drop(before + 1).any { it.optInt("album") != first } }
         press(KeyEvent.KEYCODE_BACK)
         assertNull("back in the library", page())
         c.pause().stop().destroy()
