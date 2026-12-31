@@ -19,6 +19,7 @@ import android.widget.TextView
 import hu.otthon.launcher.R
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.core.Magnus
+import hu.otthon.launcher.core.Origin
 import hu.otthon.launcher.media.Bars
 import hu.otthon.launcher.media.NameCover
 import hu.otthon.launcher.media.blur
@@ -71,6 +72,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private val title = ctx.label("", 36f, C.TEXT, bold = true)
     private val artist = ctx.label("", 21f, C.TEXT2)
     private val album = ctx.label("", 15f, C.TEXT3)
+    private val origin = chip()
     private val quality = chip()
     private val way = chip()
     private val line = PeakLine(ctx)
@@ -143,7 +145,9 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         album.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         words.addView(album, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(3f) })
         val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        chips.addView(quality)
+        origin.compoundDrawablePadding = ctx.dp(6f)
+        chips.addView(origin)
+        chips.addView(quality, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
         chips.addView(way, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
         words.addView(chips, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(10f) })
         words.addView(line, LinearLayout.LayoutParams(-1, ctx.dp(38f)).apply { topMargin = ctx.dp(10f) })
@@ -214,7 +218,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
             title.text = "Nothing playing"
             artist.text = "Choose something in the library, or another player."
             artist.maxLines = 2
-            for (v in listOf(album, quality, way, line, times)) v.visibility = View.GONE
+            for (v in listOf(album, origin, quality, way, line, times)) v.visibility = View.GONE
             next.text = ""
             coverOf = null
             this.cover.setImageDrawable(NameCover("♪", false, resources.displayMetrics.density))
@@ -233,6 +237,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         title.text = now.title
         put(artist, now.artist)
         put(album, now.album.takeIf { it != now.title } ?: "")
+        from(now.origin)
         put(quality, now.quality)
         put(way, now.way)
         next.text = if (now.next.isBlank()) "" else "Up next   ${now.next}"
@@ -267,6 +272,22 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private fun put(v: TextView, s: String) {
         v.text = s
         v.visibility = if (s.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun from(o: Origin?) {
+        put(origin, o?.name ?: "")
+        val icon = when (o?.kind) {
+            null -> return
+            Origin.Kind.OWN -> R.drawable.ic_disc
+            Origin.Kind.SERVICE -> R.drawable.ic_cloud
+            Origin.Kind.RADIO, Origin.Kind.PODCAST -> R.drawable.ic_wifi
+        }
+        if (origin.tag == icon) return
+        origin.tag = icon
+        val d = context.getDrawable(icon)!!.mutate()
+        d.setTint(C.TEXT)
+        d.setBounds(0, 0, context.dp(14f), context.dp(14f))
+        origin.setCompoundDrawables(d, null, null, null)
     }
 
     private fun tint(c: Int) {

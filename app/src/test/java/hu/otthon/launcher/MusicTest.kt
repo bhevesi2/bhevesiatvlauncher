@@ -182,7 +182,7 @@ class MusicTest {
             path.startsWith("/api/states/") -> 200 to """{"state": "playing", "attributes": {}}"""
             "get_library" in path -> 200 to """{"service_response": {"items": [$item]}}"""
             "get_queue" in path -> 200 to """{"service_response": {"media_player.room": {"elapsed_time": 5, "current_item": {"duration": 200,
-                "stream_details": {"content_type": "flac", "sample_rate": 44100, "bit_depth": 16},
+                "stream_details": {"provider": "qobuz--aB12", "content_type": "flac", "sample_rate": 44100, "bit_depth": 16},
                 "media_item": {"name": "Time", "uri": "library://track/4", "artists": [{"name": "Pink Floyd"}], "album": {"name": "Dark Side", "uri": "library://album/1"}}},
                 "next_item": {"media_item": {"name": "Money", "artists": [{"name": "Pink Floyd"}]}}}}}"""
             "browse_media" in path -> 200 to """{"service_response": {"media_player.room": {"children": [{"title": "Pink Floyd - Time", "media_content_id": "library://track/4"}]}}}"""
@@ -291,6 +291,7 @@ class MusicTest {
         val n = away { s.now("") }!!
         assertEquals("FLAC · 96 kHz · 24 bit", n.quality)
         assertEquals("Bit-perfect", n.way)
+        assertEquals("Own library", n.origin?.name)
         assertEquals("Blue in Green · Miles Davis", n.next)
         assertEquals(4, n.wave.size)
         // the internet part of the server is off: the rest of the home tab is there all the same
@@ -304,7 +305,7 @@ class MusicTest {
         connect()
         val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
         val a = c.get()
-        until("the song is shown") { a.says("So What") && a.says("Bit-perfect") && a.says("FLAC · 96 kHz · 24 bit") }
+        until("the song is shown") { a.says("So What") && a.says("Own library") && a.says("Bit-perfect") && a.says("FLAC · 96 kHz · 24 bit") }
         // OK on the page stops the music
         a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
         until("paused") { asked.any { it.optString("op") == "pause" } }
@@ -569,7 +570,7 @@ class MusicTest {
         withHome()
         val c = Robolectric.buildActivity(MaActivity::class.java, Intent().putExtra("now", true)).setup()
         val a = c.get()
-        until("the song is shown") { a.says("Time") && a.says("FLAC · 44.1 kHz · 16 bit") }
+        until("the song is shown") { a.says("Time") && a.says("Qobuz") && a.says("FLAC · 44.1 kHz · 16 bit") }
         a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
         until("skipped") { asked.any { it.optString("asked").endsWith("media_player/media_next_track") && it.optString("entity_id") == "media_player.room" } }
         for (act in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(act, KeyEvent.KEYCODE_BACK))
