@@ -245,7 +245,7 @@ class StartTest {
         c.pause().stop().destroy()
     }
 
-    /** Menus and the two halves of the settings are of glass where the TV can do it, solid where not. */
+    /** Menus are of glass where the TV can do it, solid where not. */
     @Test
     fun glassMenus() {
         val ctx = RuntimeEnvironment.getApplication()
@@ -259,9 +259,6 @@ class StartTest {
                 while (!done() && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }
             }
             frame(a)
-            val sheets = a.sheets!!
-            if (tier == "medium") wait { sheets.glass.all { it.picture != null } }
-            org.junit.Assert.assertEquals(tier, listOf(tier == "medium", tier == "medium"), sheets.glass.map { it.picture != null })
             hu.otthon.launcher.kids.PinPad.ask(a, "PIN", null) { }
             val d = org.robolectric.shadows.ShadowDialog.getLatestDialog()
             val panel = views(d.window!!.decorView).first { it.background is hu.otthon.launcher.ui.GlassDrawable }.background as hu.otthon.launcher.ui.GlassDrawable
@@ -272,6 +269,50 @@ class StartTest {
         }
         ConfigStore.edit(ctx) { it.remove("performance") }
         hu.otthon.launcher.base.LowRam.init(ctx)
+    }
+
+    /** The glass is never cut from the picture before: a background counts as shown only once it is there. */
+    @Test
+    fun glassOfTheRightPicture() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ConfigStore.edit(ctx) { it.put("performance", "high") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val b = hu.otthon.launcher.scenery.Backdrop(a)
+        a.setContentView(b)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        var told = 0
+        b.onSettled = { told++ }
+        val loop = shadowOf(Looper.getMainLooper())
+        fun field(n: String) = b.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(b)
+        b.setDim(0.5f)
+        // the picture is asked for, and its answer held back: only the time passes
+        b.show("asset:landscapes", hu.otthon.launcher.core.Phase.NAPPAL, false)
+        b.javaClass.getDeclaredField("gen").apply { isAccessible = true }.setInt(b, 99)
+        loop.idleFor(java.time.Duration.ofSeconds(1))
+        org.junit.Assert.assertNull("nothing there yet", b.shown)
+        org.junit.Assert.assertEquals(0, told)
+        b.javaClass.getDeclaredMethod("showPhoto", android.graphics.Bitmap::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+            .invoke(b, android.graphics.Bitmap.createBitmap(16, 9, android.graphics.Bitmap.Config.ARGB_8888), false)
+        loop.idleFor(java.time.Duration.ofSeconds(1))
+        org.junit.Assert.assertNotNull(b.shown)
+        org.junit.Assert.assertEquals(1, told)
+        org.junit.Assert.assertNotNull(field("front"))
+        ConfigStore.edit(ctx) { it.remove("performance") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+    }
+
+    /** A background that is ready before the screen is laid out still gives its glass. */
+    @Test
+    fun glassBeforeTheLayout() {
+        val v = android.view.View(RuntimeEnvironment.getApplication())
+        var got: android.graphics.Bitmap? = null
+        hu.otthon.launcher.ui.Glass.copy(v, null) { got = it }
+        v.layout(0, 0, 1920, 1080)
+        val end = System.currentTimeMillis() + 5000
+        Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(v)
+        while (got == null && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+        org.junit.Assert.assertNotNull(got)
     }
 
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */

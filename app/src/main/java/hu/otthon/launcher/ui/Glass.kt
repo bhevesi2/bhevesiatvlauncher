@@ -121,15 +121,27 @@ object Glass {
 
     /** A blurred copy of [picture], a view; [done] on the main thread, at once when it is the kept one. */
     fun copy(picture: View, key: Any?, done: (Bitmap) -> Unit) {
-        if (picture.width == 0 || picture.height == 0) return
         val old = kept
         if (key != null && key == keptOf && old != null) { done(old); return }
+        if (picture.width == 0 || picture.height == 0) {
+            // not laid out yet (a slow start): as soon as it is, or there would be no glass until the next change
+            picture.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    if (r <= l || b <= t) return
+                    v.removeOnLayoutChangeListener(this)
+                    // its own parts are laid out, and it is drawn, by then
+                    v.post { copy(v, key, done) }
+                }
+            })
+            return
+        }
         val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         try {
             val c = Canvas(b)
             c.scale(W / picture.width.toFloat(), H / picture.height.toFloat())
             picture.draw(c)
         } catch (e: Exception) {
+            android.util.Log.w("Otthon", "no glass: the background could not be copied", e)
             return
         }
         Bg.run({ blur(b); true }) {
@@ -220,7 +232,9 @@ class GlassDrawable(private val host: View, private val radius: Float, private v
         box.set(b)
         rim.set(b)
         rim.inset(edge.strokeWidth / 2, edge.strokeWidth / 2)
-        light.shader = LinearGradient(0f, box.top, 0f, box.bottom, 0x17FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP)
+        // a control has no edge: more light from above makes it a pane, on a dark picture too
+        val control = plain && depth == null
+        light.shader = LinearGradient(0f, box.top, 0f, box.bottom, if (control) 0x38FFFFFF else 0x17FFFFFF, if (control) 0x0CFFFFFF else 0x05FFFFFF, Shader.TileMode.CLAMP)
     }
 
     /** Drawn again where the control is now. */

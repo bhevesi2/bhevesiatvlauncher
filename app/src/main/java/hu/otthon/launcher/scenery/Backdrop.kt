@@ -78,11 +78,13 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     private var settled = false
     private var dimmed = 0f
     private var stillAt = 0L
-    private val settle = Runnable { settled = true; onSettled?.invoke() }
+    /** A new picture was asked for ([key]) and is not here yet: what is on the screen is still the old one, or nothing. */
+    private var awaited = false
+    private val settle = Runnable { if (!awaited) { settled = true; onSettled?.invoke() } }
 
     private fun changing(ms: Long) {
         settled = false
-        if (onSettled == null) { settled = ms == 0L; return }
+        if (onSettled == null) { settled = ms == 0L && !awaited; return }
         // a short change during a long one does not end it early
         val now = android.os.SystemClock.uptimeMillis()
         stillAt = maxOf(stillAt, now + ms + 100L)
@@ -101,6 +103,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         live.clear()
         gen++
         key = null
+        awaited = false
         settled = false
         removeCallbacks(settle)
         photoA.setImageDrawable(null)
@@ -151,6 +154,9 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
         val anim = animate && key != null
         val wasXmas = key?.startsWith("xmas:") == true
         key = k
+        // a copy made now would be kept as one of the new picture
+        awaited = true
+        settled = false
         val g = ++gen
         if (xmas != null) {
             val app = context.applicationContext
@@ -192,6 +198,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     private fun showLive() {
         if (key == Backgrounds.LIVE) return
         key = Backgrounds.LIVE
+        awaited = false
         gen++
         snow.active = false
         landscape.setWinter(null)
@@ -211,6 +218,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     }
 
     private fun showLandscape(style: String, p: Phase, animate: Boolean) {
+        awaited = false
         landscape.style = if (style == "hills") "domb" else "alpesi"
         landscape.setPhase(p, animate)
         landscape.visibility = View.VISIBLE
@@ -231,6 +239,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
     }
 
     private fun showPhoto(bmp: Bitmap, animate: Boolean) {
+        awaited = false
         val next = if (front === photoA) photoB else photoA
         val prev = front
         next.animate().cancel()

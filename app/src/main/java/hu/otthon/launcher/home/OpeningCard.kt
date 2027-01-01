@@ -23,6 +23,9 @@ import hu.otthon.launcher.ui.rounded
 class OpeningCard(ctx: Context) : LinearLayout(ctx) {
     companion object {
         private const val PAD = 9f
+        private const val RADIUS = 16f
+        /** The corners of the picture, which follow those of the card around it. */
+        const val PICTURE_RADIUS = RADIUS - PAD + 1f
         private const val OPEN = 310f
         private const val BUTTON = 32f
     }
@@ -46,7 +49,7 @@ class OpeningCard(ctx: Context) : LinearLayout(ctx) {
         gravity = Gravity.CENTER_VERTICAL
         val p = ctx.dp(PAD)
         setPadding(p, p, p, p)
-        background = Pane.of(this, ctx.dp(Look.R_TILE).toFloat())
+        background = Pane.of(this, ctx.dp(RADIUS).toFloat())
         isFocusable = true
         isClickable = true
         // the button is the cursor here: no square of the system's around the card
