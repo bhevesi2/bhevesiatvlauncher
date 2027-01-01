@@ -14,39 +14,40 @@ import android.graphics.Typeface
 import android.view.View
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.LowRam
-import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.core.Levels
 import hu.otthon.launcher.core.Needle
-import hu.otthon.launcher.ui.dp
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Two level meters in the place of the cover, the same as in the Magnus apps: brushed aluminium,
- * printed cards lit from behind, glass. All that stands still is painted once, in the background,
- * into pictures; after that only the two needles are drawn, and only while they move.
+ * A level meter for one channel, the same instrument as in the Magnus apps: brushed aluminium, a
+ * printed card lit from behind, glass. All that stands still is painted once, in the background,
+ * into pictures; after that only the needle is drawn, and only while it moves.
  *
  * The high tier draws them with every picture of the screen, the medium one with every second. The
  * low tier with every third, keeps one picture instead of two and has no shadow under the needles.
  */
-internal class MetersView(ctx: Context) : View(ctx) {
+internal class MeterView(ctx: Context, /** 0: left. */ private val side: Int) : View(ctx) {
+    companion object {
+        /** Its height for a width of 1. */
+        const val HIGH = Bench.HIGH / Bench.WIDE
+    }
+
     /** How loud the track is; null: not known. */
     private var course: Levels? = null
     /** Null: nothing plays. */
     private var second: (() -> Double)? = null
-    private var unknown = false
 
     private val plain = LowRam.lite
     /** Milliseconds to wait before the next movement; it then comes with the screen's next picture (60, 30 or 20 a second). */
     private val pause = when { plain -> 42L; LowRam.on -> 26L; else -> 10L }
-    private val needles = arrayOf(Needle(), Needle())
-    private val drawn = floatArrayOf(-1f, -1f)
+    private val needle = Needle()
+    private var drawn = -1f
     private var under: Bitmap? = null
     private var over: Bitmap? = null
     private var painting = 0
@@ -55,18 +56,16 @@ internal class MetersView(ctx: Context) : View(ctx) {
     private var turning = false
     private var last = 0L
 
-    /** [second]: where the music is now, null while it stands; [unknown]: say that the level is not known. */
-    fun set(course: Levels?, second: (() -> Double)?, unknown: Boolean) {
-        if (unknown != this.unknown) invalidate()
+    /** [second]: where the music is now, null while it stands. */
+    fun set(course: Levels?, second: (() -> Double)?) {
         this.course = course
         this.second = second
-        this.unknown = unknown
         turn()
     }
 
     private val step = Runnable { move() }
 
-    /** The needles go on moving, if they have a reason to and somebody can see them. */
+    /** The needle goes on moving, if it has a reason to and somebody can see it. */
     private fun turn() {
         if (turning || !isShown || !isAttachedToWindow || !moves()) return
         turning = true
@@ -74,7 +73,7 @@ internal class MetersView(ctx: Context) : View(ctx) {
         postOnAnimationDelayed(step, pause)
     }
 
-    private fun moves() = course != null && second != null || needles.any { !it.rests }
+    private fun moves() = course != null && second != null || !needle.rests
 
     private fun move() {
         if (!isShown || !isAttachedToWindow || !moves()) {
@@ -86,9 +85,9 @@ internal class MetersView(ctx: Context) : View(ctx) {
         last = now
         val c = course
         val at = second?.invoke()
-        for ((side, n) in needles.withIndex()) n.move(if (c != null && at != null) Levels.deflection(c.at(at, side)) else 0f, passed)
+        needle.move(if (c != null && at != null) Levels.deflection(c.at(at, side)) else 0f, passed)
         // the tip has moved by a good part of a pixel
-        if (needles.indices.any { abs(needles[it].at - drawn[it]) * width > 0.4f }) invalidate()
+        if (abs(needle.at - drawn) * width * 0.78f > 0.4f) invalidate()
         postOnAnimationDelayed(step, pause)
     }
 
@@ -107,13 +106,12 @@ internal class MetersView(ctx: Context) : View(ctx) {
     override fun hasOverlappingRendering() = false
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        val size = min(w, h)
-        if (size <= 0) return
+        if (w <= 0 || h <= 0) return
         val mine = ++painting
-        val made = Bench(size.toFloat())
+        val made = Bench(w.toFloat(), h.toFloat(), side)
         Bg.run({
-            val a = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val b = if (plain) a else Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val a = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val b = if (plain) a else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             made.under(Canvas(a))
             made.over(Canvas(b))
             a to b
@@ -129,34 +127,18 @@ internal class MetersView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val b = bench ?: return
         c.drawBitmap(under ?: return, 0f, 0f, paint)
-        for ((side, n) in needles.withIndex()) {
-            b.needle(c, side, n.at, plain)
-            drawn[side] = n.at
-        }
+        b.needle(c, needle.at, plain)
+        drawn = needle.at
         over?.let { c.drawBitmap(it, 0f, 0f, paint) }
-        if (unknown) say(c)
-    }
-
-    private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ctx.dp(14f).toFloat(); textAlign = Paint.Align.CENTER }
-
-    private fun say(c: Canvas) {
-        val text = Lang.tr("The level of this music is not known.")
-        words.textSize = context.dp(14f).toFloat()
-        val room = width * 0.86f
-        val wide = words.measureText(text)
-        if (wide > room) words.textSize *= room / wide
-        val half = min(wide, room) / 2 + context.dp(11f)
-        val high = context.dp(16f)
-        words.color = 0xE6101113.toInt()
-        c.drawRoundRect(width / 2f - half, height / 2f - high, width / 2f + half, height / 2f + high, context.dp(8f).toFloat(), context.dp(8f).toFloat(), words)
-        words.color = 0xFFF3F1EC.toInt()
-        c.drawText(text, width / 2f, height / 2f - (words.ascent() + words.descent()) / 2, words)
     }
 }
 
-/** Two meters in a plate of brushed aluminium, [s] pixels wide and high; every size goes by the plate. */
-private class Bench(private val s: Float) {
-    private companion object {
+/** A meter in a plate of brushed aluminium, [w] and [h] pixels wide and high; every size goes by its width. */
+private class Bench(private val w: Float, private val h: Float, private val side: Int) {
+    companion object {
+        /** The plate in units: a frame of 22 around the card. */
+        const val WIDE = 400f
+        const val HIGH = 280f
         const val PRINT = 0xFF221A10.toInt()
         const val HOT = 0xFFB92A1A.toInt()
         const val WHITE = -1
@@ -167,10 +149,12 @@ private class Bench(private val s: Float) {
         val MARKS = intArrayOf(-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3)
     }
 
-    private val u = s / 400f
-    private val faces = Array(2) { RectF(22 * u, (22 + it * 192) * u, 378 * u, (186 + it * 192) * u) }
+    private val u = w / WIDE
+    private val f = RectF(22 * u, 22 * u, w - 22 * u, h - 22 * u)
     /** From the axle to the line of the scale. */
-    private val far = 176 * u
+    private val far = 190 * u
+    /** The axle is so much lower than the middle of the works' cap. */
+    private val sunk get() = axleY(f) - (f.bottom + 12 * u)
     private val font = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     // the pictures are painted on another thread than the needles: each has its paint
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -178,7 +162,7 @@ private class Bench(private val s: Float) {
     private val shape = Path()
 
     private fun axleX(f: RectF) = f.centerX()
-    private fun axleY(f: RectF) = f.top + 50 * u + far
+    private fun axleY(f: RectF) = f.top + 48 * u + far
     private fun angle(part: Float) = -LEAN + 2 * LEAN * part
     private fun spotX(f: RectF, q: Float, part: Float) = axleX(f) + q * sin(angle(part))
     private fun spotY(f: RectF, q: Float, part: Float) = axleY(f) - q * cos(angle(part))
@@ -204,39 +188,39 @@ private class Bench(private val s: Float) {
     /** What lies under the needles. */
     fun under(c: Canvas) {
         plate(c)
-        for ((i, f) in faces.withIndex()) {
+        run {
             // the opening in the metal: dark where its upper edge throws a shadow, a bright line where the lower one catches the light
             slab(c, fill(down(f.top - 8 * u, f.bottom + 8 * u, 0xFF6E6B66.toInt(), WHITE)), f, 7.6f, 11f)
             slab(c, fill(down(f.top - 7 * u, f.bottom + 7 * u, 0xFF060606.toInt(), 0xFF1C1B1A.toInt(), 0xFF34322F.toInt())), f, 6.6f, 10f)
             slab(c, fill(down(f.top, f.bottom, 0xFF3A3835.toInt(), 0xFF161514.toInt())), f, 3.2f, 7.5f)
             slab(c, fill(0xFF050505.toInt()), f, 1.2f, 5.8f)
             inside(c, f) {
-                paper(c, f, i)
-                dial(c, f, i)
+                paper(c, f)
+                dial(c, f)
             }
         }
     }
 
     private fun plate(c: Canvas) {
-        c.drawRect(0f, 0f, s, s, fill(LinearGradient(0f, 0f, s, s * 1.15f,
+        c.drawRect(0f, 0f, w, h, fill(LinearGradient(0f, 0f, w, h * 1.15f,
             intArrayOf(0xFFDAD8D3.toInt(), 0xFFF2F1ED.toInt(), 0xFFC3C0BA.toInt(), 0xFFE6E4DF.toInt(), 0xFFAEABA5.toInt()), floatArrayOf(0f, 0.22f, 0.48f, 0.74f, 1f), Shader.TileMode.CLAMP)))
         // the brush went from side to side: lines of any length, none like the next one
         val dice = Random(7)
         val fine = max(1f, 0.45f * u)
         stroke(WHITE, fine)
         var y = 0f
-        while (y < s) {
+        while (y < h) {
             repeat(3) {
-                val x = (dice.nextFloat() * 1.3f - 0.3f) * s
+                val x = (dice.nextFloat() * 1.3f - 0.3f) * w
                 val a = dice.nextFloat()
                 p.color = (if (dice.nextBoolean()) WHITE else BLACK).at(0.012f + 0.085f * a * a)
-                c.drawLine(x, y, x + (0.15f + dice.nextFloat()) * s, y, p)
+                c.drawLine(x, y, x + (0.15f + dice.nextFloat()) * w, y, p)
             }
             y += fine
         }
-        c.drawRect(0f, 0f, s, 2.2f * u, fill(down(0f, 2.2f * u, WHITE.at(0.75f), WHITE.at(0f))))
-        c.drawRect(0f, s - 2.6f * u, s, s, fill(down(s - 2.6f * u, s, BLACK.at(0f), BLACK.at(0.45f))))
-        for (n in 0..3) screw(c, (if (n % 2 == 0) 8.5f else 391.5f) * u, (if (n < 2) 8.5f else 391.5f) * u, 4.6f * u, 24f + n * 67)
+        c.drawRect(0f, 0f, w, 2.2f * u, fill(down(0f, 2.2f * u, WHITE.at(0.75f), WHITE.at(0f))))
+        c.drawRect(0f, h - 2.6f * u, w, h, fill(down(h - 2.6f * u, h, BLACK.at(0f), BLACK.at(0.45f))))
+        for (n in 0..3) screw(c, (if (n % 2 == 0) 9f else WIDE - 9f) * u, (if (n < 2) 9f else HIGH - 9f) * u, 4.6f * u, 24f + n * 67)
     }
 
     /** A countersunk screw with a cross. */
@@ -254,7 +238,7 @@ private class Bench(private val s: Float) {
     }
 
     /** Printed card, lit by two small lamps behind the lower edge. */
-    private fun paper(c: Canvas, f: RectF, side: Int) {
+    private fun paper(c: Canvas, f: RectF) {
         c.drawRect(f, fill(0xFFE9BE74.toInt()))
         fun glow(x: Float, y: Float, r: Float, a: Float) {
             val at = FloatArray(9) { it / 8f }
@@ -276,7 +260,7 @@ private class Bench(private val s: Float) {
         }
     }
 
-    private fun dial(c: Canvas, f: RectF, side: Int) {
+    private fun dial(c: Canvas, f: RectF) {
         fun arc(q: Float, from: Float, to: Float, color: Int, wide: Float) =
             c.drawArc(axleX(f) - q, axleY(f) - q, axleX(f) + q, axleY(f) + q, angle(from) * DEGREES - 90f, 2 * LEAN * (to - from) * DEGREES, false, stroke(color, wide))
         fun tick(part: Float, from: Float, to: Float, color: Int, wide: Float) =
@@ -311,9 +295,9 @@ private class Bench(private val s: Float) {
         round("%", far - 19 * u, zero + 0.055f, 7.4f * u, PRINT.at(0.8f))
         round("−", far + 5 * u, -0.05f, 17 * u, PRINT)
         round("+", far + 6 * u, 1.055f, 17 * u, HOT)
-        word("VU", f.centerX(), f.top + 101 * u, 25 * u, PRINT)
+        word("VU", f.centerX(), f.top + 122 * u, 28 * u, PRINT)
         word(if (side == 0) "LEFT" else "RIGHT", f.left + 27 * u, f.bottom - 14 * u, 8.6f * u, PRINT.at(0.8f), wide = 0.12f)
-        if (side == 0) word("MAGNUS", f.right - 32 * u, f.bottom - 14 * u, 8.6f * u, PRINT.at(0.8f), wide = 0.16f)
+        word("MAGNUS", f.right - 32 * u, f.bottom - 14 * u, 8.6f * u, PRINT.at(0.8f), wide = 0.16f)
     }
 
     /**
@@ -321,10 +305,9 @@ private class Bench(private val s: Float) {
      * behind it. [plain]: no shadow, and it begins at the edge of the works' cap, as nothing is
      * drawn over it.
      */
-    fun needle(c: Canvas, side: Int, part: Float, plain: Boolean) {
-        val f = faces[side]
+    fun needle(c: Canvas, part: Float, plain: Boolean) {
         val a = angle(part)
-        val begin = if (plain) 50 * u * cos(a) + sqrt(46 * u * 46 * u - 50 * u * sin(a) * 50 * u * sin(a)) else 40 * u
+        val begin = if (plain) sunk * cos(a) + sqrt(46 * u * 46 * u - sunk * sin(a) * sunk * sin(a)) else 20 * u
         val end = far + 9 * u
         // the needle stands upright on its axle and is turned with the canvas
         c.save()
@@ -350,14 +333,14 @@ private class Bench(private val s: Float) {
 
     /** What lies over the needles: the cap of the works, the shadow of the frame, the glass. */
     fun over(c: Canvas) {
-        for ((i, f) in faces.withIndex()) inside(c, f) {
+        inside(c, f) {
             val x = f.centerX()
             val y = f.bottom + 12 * u
             val r = 46 * u
             for (k in 1..7) c.drawCircle(x + 1.5f * u, y + 1.5f * u, r + k * 1.1f * u, fill(BLACK.at(0.05f)))
             c.drawCircle(x, y, r, fill(down(y - r, y - r + 9 * u, 0xFF6A6660.toInt(), 0xFF1B1A18.toInt())))
             c.drawCircle(x, y, r - 1.3f * u, fill(RadialGradient(x - r * 0.3f, y - r * 0.75f, r * 1.2f, intArrayOf(0xFF393733.toInt(), 0xFF211F1D.toInt(), 0xFF131211.toInt()), floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)))
-            screw(c, x, f.bottom - 13 * u, 5.4f * u, if (i == 0) 38f else 71f)
+            screw(c, x, f.bottom - 13 * u, 5.4f * u, if (side == 0) 38f else 71f)
             // the frame stands higher than the card
             for (k in 0..11) {
                 val w = k * 1.5f * u

@@ -11,6 +11,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -45,7 +46,8 @@ import java.util.Date
  * Everything moves a few steps aside each minute, so that nothing burns into the screen, and the
  * TV does not fall asleep while music plays.
  *
- * A button beside the clock puts two level meters in the cover's place ([MetersView]); the TV
+ * A button beside the clock makes another page of it: the cover in the middle, a level meter for
+ * the left channel on its left and one for the right on its right ([MeterView]), the song below. The TV
  * remembers that. The room dims a little around them when the controls go: they are bright, and
  * unlike a cover they do not change with the song.
  */
@@ -69,7 +71,11 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         /** The controls go away so long after the last button. */
         const val QUIET_MS = 8000L
         const val PREF_METERS = "now_meters"
-        const val DIMMED = 0.78f
+        const val DIMMED = 0.7f
+        /** How large the cover is, alone and between the meters. */
+        const val COVER = 300f
+        const val COVER_MIDDLE = 216f
+        const val GAP = 16f
     }
 
     // the picture: two views, one fading in over the other
@@ -83,9 +89,12 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private val place = ctx.label("", 13f, C.TEXT2, bold = true)
     private val time = ctx.label("", 22f, C.TEXT, light = true)
     private val cover = ImageView(ctx)
-    private val meters = MetersView(ctx)
-    /** The place of the cover, or of the meters. */
-    private val front = FrameLayout(ctx)
+    private val meters = listOf(MeterView(ctx, 0), MeterView(ctx, 1))
+    /** The meters with the cover between them. */
+    private val rack = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+    private val low = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; clipChildren = false }
+    private val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    private val words = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     private val title = ctx.label("", 36f, C.TEXT, bold = true)
     private val artist = ctx.label("", 21f, C.TEXT2)
     private val album = ctx.label("", 15f, C.TEXT3)
@@ -156,36 +165,35 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         head.addView(time, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
         head.clipChildren = false
         content.addView(head, LinearLayout.LayoutParams(-1, ctx.dp(Edge.HEAD)))
+        for ((side, m) in meters.withIndex()) {
+            m.contentDescription = Lang.tr("VU meters")
+            // dark behind a meter when it is dimmed
+            val frame = FrameLayout(ctx)
+            raised(frame, 0xFF000000.toInt())
+            frame.addView(m, LayoutParams(-1, -1))
+            rack.addView(frame, LinearLayout.LayoutParams(0, -1, 1f).apply { if (side == 0) rightMargin = ctx.dp(GAP) else leftMargin = ctx.dp(GAP) })
+        }
+        rack.visibility = View.GONE
+        content.addView(rack, LinearLayout.LayoutParams(-1, ctx.dp(COVER_MIDDLE)).apply { topMargin = ctx.dp(14f) })
         content.addView(View(ctx), LinearLayout.LayoutParams(1, 0, 1f))
 
-        val low = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; clipChildren = false }
         cover.scaleType = ImageView.ScaleType.CENTER_CROP
-        meters.contentDescription = Lang.tr("VU meters")
-        front.apply {
-            clipToOutline = true
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-            background = rounded(0xFF22242E.toInt(), ctx.dp(Look.R_TILE).toFloat())
-            elevation = ctx.dp(22f).toFloat()
-            addView(cover, LayoutParams(-1, -1))
-            addView(meters, LayoutParams(-1, -1))
-        }
-        meters.visibility = View.GONE
-        low.addView(front, LinearLayout.LayoutParams(ctx.dp(300f), ctx.dp(300f)))
-        val words = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        raised(cover, 0xFF22242E.toInt())
+        low.addView(cover, LinearLayout.LayoutParams(ctx.dp(COVER), ctx.dp(COVER)))
         title.apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 0.95f) }
         words.addView(title)
         artist.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         words.addView(artist, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(5f) })
         album.apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         words.addView(album, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(3f) })
-        val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         chips.addView(origin)
         chips.addView(quality, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
         chips.addView(way, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ctx.dp(8f) })
-        words.addView(chips, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ctx.dp(10f) })
+        words.addView(chips, chipsBelow())
         words.addView(line, LinearLayout.LayoutParams(-1, ctx.dp(38f)).apply { topMargin = ctx.dp(10f) })
         times.addView(elapsed, LinearLayout.LayoutParams(0, -2, 1f))
-        times.addView(total)
+        total.gravity = Gravity.END
+        times.addView(total, LinearLayout.LayoutParams(0, -2, 1f))
         words.addView(times, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.dp(4f) })
 
         // the controls and "up next" share one place: the one is there when the other is not
@@ -207,6 +215,15 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         content.addView(low, LinearLayout.LayoutParams(-1, -2))
         FocusGlide.install(content)
     }
+
+    private fun raised(v: View, color: Int) = v.apply {
+        clipToOutline = true
+        outlineProvider = ViewOutlineProvider.BACKGROUND
+        background = rounded(color, context.dp(Look.R_TILE).toFloat())
+        elevation = context.dp(22f).toFloat()
+    }
+
+    private fun chipsBelow() = LinearLayout.LayoutParams(-2, -2).apply { topMargin = context.dp(10f) }
 
     private fun picture() = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
 
@@ -275,15 +292,14 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         }
         title.text = now.title
         put(artist, now.artist)
-        put(album, now.album.takeIf { it != now.title } ?: "")
+        putAlbum()
         from(now.origin)
         put(quality, now.quality)
         put(way, now.way)
         mark(way, if (now.path == null) null else R.drawable.sign_path, if (now.path?.exact == true) C.ON else C.TEXT)
         next.text = if (now.next.isBlank()) "" else "Up next   ${now.next}"
-        val length = if (now.duration > 0) View.VISIBLE else View.GONE
-        line.visibility = length
-        times.visibility = length
+        line.visibility = if (now.duration > 0) View.VISIBLE else View.GONE
+        putTimes()
         line.set(now.wave)
         if (cover == null) {
             coverOf = null
@@ -309,7 +325,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         background(key, b)
     }
 
-    // ---------- the cover, or two level meters ----------
+    // ---------- the cover alone, or the page of the level meters ----------
 
     private var wanted = Prefs.of(ctx).getBoolean(PREF_METERS, false)
     /** The system tells how loud the song is. */
@@ -327,22 +343,15 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
 
     private fun dress() {
         val on = wanted && canMeasure
-        if (on != (meters.visibility == View.VISIBLE)) {
+        if (on != wide) {
+            wide = on
             toMeters.name(if (on) "Cover" else "VU meters")
             toMeters.icon(context.getDrawable(if (on) R.drawable.sign_cover else R.drawable.sign_meter)!!)
-            cover.visibility = if (on) View.GONE else View.VISIBLE
-            meters.visibility = if (on) View.VISIBLE else View.GONE
-            meters.alpha = 1f
-            val v = if (on) meters else cover
-            v.animate().cancel()
-            if (Motion.level != Motion.OFF && isShown) {
-                v.alpha = 0f
-                v.animate().alpha(1f).setDuration(350).start()
-            } else v.alpha = 1f
+            lay()
         }
         val n = now
         if (!on || n == null) {
-            meters.set(null, null, false)
+            for (m in meters) m.set(null, null)
             return
         }
         val uri = n.uri.orEmpty()
@@ -361,8 +370,51 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         }
         // until the server has measured it, by the song's peaks
         if (course == null && asked && song != null) course = Levels.of(n.wave, n.duration)
-        meters.set(course, if (n.playing) ({ (now ?: n).position() }) else null, asked && course == null)
+        for (m in meters) m.set(course, if (n.playing) ({ (now ?: n).position() }) else null)
+        putAlbum()
     }
+
+    /** The page of the meters is on. */
+    private var wide = false
+
+    private fun lay() {
+        rack.visibility = if (wide) View.VISIBLE else View.GONE
+        for (m in meters) {
+            m.animate().cancel()
+            m.alpha = 1f
+        }
+        val size = context.dp(if (wide) COVER_MIDDLE else COVER)
+        (cover.parent as ViewGroup).removeView(cover)
+        if (wide) rack.addView(cover, 1, LinearLayout.LayoutParams(size, size)) else low.addView(cover, 0, LinearLayout.LayoutParams(size, size))
+        words.layoutParams = (words.layoutParams as LinearLayout.LayoutParams).apply { leftMargin = if (wide) 0 else context.dp(36f) }
+        for (v in listOf(title, artist, album, next)) v.gravity = if (wide) Gravity.CENTER_HORIZONTAL else Gravity.START
+        title.maxLines = if (wide) 1 else 2
+        title.textSize = if (wide) 28f else 36f
+        // what it sounds like stands between the two times, where there is no room above the line
+        (chips.parent as ViewGroup).removeView(chips)
+        if (wide) times.addView(chips, 1, LinearLayout.LayoutParams(-2, -2))
+        else words.addView(chips, words.indexOfChild(album) + 1, chipsBelow())
+        line.layoutParams = line.layoutParams.apply { height = context.dp(if (wide) 30f else 38f) }
+        putAlbum()
+        putTimes()
+        for (v in listOf(rack, low)) {
+            v.animate().cancel()
+            v.alpha = 1f
+            if (Motion.level == Motion.OFF || !isShown) continue
+            v.alpha = 0f
+            v.animate().alpha(1f).setDuration(350).start()
+        }
+    }
+
+    /** A station has no times; on the page of the meters their line stays all the same, for what stands between them. */
+    private fun putTimes() {
+        val n = now ?: return
+        times.visibility = if (wide || n.duration > 0) View.VISIBLE else View.GONE
+        for (v in listOf(elapsed, total)) v.visibility = if (n.duration > 0) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Between the meters the cover says it; its place tells then why they rest. */
+    private fun putAlbum() = put(album, if (wide) (if (asked && course == null) "The level of this music is not known." else "") else now?.takeIf { it.album != it.title }?.album ?: "")
 
     private fun put(v: TextView, s: String) {
         v.text = s
@@ -489,7 +541,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         if (!hushed) return
         hushed = false
         for (v in listOf(controls, tools, corner)) fade(v, 1f)
-        fade(meters, 1f)
+        for (m in meters) fade(m, 1f)
         fade(next, 0f)
     }
 
@@ -502,7 +554,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         // the next OK is for the music, whatever was chosen last
         play.requestFocus()
         for (v in listOf(controls, tools, corner)) fade(v, 0f)
-        fade(meters, DIMMED)
+        for (m in meters) fade(m, DIMMED)
         fade(next, 1f)
     }
 
