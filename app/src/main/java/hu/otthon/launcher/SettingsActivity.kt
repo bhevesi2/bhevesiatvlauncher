@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Edge
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -60,6 +61,8 @@ class SettingsActivity : PanelActivity() {
     internal lateinit var backdrop: Backdrop
     private lateinit var head: PageHead
     private lateinit var veil: View
+    /** The glass under the menu and the page. */
+    internal var sheets: hu.otthon.launcher.ui.Sheets? = null
     private val unpeek = Runnable { veil.animate().alpha(1f).setDuration(400).start() }
 
     /** Lifts the dark over the background for a moment, so a change of the background can be seen. */
@@ -122,15 +125,17 @@ class SettingsActivity : PanelActivity() {
         super.onCreate(savedInstanceState)
         cfg = Config.load(this)
 
-        val frame = PanelFrame(this, "Settings")
+        val frame = PanelFrame(this, "Settings", sheets = true)
         head = frame.head
         head.brand()
         backdrop = frame.backdrop
-        frame.veil.setBackgroundColor(PanelFrame.DARKEST)
+        frame.veil.setBackgroundColor(PanelFrame.AROUND)
         veil = frame.veil
-        frame.useLeft(true, 250f)
+        frame.useLeft(true, 276f)
         val nav = frame.left
-        nav.setPadding(0, dp(2f), 0, 0)
+        nav.setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+        for (v in listOf(nav, frame.panel)) (v.layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(Edge.TOP)
+        (frame.panel.layoutParams as LinearLayout.LayoutParams).rightMargin = dp(Edge.SIDE)
         roots.forEachIndexed { i, s ->
             groups[i]?.let { g ->
                 // a heading is not an entry: small and grey, with a line beside it
@@ -172,7 +177,7 @@ class SettingsActivity : PanelActivity() {
         }
 
         val right = frame.panel
-        right.setPadding(dp(PanelFrame.EDGE), 0, dp(PanelFrame.EDGE), 0)
+        right.setPadding(dp(14f), dp(8f), dp(14f), 0)
         crumb = label("", 16f, C.TEXT, bold = true).apply { setPadding(dp(2f), dp(8f), 0, dp(4f)) }
         right.addView(crumb)
         scroll = ColScroller(this).apply {
@@ -196,6 +201,8 @@ class SettingsActivity : PanelActivity() {
         setContentView(root)
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now -> showDesc(now) }
         animateIn(frame.page)
+        sheets = frame.sheets
+        afterEnter { sheets?.again() }
 
         stack.add(rootPage(0))
         render(-1)

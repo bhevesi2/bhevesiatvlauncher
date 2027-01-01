@@ -245,6 +245,35 @@ class StartTest {
         c.pause().stop().destroy()
     }
 
+    /** Menus and the two halves of the settings are of glass where the TV can do it, solid where not. */
+    @Test
+    fun glassMenus() {
+        val ctx = RuntimeEnvironment.getApplication()
+        for (tier in listOf("medium", "low")) {
+            ConfigStore.edit(ctx) { it.put("performance", tier) }
+            hu.otthon.launcher.base.LowRam.init(ctx)
+            val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            val a = c.get()
+            fun wait(done: () -> Boolean) {
+                val end = System.currentTimeMillis() + 5000
+                while (!done() && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }
+            }
+            frame(a)
+            val sheets = a.sheets!!
+            if (tier == "medium") wait { sheets.glass.all { it.picture != null } }
+            org.junit.Assert.assertEquals(tier, listOf(tier == "medium", tier == "medium"), sheets.glass.map { it.picture != null })
+            hu.otthon.launcher.kids.PinPad.ask(a, "PIN", null) { }
+            val d = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            val panel = views(d.window!!.decorView).first { it.background is hu.otthon.launcher.ui.GlassDrawable }.background as hu.otthon.launcher.ui.GlassDrawable
+            if (tier == "medium") wait { panel.picture != null }
+            org.junit.Assert.assertEquals(tier, tier == "medium", panel.picture != null)
+            d.dismiss()
+            c.pause().stop().destroy()
+        }
+        ConfigStore.edit(ctx) { it.remove("performance") }
+        hu.otthon.launcher.base.LowRam.init(ctx)
+    }
+
     /** Each part of the home screen failing in turn: the home screen still starts, and goes on without it. */
     @Test
     fun homeWithAPartFailing() {

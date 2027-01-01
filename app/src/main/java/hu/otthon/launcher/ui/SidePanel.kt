@@ -34,11 +34,11 @@ class SidePanel(private val act: Activity, picture: View?) {
     val showing get() = dialog.isShowing
 
     init {
-        val radius = act.dp(18f).toFloat()
+        val radius = act.dp(Glass.RADIUS).toFloat()
         val glass = GlassDrawable(panel, radius)
         panel.background = glass
         Glass.behind(glass, act, picture, null)
-        if (LowRam.tier == LowRam.HIGH) panel.elevation = act.dp(18f).toFloat()
+        if (LowRam.tier == LowRam.HIGH) panel.elevation = radius
         val pad = act.dp(16f)
         panel.setPadding(pad, pad, pad, pad)
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

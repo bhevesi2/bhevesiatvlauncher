@@ -1,5 +1,8 @@
 package hu.otthon.launcher
 
+import android.view.View
+import hu.otthon.launcher.ui.Glass
+import hu.otthon.launcher.ui.HasPicture
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -21,7 +24,8 @@ import hu.otthon.launcher.ui.Popup
  * goes on (on a video: stops and plays it), ▲ shows the date, the place and whose it is, ▼ the
  * slideshow's menu. While a slideshow runs the TV's own screensaver does not come.
  */
-class PhotoViewerActivity : Activity() {
+class PhotoViewerActivity : Activity(), HasPicture {
+    override val picture: View? get() = show?.takeIf { !Glass.moving(it) }
     private var show: SlideshowView? = null
     /** Opened as a slideshow (or one started from the menu): OK pauses and goes on. Else OK shows the details. */
     private var slideshowMode = false

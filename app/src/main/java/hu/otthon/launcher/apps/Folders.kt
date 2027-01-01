@@ -212,7 +212,7 @@ class MoveArrows(private val size: Float) : android.graphics.drawable.Drawable()
  * [left]/[right] are the panel's sides and [tipX] the middle of the folder's tile, in the view's
  * own pixels; [tail] is the height of the point, kept free under the panel by the view's padding.
  */
-class FolderCallout(private val radius: Float, private val tail: Float, private val shadow: Float) : android.graphics.drawable.Drawable() {
+class FolderCallout(private val radius: Float, private val tail: Float, private val shadow: Float, private val glass: hu.otthon.launcher.ui.GlassDrawable?) : android.graphics.drawable.Drawable() {
     var left = 0f
     var right = 0f
     var tipX = 0f
@@ -241,7 +241,10 @@ class FolderCallout(private val radius: Float, private val tail: Float, private 
             close()
         }
         path.op(point, android.graphics.Path.Op.UNION)
-        c.drawPath(path, fill)
+        if (glass == null) { c.drawPath(path, fill); return }
+        glass.bounds = b
+        glass.shape = path
+        glass.draw(c)
     }
 
     override fun setAlpha(alpha: Int) {}

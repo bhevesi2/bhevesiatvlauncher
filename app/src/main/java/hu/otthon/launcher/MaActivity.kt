@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.HasPicture
 import hu.otthon.launcher.ui.Edge
 import android.content.Intent
 import android.graphics.Bitmap
@@ -84,7 +85,7 @@ import hu.otthon.launcher.ui.rowsAtTop
  *  - Now playing is a page of its own, made to be read from the sofa: see [NowPage].
  * Back goes back a page; from the library it closes the screen.
  */
-class MaActivity : PanelActivity() {
+class MaActivity : PanelActivity(), HasPicture {
 
     /** A page under the one on top, and the control to give focus back to. */
     private class Under(val page: View, val focus: View?)
@@ -1409,6 +1410,7 @@ class MaActivity : PanelActivity() {
 
     /** What lies behind a panel: the picture of the Now playing page, or the screen's background. */
     private fun behind(): View = nowPage?.takeIf { it.parent != null }?.picture ?: backdrop
+    override val picture get() = behind()
 
     private fun showPath() {
         if (now?.path == null) return

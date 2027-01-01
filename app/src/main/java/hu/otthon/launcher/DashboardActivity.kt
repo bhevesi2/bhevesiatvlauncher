@@ -1,5 +1,8 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.ui.GlassDrawable
+import hu.otthon.launcher.ui.Glass
 import hu.otthon.launcher.ui.PanelFrame
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -151,15 +154,18 @@ class DashboardActivity : PanelActivity() {
         weatherBox.addView(forecastRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12f) })
     }
 
+    private lateinit var statsGlass: GlassDrawable
+
     private fun buildOverlay() {
         overlay = FrameLayout(this)
-        overlay.setBackgroundColor(0xB3000000.toInt())
+        overlay.setBackgroundColor(Popup.SHADE)
         overlay.visibility = View.GONE
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@DashboardActivity)
             setPadding(dp(22f), dp(18f), dp(22f), dp(14f))
         }
+        statsGlass = GlassDrawable(panel, dp(Glass.RADIUS).toFloat()).apply { depth = Glass.DEEP }
+        panel.background = statsGlass
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         statsTitle = label("", 17f, C.TEXT, bold = true)
         statsValue = label("", 17f, C.TEXT, light = true)
@@ -651,6 +657,7 @@ class DashboardActivity : PanelActivity() {
         statsValue.text = state?.let { Fmt.value(item.entity, it) } ?: ""
         overlayDownSeen = false
         overlay.visibility = View.VISIBLE
+        if (LowRam.tier > LowRam.LOW) Glass.copy(backdrop, backdrop.shown) { statsGlass.picture = it }
         val box = overlay.getChildAt(0)
         if (box != null && Motion.level != Motion.OFF) {
             box.alpha = 0f

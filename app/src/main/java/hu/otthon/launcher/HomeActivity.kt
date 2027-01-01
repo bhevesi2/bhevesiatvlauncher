@@ -373,10 +373,10 @@ class HomeActivity : Activity(), HasPane {
             clipChildren = false
             visibility = View.GONE
             // the panel behind the row, its point over the folder's tile
-            background = favs.folderCallout
             setPadding(0, dp(14f), 0, dp(12f))
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> favs.placeCallout() }
         }
+        folderBox.background = favs.folderCallout
         folderTitle = label("", 12f, C.TEXT, bold = true)
         folderBox.addView(folderTitle, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = side; topMargin = dp(4f) })
         val folderScroll = RowScroller(this)

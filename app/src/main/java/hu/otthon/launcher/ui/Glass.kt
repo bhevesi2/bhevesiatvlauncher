@@ -11,6 +11,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
@@ -19,9 +20,13 @@ import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.LowRam
+import hu.otthon.launcher.scenery.Backdrop
 
 /**
  * The glass of the Magnus apps for a panel of the launcher, as much of it as the TV can take
@@ -42,6 +47,50 @@ object Glass {
 
     init {
         LowRam.register(alsoWhenLow = true) { keptOf = null; kept = null }
+    }
+
+    /** The corners of every glass panel, in dp. */
+    const val RADIUS = 18f
+    /** The depth ([GlassDrawable.depth]) of a large panel: long lists of words, or a chart, stand on it. */
+    const val DEEP = 0xCA
+
+    /**
+     * Makes [panel], one that floats over the screen of [act], of glass: every menu, chooser and
+     * form. It is solid where there is nothing that stands still behind it (a film, a game).
+     */
+    fun under(panel: View, act: Activity) {
+        val glass = GlassDrawable(panel, act.dp(RADIUS).toFloat())
+        panel.background = glass
+        if (LowRam.tier == LowRam.HIGH) panel.elevation = act.dp(RADIUS).toFloat()
+        val picture = pictureOf(act) ?: return
+        behind(glass, act, picture, (picture as? Backdrop)?.shown)
+    }
+
+    /** The background of [act]'s screen; null: none, or one that moves. */
+    private fun pictureOf(act: Activity): View? =
+        if (act is HasPicture) act.picture else act.window?.peekDecorView()?.let(::backdropIn)
+
+    private fun backdropIn(v: View): Backdrop? {
+        if (v is Backdrop) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) backdropIn(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    /** True while a video is shown in [v]: a still copy of it would be wrong a moment later. */
+    fun moving(v: View): Boolean = v.visibility == View.VISIBLE &&
+        (v is SurfaceView || v is TextureView || v is ViewGroup && (0 until v.childCount).any { moving(v.getChildAt(it)) })
+
+    /**
+     * Glass that is part of a page itself: [glass] shows the blurred [backdrop] alone, without the
+     * page that stands on it, and follows it when it changes.
+     */
+    fun follow(backdrop: Backdrop, glass: List<GlassDrawable>) {
+        if (LowRam.tier == LowRam.LOW) return
+        var gen = 0
+        backdrop.onSettled = {
+            val g = ++gen
+            copy(backdrop, backdrop.shown) { b -> if (g == gen) glass.forEach { it.picture = b } }
+        }
     }
 
     /**
@@ -128,6 +177,9 @@ object Glass {
     private const val R = 5
 }
 
+/** A screen whose background is not a [Backdrop]: the [picture] its glass panels stand on, null for a solid panel. */
+interface HasPicture { val picture: View? }
+
 /**
  * The panel itself, behind the contents of [host]: the blurred picture, the theme's colour over it,
  * a soft light from above and a fine edge. [plain]: a control right on the
@@ -141,7 +193,15 @@ class GlassDrawable(private val host: View, private val radius: Float, private v
             spot[0] = Int.MIN_VALUE
             // the cursor of the panel is drawn with its background, so the whole view
             host.invalidate()
+            onChange?.invoke()
         }
+
+    /** How much of the theme's colour lies on the picture, 0 to 255; null: as much as the tier asks for. */
+    var depth: Int? = null
+    /** Another outline than the rounded rectangle. */
+    var shape: Path? = null
+    /** Drawn by another view than [host]: told when it has to be drawn again. */
+    var onChange: (() -> Unit)? = null
 
     private val still = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         // livelier, as glass is, and darker, for the words
@@ -167,6 +227,7 @@ class GlassDrawable(private val host: View, private val radius: Float, private v
     fun again() {
         spot[0] = Int.MIN_VALUE
         host.invalidate()
+        onChange?.invoke()
     }
 
     /** Before a frame: again, if the control has moved sideways since it was drawn. */
@@ -192,17 +253,23 @@ class GlassDrawable(private val host: View, private val radius: Float, private v
         val solid = Skin.now.panel
         if (p != null) {
             place(p)
-            c.drawRoundRect(box, radius, radius, still)
+            fill(c, still)
         }
         val part = when {
-            plain -> if (p == null) Pane.DARK else if (LowRam.tier == LowRam.HIGH) 0x55 else 0x78
+            plain -> if (p == null) Pane.DARK else if (depth != null) depth!! else if (LowRam.tier == LowRam.HIGH) 0x55 else 0x78
             p == null -> 0xFF
+            depth != null -> depth!!
             else -> if (LowRam.tier == LowRam.HIGH) 0x80 else 0xB3
         }
         tint.color = solid and 0xFFFFFF or (part shl 24)
-        c.drawRoundRect(box, radius, radius, tint)
-        c.drawRoundRect(box, radius, radius, light)
+        fill(c, tint)
+        fill(c, light)
         if (!plain) c.drawRoundRect(rim, radius, radius, edge)
+    }
+
+    private fun fill(c: Canvas, p: Paint) {
+        val s = shape
+        if (s != null) c.drawPath(s, p) else c.drawRoundRect(box, radius, radius, p)
     }
 
     override fun getOutline(o: Outline) = o.setRoundRect(bounds, radius)

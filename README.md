@@ -513,8 +513,8 @@ tile; the other tiles stand still, so only one thing moves at a time and the TV 
 An app that publishes nothing shows its banner large and darkened.
 
 Both share one set of tokens in `Look`: small corner radii, the same everywhere — 6 dp (list
-rows), 8 dp (buttons, pills, the status capsule, tiles, covers, cards) and 12 dp (every panel:
-settings, quick settings, pop-ups, pickers, `Look.panel`); controls sit on frameless dark glass
+rows), 8 dp (tiles, covers, cards), 18 dp (every panel of glass, `Glass.RADIUS`) and 12 dp (the notes over
+films and other apps, `Look.panel`); controls sit on frameless dark glass
 (`Look.surface`). There is one cursor, white in the colour temperature of the time of day (`Tone`:
 neutral by day, warmer at dawn, dusk and night): a control is filled with it (`Look.lit`, dark
 text), a picture gets a white frame and glow and grows 1.06×. An app's card glows in the app's own
@@ -522,10 +522,11 @@ colour, a recommendation in the colour of its picture, without the frame. On the
 Now playing and Continue cards are only a picture until the cursor is on them (`OpeningCard`); then they open, stay glass, and only their round button lights up. With Magnus there is a third one: what the listener heard on the phone (`PhoneCard`); OK moves it to the TV's player from the same second. The music screen's Favourites tab has the profile's favourite albums and songs, lists, stations and history.
 Colours follow the theme the profile has in the Magnus apps (`Skin`, the table in `core/BrioLook`): panels,
 buttons, switches, sliders and marks. The cursor's white, the app cards and the green of "all is well" do not
-change. Quick settings, the signal path, the AI DJ and the players open on glass (`Glass`): on a TV of the high
+change. Quick settings, every menu, chooser and form (`Popup`, `Glass.under`), the signal path, the AI DJ and the players open on glass (`Glass`): on a TV of the high
 tier what is really behind it, blurred; on the medium tier only the background picture; on the low tier, and over
 films and other apps, a solid panel. The home screen's cards, round buttons and status capsule are cut from one
-blurred copy of the background (`Pane`), made again only when the picture changes; on the low tier they are plain dark glass. They are clearer than a panel and have no edge.
+blurred copy of the background (`Pane`), made again only when the picture changes; on the low tier they are plain dark glass. So are an open folder and the profile picker. The
+settings stand on two large panels of the same glass (`Sheets`), darker, for their long lists. They are clearer than a panel and have no edge.
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
 order (the library and the music screen have no clock). The launcher's own

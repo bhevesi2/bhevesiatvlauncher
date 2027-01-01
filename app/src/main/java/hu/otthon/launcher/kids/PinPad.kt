@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.R
+import hu.otthon.launcher.ui.Glass
+import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -23,15 +25,14 @@ object PinPad {
     fun ask(act: Activity, title: String, note: String?, closed: (() -> Unit)? = null, count: Int = 4, open: Boolean = false, done: (String) -> Unit) {
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
         if (closed != null) d.setOnDismissListener { closed() }
-        val root = FrameLayout(act).apply { setBackgroundColor(0xC0000000.toInt()) }
+        val root = FrameLayout(act).apply { setBackgroundColor(Popup.SHADE) }
         val panel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(0xF516171C.toInt(), act.dp(18f).toFloat(), 1, C.BORDER)
             setPadding(act.dp(26f), act.dp(20f), act.dp(26f), act.dp(20f))
         }
-        panel.addView(act.label(title, 16f, C.TEXT, bold = true))
-        if (note != null) panel.addView(act.label(note, 11f, C.TEXT3).apply { setPadding(0, act.dp(4f), 0, 0); gravity = Gravity.CENTER })
+        panel.addView(act.label(title, 16f, C.TEXT, bold = true).apply { gravity = Gravity.CENTER })
+        if (note != null) panel.addView(act.label(note, 12f, C.TEXT3).apply { setPadding(0, act.dp(4f), 0, 0); gravity = Gravity.CENTER })
         val digits = IntArray(count)
         var pos = 0
         val boxes = ArrayList<TextView>()
@@ -49,7 +50,8 @@ object PinPad {
             row.addView(b, LinearLayout.LayoutParams(act.dp(52f), act.dp(64f)).apply { if (i > 0) leftMargin = act.dp(10f) })
         }
         panel.addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = act.dp(16f) })
-        panel.addView(act.label("▲▼ choose  ·  ◀▶ move  ·  OK", 10f, C.TEXT3).apply { setPadding(0, act.dp(12f), 0, 0) })
+        panel.addView(act.label("▲▼ choose  ·  ◀▶ move  ·  OK", 12f, C.TEXT3).apply { gravity = Gravity.CENTER; setPadding(0, act.dp(12f), 0, 0) })
+        Glass.under(panel, act)
         root.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         d.setContentView(root)
         d.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

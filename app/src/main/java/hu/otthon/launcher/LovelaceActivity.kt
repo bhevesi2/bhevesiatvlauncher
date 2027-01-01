@@ -47,6 +47,7 @@ import hu.otthon.launcher.lovelace.Lovelace
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.ui.Mdi
 import hu.otthon.launcher.ui.PanelActivity
+import hu.otthon.launcher.ui.Glass
 import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.ui.RowScroller
 import hu.otthon.launcher.lovelace.SkyLayout
@@ -687,10 +688,9 @@ class LovelaceActivity : PanelActivity(), LoveHost {
     private fun dialogShell(titleText: String, icon: String?, widthDp: Float, scope: Scope): Pair<Dialog, LinearLayout> {
         val d = Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
         val root = FrameLayout(this)
-        root.setBackgroundColor(0xB3000000.toInt())
+        root.setBackgroundColor(Popup.SHADE)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@LovelaceActivity)
             setPadding(dp(18f), dp(16f), dp(18f), dp(16f))
         }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -703,6 +703,7 @@ class LovelaceActivity : PanelActivity(), LoveHost {
         FocusGlide.install(content)
         sc.addView(content)
         box.addView(sc, LinearLayout.LayoutParams(-1, -2))
+        Glass.under(box, this)
         root.addView(box, FrameLayout.LayoutParams(dp(widthDp), -2, Gravity.CENTER).apply { topMargin = dp(30f); bottomMargin = dp(30f) })
         d.setContentView(root)
         d.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

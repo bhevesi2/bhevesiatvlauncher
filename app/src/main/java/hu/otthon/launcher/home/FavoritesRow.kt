@@ -151,7 +151,7 @@ class FavoritesRow(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    internal val folderCallout by lazy { FolderCallout(0f, h.dp(9f).toFloat(), h.dp(5f).toFloat()) }
+    internal val folderCallout by lazy { FolderCallout(0f, h.dp(9f).toFloat(), h.dp(5f).toFloat(), h.pane.under(h.folderBox, 0f)?.apply { depth = 0x94 }) }
 
     fun placeCallout() = guard { placeCalloutUnguarded() }
 

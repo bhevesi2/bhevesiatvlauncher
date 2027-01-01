@@ -17,6 +17,12 @@ import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.tv.KeyLag
 import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Motion
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.view.ViewGroup
 
 /**
  * Base of every sub-screen. The window itself switches at once (the background and the clock
@@ -125,9 +131,9 @@ open class PanelActivity : Activity() {
 /**
  * The shared look of the pages opened from the home screen (all apps, today, the cameras, the
  * music zones): the live background darkened, the common header ([PageHead]) and under it the page
- * over the full width. [left] is a column beside [panel], for the pages that put something in it.
+ * over the full width; with [sheets], [left] and [panel] each on a panel of glass ([Sheets]). [left] is a column beside [panel], for the pages that put something in it.
  */
-class PanelFrame(private val act: Activity, title: String, hint: String? = null) {
+class PanelFrame(private val act: Activity, title: String, hint: String? = null, sheets: Boolean = false) {
     val root = FrameLayout(act)
     val backdrop = Backdrop(act)
     val head = PageHead(act, title)
@@ -137,8 +143,12 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
     /** All that moves when the page opens. */
     val page = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
     val titleView: TextView get() = head.titleView
-    /** The dark over the background; the cameras are darker still ([DARKER]), the settings darkest ([DARKEST]). */
+    /** The dark over the background; the cameras are darker still ([DARKER]), around glass it is less ([AROUND]). */
     val veil = View(act).apply { setBackgroundColor(VEIL) }
+
+    /** The glass under [left] and [panel], if they have it. */
+    var sheets: Sheets? = null
+        private set
 
     companion object {
         /** The side padding inside [panel], so a grown tile at the edge is never cut. */
@@ -147,13 +157,14 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
         val VEIL = 0xC70B0C10.toInt()
         /** The dark behind small text and pictures: the wallpaper is only a hint. */
         val DARKER = 0xDA0B0C10.toInt()
-        /** The dark behind long lists of words. */
-        val DARKEST = 0xF00B0C10.toInt()
+        /** The dark around the panels of glass ([Sheets]), which bring their own. */
+        val AROUND = 0x8C0B0C10.toInt()
     }
 
     init {
         root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         root.addView(veil, FrameLayout.LayoutParams(-1, -1))
+        if (sheets) this.sheets = Sheets(page, listOf(left, panel)).also { page.background = it; Glass.follow(backdrop, it.glass) }
         FocusGlide.install(page)
         if (hint != null) head.status.text = hint
         page.addView(head, head.place())
@@ -177,4 +188,42 @@ class PanelFrame(private val act: Activity, title: String, hint: String? = null)
         backdrop.setDim(cfg.dim)
         backdrop.show(cfg.background, Backgrounds.phase(act, cfg), false)
     }
+}
+
+/**
+ * The glass under [parts] of one [page], drawn as the page's background: the page's cursor
+ * ([FocusGlide]) lies over it and glides from one part to the other.
+ */
+class Sheets(private val page: ViewGroup, private val parts: List<View>) : Drawable() {
+    val glass = parts.map { p ->
+        GlassDrawable(p, page.context.dp(Glass.RADIUS).toFloat()).apply {
+            depth = Glass.DEEP
+            onChange = { page.invalidate() }
+        }
+    }
+    private val at = Rect()
+
+    init {
+        for (p in parts) p.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> page.invalidate() }
+    }
+
+    /** Drawn again where the parts are now, after they have moved. */
+    fun again() = glass.forEach { it.again() }
+
+    override fun draw(c: Canvas) {
+        parts.forEachIndexed { i, p ->
+            if (p.visibility != View.VISIBLE || p.width == 0) return@forEachIndexed
+            at.set(0, 0, p.width, p.height)
+            page.offsetDescendantRectToMyCoords(p, at)
+            val save = c.save()
+            c.translate(at.left.toFloat(), at.top.toFloat())
+            glass[i].setBounds(0, 0, p.width, p.height)
+            glass[i].draw(c)
+            c.restoreToCount(save)
+        }
+    }
+
+    override fun setAlpha(a: Int) {}
+    override fun setColorFilter(f: ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
