@@ -96,7 +96,7 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
         }
     }
 
-    private fun bring() {
+    internal fun bring() {
         val what = shown ?: return
         val magnus = source() ?: return
         if (moving) return
@@ -117,8 +117,8 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
     }
 
     private fun show(e: Elsewhere?, from: MagnusSource?) {
-        val c = card ?: return
         shown = e
+        val c = card ?: return
         if (e == null || from == null) {
             if (c.hasFocus()) h.focusMem.focusHome()
             c.visibility = View.GONE

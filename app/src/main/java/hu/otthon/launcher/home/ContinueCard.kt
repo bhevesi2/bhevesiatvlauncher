@@ -29,7 +29,7 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
     private lateinit var name: TextView
     private lateinit var title: TextView
     private lateinit var rest: TextView
-    private var shown: MediaLib.Title? = null
+    internal var shown: MediaLib.Title? = null
     private var shownPicture: String? = null
 
     fun addTo(row: LinearLayout, place: LinearLayout.LayoutParams) = guard {
@@ -51,13 +51,14 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
             tag = "continue"
             fill(picture, 95f, 54f, words)
             setOnClickListener { shown?.let { MediaActivity.playOn(h, it) } }
-            setOnLongClickListener {
-                shown?.let { h.startActivity(Intent(h, MediaActivity::class.java).putExtra("title", it.key)); h.awayOnOwnScreen = true }
-                true
-            }
+            setOnLongClickListener { openPage(); true }
         }
         row.addView(c, place)
         card = c
+    }
+
+    fun openPage() {
+        shown?.let { h.startActivity(Intent(h, MediaActivity::class.java).putExtra("title", it.key)); h.awayOnOwnScreen = true }
     }
 
     /** Looks again what was begun last: when the home screen comes to the front. */
@@ -68,8 +69,9 @@ class ContinueCard(h: HomeActivity) : HomePart(h) {
     }
 
     private fun show(t: MediaLib.Title?) {
-        val c = card ?: return
         shown = t
+        h.metro.goesOn(t)
+        val c = card ?: return
         if (t == null) {
             if (c.hasFocus()) h.focusMem.focusHome()
             c.visibility = View.GONE

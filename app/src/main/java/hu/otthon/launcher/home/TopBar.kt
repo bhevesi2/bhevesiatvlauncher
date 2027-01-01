@@ -116,8 +116,10 @@ class TopBar(h: HomeActivity) : HomePart(h) {
             if (fitting || h.kidsCtl.kidsOn || topRow.width == 0) return
             fitting = true
             try {
-                timeRow.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                val clockW = timeRow.measuredWidth
+                // the Metro look has the date beside the time
+                val time = if (metro.on) clockCol else timeRow
+                time.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                val clockW = time.measuredWidth
                 val w = topRow.width
                 val room = if (cfg.clockCenter) w / 2 - clockW / 2 - dp(20f) else w - clockW - dp(20f)
                 fun need(): Int {
@@ -160,6 +162,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
             date.visibility = if (cfg.clockDate) View.VISIBLE else View.GONE
             clockWeather.visibility = if (cfg.haEnabled && cfg.weatherChip && cfg.weatherByClock && cfg.weather != null) View.VISIBLE else View.GONE
             clock.text = ZonedDateTime.now().format(timeFmt)
+            metro.dressClock()
     }
     }
 
@@ -264,7 +267,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
                 kidsHome.clock.text = now.format(timeFmt)
                 h.kidsCtl.updateKids(force = false)
             }
-            backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
+            showBackdrop()
             if (Tone.follow(this, cfg)) hint.background = rounded(C.FOCUS_FILL, dp(6f).toFloat())
             // OLED: shift static content by a few pixels every minute (an LCD needs none of it)
             val shifts = arrayOf(0 to 0, 2 to 1, -1 to 2, -2 to -1, 1 to -2, 2 to -1, -1 to -1)
@@ -280,6 +283,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
     private fun refreshStatusUnguarded() {
         with(h) {
             val client = ha ?: return
+            metro.refresh()
             for ((item, view) in chipViews.toList()) {
                 Bg.run({ look(client, item.entity) }) { s ->
                     if (s != null && resumed) {

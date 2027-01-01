@@ -45,6 +45,12 @@ object Schema {
     val performance = choice("performance", "auto", listOf("auto", "high", "medium", "low"))
 
     // Home screen
+    /** "metro": a wall of tiles in place of the cards, the favourites and the corner buttons ([Metro]). */
+    val homeLook = choice("home_look", "standard", listOf("standard", "metro"))
+    val metroTiles = words("metro_tiles")
+    /** The background picture behind see-through tiles; off: coloured tiles on black. */
+    val metroPicture = flag("metro_picture", false)
+    val metroOneColour = flag("metro_one_colour", false)
     val favoritesRow = flag("favorites_row", true)
     val appNames = flag("app_names", false)
     val buttonLabels = flag("button_labels", false)

@@ -101,6 +101,10 @@ data class Config(
     /** The launcher's buttons in the bottom left and top right corners ([HomeSlots]). */
     val slots: HomeSlots.Layout = HomeSlots.DEFAULT,
     /** The favourites row on the home screen. */
+    val metro: Boolean = false,
+    val metroTiles: List<String> = emptyList(),
+    val metroPicture: Boolean = false,
+    val metroOneColour: Boolean = false,
     val favoritesRow: Boolean = true,
     /** "digital" or "analog". */
     val clockStyle: String = "digital",
@@ -239,6 +243,10 @@ data class Config(
                 settingsKey = S.settingsKey.get(json),
                 kids = Kids.from(json.optJSONObject(S.KIDS)),
                 slots = HomeSlots.from(json),
+                metro = S.homeLook.get(json) == "metro",
+                metroTiles = S.metroTiles.get(json),
+                metroPicture = S.metroPicture.get(json),
+                metroOneColour = S.metroOneColour.get(json),
                 favoritesRow = S.favoritesRow.get(json),
                 clockStyle = S.clock.get(json),
                 clock24 = S.clock24.get(json),

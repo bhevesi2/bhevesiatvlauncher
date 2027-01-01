@@ -60,6 +60,7 @@ import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.media.FrameJob
 import hu.otthon.launcher.media.MusicInfo
+import hu.otthon.launcher.home.MetroHome
 import hu.otthon.launcher.home.NowPlayingCard
 import hu.otthon.launcher.home.Opening
 import hu.otthon.launcher.music.MusicSystem
@@ -89,7 +90,7 @@ import hu.otthon.launcher.ui.rounded
 
 class HomeActivity : Activity(), HasPane {
     /** The glass its cards and buttons are cut from. */
-    override val pane = Pane({ backdrop }, { backdrop.shown })
+    override val pane = Pane({ backdrop.takeIf { it.visibility == View.VISIBLE } }, { backdrop.shown })
 
     /** The parts of the home screen's work, each with its own state. */
     internal val recos = RecoController(this)
@@ -99,6 +100,8 @@ class HomeActivity : Activity(), HasPane {
     internal val phone = PhoneCard(this)
     internal val corners = CornerButtons(this)
     internal val kidsCtl = KidsController(this)
+    /** The other layout of this screen: a wall of tiles. */
+    internal val metro = MetroHome(this)
 
     internal companion object {
         /** Asks this screen for the profile picker (the picture in the quick settings). */
@@ -150,6 +153,10 @@ class HomeActivity : Activity(), HasPane {
     internal lateinit var folderRow: LinearLayout
     internal var swallowUp = -1
     internal lateinit var bottom: LinearLayout
+    /** What the usual layout has under the clock and the Metro one has not. */
+    internal lateinit var usual: List<View>
+    /** From here Down leads to the recommendations. */
+    internal val lowest: View get() = metro.box?.takeIf { metro.on } ?: bottom
     internal lateinit var rootView: FrameLayout
     /** The start screen, while it is in front. */
     private var opening: Opening? = null
@@ -281,10 +288,21 @@ class HomeActivity : Activity(), HasPane {
                 if (LowRam.releasesUnseen) releaseImages()
             } else if (resumed && LowRam.releasesUnseen) {
                 // the screen back on with the home screen in front: the photo and the rows return
-                backdrop.show(cfg.background, Backgrounds.phase(this@HomeActivity, cfg), true)
+                showBackdrop()
                 recos.loadReco()
             }
         }
+    }
+
+    /** The background picture of this time of day; the Metro wall may stand on black instead. */
+    internal fun showBackdrop() {
+        val none = metro.on && !cfg.metroPicture
+        if (none == (backdrop.visibility == View.VISIBLE)) {
+            backdrop.visibility = if (none) View.GONE else View.VISIBLE
+            rootView.setBackgroundColor(if (none) MetroHome.BLACK else Color.BLACK)
+            if (none) { backdrop.release(); pane.clear() }
+        }
+        if (!none) backdrop.show(cfg.background, Backgrounds.phase(this, cfg), true)
     }
 
     // ---------- UI ----------
@@ -366,7 +384,8 @@ class HomeActivity : Activity(), HasPane {
         goOn.addTo(cards, LinearLayout.LayoutParams(-2, -1))
         content.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = side; topMargin = dp(24f) })
 
-        content.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val room = View(this)
+        content.addView(room, LinearLayout.LayoutParams(1, 0, 1f))
 
         folderBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -406,6 +425,8 @@ class HomeActivity : Activity(), HasPane {
             rightMargin = side
             topMargin = dp(18f)
         })
+        usual = listOf(cards, room, favScroll, bottom)
+        metro.build()
 
         // name of the focused icon button
         hint = label("", 10f, C.DARK, bold = true).apply {
@@ -435,12 +456,14 @@ class HomeActivity : Activity(), HasPane {
     internal fun critterPlaces(): List<View> {
         if (kidsCtl.kidsOn) return kidsHome.places()
         val out = ArrayList<View>()
-        val rows = if (cfg.favoritesRow) listOf(favRow, chipsRow, topButtons) else listOf(chipsRow, topButtons)
+        if (metro.on) out.addAll(metro.inSight())
+        val rows = if (cfg.favoritesRow && !metro.on) listOf(favRow, chipsRow, topButtons) else listOf(chipsRow, topButtons)
         for (row in rows) for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== chipsRow && it.visibility == View.VISIBLE }?.let { out.add(it) }
         fun walk(v: View) {
             if (v.isFocusable && v !is android.widget.HorizontalScrollView) out.add(v)
             else if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
+        if (metro.on) return out
         walk(bottom)
         if (npCard.visibility == View.VISIBLE) out.add(npCard)
         for (c in listOf(phone.card, goOn.card)) c?.takeIf { it.visibility == View.VISIBLE }?.let { out.add(it) }
@@ -533,13 +556,16 @@ class HomeActivity : Activity(), HasPane {
             if (event.action == KeyEvent.ACTION_UP) favs.closeFolder(true)
             return true
         }
+        // arranging the Metro wall: every button belongs to the tile
+        if (metro.arranging && metro.arrange(event)) return true
         // the remote's colour buttons; when they work everywhere, KeyService has them already
         if (!(cfg.colorKeysEverywhere && KeyService.isOn(this)) && ColorKeys.handle(this, cfg, event)) return true
         // the gear button; KeyService has it when it runs
         if (!KeyService.isOn(this) && SettingsKey.handle(this, cfg, event)) return true
         val down = event.action == KeyEvent.ACTION_DOWN
         val focus = currentFocus
-        if (!recos.expanded && down && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && focus != null && isInside(focus, bottom) &&
+        if (!recos.expanded && metro.on && metro.key(event)) return true
+        if (!recos.expanded && !metro.on && down && event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && focus != null && isInside(focus, bottom) &&
             cfg.recommendations && reco.firstFocusable != null
         ) {
             lastBottomFocus = focus
@@ -571,7 +597,8 @@ class HomeActivity : Activity(), HasPane {
         favs.closeFolder(false)
         favs.moving = null
         // apps and folders, in the favourites' order; an app no longer installed is left out
-        val entries: List<View> = FavStore.get(this, cfg).mapNotNull { token ->
+        metro.rebuild()
+        val entries: List<View> = if (metro.on) emptyList() else FavStore.get(this, cfg).mapNotNull { token ->
             if (Folders.isToken(token)) {
                 val f = Folders.get(this, Folders.idOf(token)) ?: return@mapNotNull null
                 FolderTile(this, f, Folders.apps(this, f)).apply {
@@ -592,7 +619,7 @@ class HomeActivity : Activity(), HasPane {
         }
         recos.lastRows?.let { recos.feedLive(it) }
         topBar.syncNames()
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && !metro.on) {
             favRow.addView(pill("Add favorites", R.drawable.ic_plus, glow = true) {
                 open(AllAppsActivity::class.java)
             }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
@@ -610,7 +637,7 @@ class HomeActivity : Activity(), HasPane {
         bottom.removeAllViews()
         val icons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
         Games.refreshDaily(this)
-        val slots = cfg.slots
+        val slots = if (metro.on) MetroHome.SLOTS else cfg.slots
         topBar.chipsCompact = cfg.statusStyle == "compact"
         topBar.chipsShort = cfg.statusStyle == "short"
         // the statuses are only read while their capsule is on the screen
@@ -665,7 +692,7 @@ class HomeActivity : Activity(), HasPane {
         fun placed(id: String, top: Boolean): View? = button(id, top)?.let { v ->
             val real = if (v === chipsRow || id != HomeSlots.STATUS) id else HomeSlots.DASHBOARD
             v.tag = "slot:$id"
-            v.setOnLongClickListener { corners.slotMenu(id, v, real); true }
+            if (!metro.on) v.setOnLongClickListener { corners.slotMenu(id, v, real); true }
             if (cfg.buttonLabels && !cfg.buttonExpand && v !== chipsRow) topBar.named(v, HomeSlots.short(real)) else v
         }
         topButtons.gravity = if (cfg.buttonLabels && !cfg.buttonExpand) Gravity.TOP else Gravity.CENTER_VERTICAL
@@ -685,12 +712,12 @@ class HomeActivity : Activity(), HasPane {
         // an oval opening on the right grows towards the middle and the corner's edge stays put
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(16f) })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
-        if (cfg.haEnabled) {
+        if (cfg.haEnabled && !metro.on) {
             cfg.scenes.take(6).forEachIndexed { i, sc -> corners.addIcon(actions, corners.sceneButton(i, sc)) }
         }
         bottom.addView(actions)
 
-        favScroll.visibility = if (cfg.favoritesRow) View.VISIBLE else View.GONE
+        for (v in usual) v.visibility = if (metro.on || v === favScroll && !cfg.favoritesRow) View.GONE else View.VISIBLE
         topBar.placeClock()
         val digital = cfg.clockStyle != "analog"
         clock.visibility = if (digital) View.VISIBLE else View.GONE
@@ -722,13 +749,16 @@ class HomeActivity : Activity(), HasPane {
             }
             hint.visibility = View.INVISIBLE
         }
-        val sig = kids.toString() + cfg.toString() + FavStore.get(this, cfg).joinToString() +
-            (Prefs.of(this).getString("folders", "") ?: "")
+        val sig = signed()
         if (sig != signature) {
             signature = sig
             rebuildDynamic(focusFav)
         }
     }
+
+    /** What the screen is built from: when this changes it is built again. */
+    internal fun signed(): String = kidsCtl.kidsOn.toString() + cfg.toString() + FavStore.get(this, cfg).joinToString() +
+        (Prefs.of(this).getString("folders", "") ?: "")
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -808,6 +838,7 @@ class HomeActivity : Activity(), HasPane {
         checkUpdates()
         recos.loadReco()
         goOn.refresh()
+        metro.resume()
         // the library's work in the background (pictures from frames): asked for once, kept by the system
         FrameJob.schedule(this)
         hu.otthon.launcher.media.OldFiles.soon(this)
@@ -842,6 +873,7 @@ class HomeActivity : Activity(), HasPane {
         // another app in front: a favourite being moved is put down where it is, a folder closes
         favs.endMove()
         favs.closeFolder(false)
+        metro.pause()
         CrashLog.left(this)
         resumed = false
         if (front?.get() === this) front = null
@@ -888,6 +920,7 @@ class HomeActivity : Activity(), HasPane {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (handedOver) return super.onKeyDown(keyCode, event)
         if (keyCode == KeyEvent.KEYCODE_MENU && !kidsCtl.kidsOn) {
+            if (metro.menu()) return true
             currentFocus?.takeIf { it.parent === favRow && it.tag is String }?.let { favs.favMenu(it); return true }
         }
         return super.onKeyDown(keyCode, event)

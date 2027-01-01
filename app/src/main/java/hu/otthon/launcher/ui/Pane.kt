@@ -60,6 +60,13 @@ class Pane(private val picture: () -> View?, private val key: () -> Any?) {
         }
     }
 
+    /** There is no picture any more: plain dark glass until the next [refresh]. */
+    fun clear() {
+        gen++
+        copy = null
+        for (p in parts.values) p.picture = null
+    }
+
     /** The page has slid back to its place. */
     fun settle() { for (p in parts.values) p.again() }
 }

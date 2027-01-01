@@ -118,6 +118,7 @@ class AmbientController(h: HomeActivity) : HomePart(h) {
             when (p) {
                 is AppTile -> return p.app
                 is LiveTile -> return p.app
+                is MetroTile -> return p.app
                 is KidTile -> return p.app
             }
             p = p.parent as? View

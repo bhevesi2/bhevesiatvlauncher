@@ -47,6 +47,28 @@ object Lang {
     )
 
     private val words: Map<String, String> = mapOf(
+        // the Metro wall
+        "Layout" to "Elrendezés",
+        "Cards" to "Kártyás",
+        "Metro" to "Metro",
+        "Cards: the clock, the cards and the row of favorites on the picture. Metro: a wall of live tiles that rolls sideways." to "Kártyás: óra, kártyák és a kedvencek sora a képen. Metro: oldalra gördülő fal élő csempékből.",
+        "Metro tiles" to "Metro csempék",
+        "One colour" to "Egy szín",
+        "Many colours" to "Sok szín",
+        "The picture behind them, their colour, and putting them back in order." to "A kép mögöttük, a színük, és az eredeti sorrend visszaállítása.",
+        "The apps that have a tile of their own." to "Az appok, amelyeknek saját csempéjük van.",
+        "Picture behind the tiles" to "Kép a csempék mögött",
+        "The background picture shines through the tiles. Off: full colours on black." to "A háttérkép átsüt a csempéken. Kikapcsolva: telt színek feketén.",
+        "Every tile in the colour of your Magnus theme, or blue." to "Minden csempe a Magnus-témád színében, vagy kékben.",
+        "Put the tiles back in order" to "Csempék visszaállítása",
+        "Their places and sizes as they came, and the hidden ones back." to "Az eredeti helyek és méretek, a levett csempékkel együtt.",
+        "On the home screen hold OK on a tile to move, resize or remove it." to "A kezdőképernyőn tartsd nyomva az OK-t egy csempén: áthelyezheted, átméretezheted vagy leveheted.",
+        "All off" to "Mind lekapcsolva",
+        "Open the player" to "Lejátszó megnyitása",
+        "Move or resize" to "Áthelyezés, átméretezés",
+        "Add a tile" to "Csempe hozzáadása",
+        "Add an app" to "App hozzáadása",
+        "Arrows: move. OK: size. Back: done." to "Nyilak: mozgatás. OK: méret. Vissza: kész.",
         // the library and the player: home cinema
         "About it" to "Részletek",
         "Any length" to "Mindegy, milyen hosszú",
