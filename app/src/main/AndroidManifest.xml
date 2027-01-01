@@ -23,6 +23,8 @@
     <!-- the built-in music player: plays on with the screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- bit-perfect sound to a USB DAC (Android 14): without it Android refuses to leave its mixer out -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- the streaming apps' recommendation rows, as the Google TV home reads them -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- the film library: films on USB drives plugged into the TV (granted over ADB) -->

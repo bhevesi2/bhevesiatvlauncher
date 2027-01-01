@@ -45,6 +45,7 @@ import hu.otthon.launcher.apps.FolderTile
 import hu.otthon.launcher.apps.Folders
 import hu.otthon.launcher.games.Games
 import hu.otthon.launcher.ha.HaApi
+import hu.otthon.launcher.ha.LiveStates
 import hu.otthon.launcher.core.HomeSlots
 import hu.otthon.launcher.tv.KeyLag
 import hu.otthon.launcher.home.KidsController
@@ -112,6 +113,17 @@ class HomeActivity : Activity(), HasPane {
 
     internal lateinit var cfg: Config
     internal var ha: HaApi? = null
+    /** What Home Assistant tells of by itself while this screen is in front. */
+    @Volatile internal var live: LiveStates? = null
+
+    /** Background thread: an entity's state, from the live line when it has it, else asked for. */
+    internal fun look(client: HaApi, entity: String): org.json.JSONObject = live?.of(entity) ?: client.state(entity)
+
+    /** The entities of the home screen, for the live line. */
+    internal fun watchStates() {
+        val l = live ?: return
+        l.watch(cfg.status.map { it.entity } + listOfNotNull(cfg.weather, np.npEntity()) + np.ownMa)
+    }
     internal var signature = ""
 
     internal lateinit var backdrop: Backdrop
@@ -802,6 +814,9 @@ class HomeActivity : Activity(), HasPane {
         // after the focus is put back: the background follows it
         Bg.main.post { ambient.resume() }
         if (ha != null) {
+            live?.stop()
+            live = LiveStates.open(cfg)
+            watchStates()
             Bg.main.post(statusLoop)
             // the music library's stories, fetched in the background once a day
             MusicInfo.prefetch(this, ha)
@@ -834,6 +849,8 @@ class HomeActivity : Activity(), HasPane {
         try { unregisterReceiver(tick) } catch (e: Exception) { }
         Bg.main.removeCallbacks(statusLoop)
         Bg.main.removeCallbacks(npLoop)
+        live?.stop()
+        live = null
     }
 
     override fun onNewIntent(intent: Intent?) {

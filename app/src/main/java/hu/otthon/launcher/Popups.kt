@@ -284,7 +284,7 @@ class PopupService : Service() {
     }
 
     private fun reload() {
-        val c = Config.load(this)
+        val c = Config.current(this)
         cfg = c
         client = c.client()
         // the live subscription: started again only when what it watches changed

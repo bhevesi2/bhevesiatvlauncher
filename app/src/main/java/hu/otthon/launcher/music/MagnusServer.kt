@@ -2,6 +2,7 @@ package hu.otthon.launcher.music
 
 import android.content.Context
 import android.graphics.Bitmap
+import hu.otthon.launcher.base.Net
 import hu.otthon.launcher.base.Pictures
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.base.Secrets
@@ -149,10 +150,11 @@ object MagnusServer {
 
     internal fun get(url: String, token: String, readMs: Int): ByteArray? {
         val c = open(url, token, readMs)
+        var whole = false
         try {
-            return if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+            return if (c.responseCode == 200) c.inputStream.use { it.readBytes() }.also { whole = true } else null
         } finally {
-            c.disconnect()
+            Net.done(c, whole)
         }
     }
 
@@ -162,6 +164,7 @@ object MagnusServer {
     /** Code and text of the answer. */
     internal fun post(url: String, body: JSONObject, token: String, readMs: Int): Pair<Int, String> {
         val c = open(url, token, readMs)
+        var whole = false
         try {
             val data = body.toString().toByteArray()
             c.requestMethod = "POST"
@@ -172,9 +175,9 @@ object MagnusServer {
             c.outputStream.use { it.write(data) }
             val code = c.responseCode
             val from = if (code < 400) c.inputStream else c.errorStream
-            return code to (from?.use { String(it.readBytes()) } ?: "")
+            return code to (from?.use { String(it.readBytes()) } ?: "").also { whole = from != null }
         } finally {
-            c.disconnect()
+            Net.done(c, whole)
         }
     }
 }

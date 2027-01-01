@@ -164,6 +164,23 @@ data class Config(
             return parse(ConfigStore.read(ctx))
         }
 
+        private class Kept(val cfg: Config, val stamp: List<Long>, val at: Long)
+        @Volatile private var kept: Kept? = null
+
+        /**
+         * The settings for the services, which want them every few seconds: read again only when the
+         * file changed, and once a minute whatever its times say.
+         */
+        fun current(ctx: Context): Config {
+            val stamp = ConfigStore.stamp(ctx)
+            val now = android.os.SystemClock.elapsedRealtime()
+            kept?.let { if (stamp != null && it.stamp == stamp && now - it.at < 60_000L) return it.cfg }
+            val cfg = load(ctx)
+            // the time from before the reading: a change made meanwhile is seen next time
+            kept = stamp?.let { Kept(cfg, it, now) }
+            return cfg
+        }
+
         /** The settings from the settings file's JSON (with its secrets merged back in). */
         fun parse(json: JSONObject): Config {
             val S = Schema

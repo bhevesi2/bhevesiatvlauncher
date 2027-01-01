@@ -166,7 +166,8 @@ class SlideshowView(ctx: Context, private val silent: Boolean = false) : FrameLa
         removeCallbacks(stuck)
         // the new photo comes in on the back view, which then becomes the front one
         val incoming = back
-        back = front
+        val old = front
+        back = old
         front = incoming
         bringChildToFront(front)
         caption.bringToFront(); state.bringToFront()
@@ -177,8 +178,11 @@ class SlideshowView(ctx: Context, private val silent: Boolean = false) : FrameLa
         front.alpha = 0f
         val fade = if (LowRam.lite) 500L else 900L
         front.animate().alpha(1f).setDuration(fade).setInterpolator(DecelerateInterpolator()).withEndAction {
-            back.setImageDrawable(null)
-            back.alpha = 0f
+            // stepped on meanwhile: that view is the photo coming in by now, and this one still shows beneath it
+            if (back === old) {
+                old.setImageDrawable(null)
+                old.alpha = 0f
+            }
         }.start()
         if (kenBurns && !LowRam.lite) drift(front)
         if (showCaption && caption.text.isNotBlank()) { caption.alpha = 1f; findViewWithTag<View>("band")?.alpha = 1f; removeCallbacks(hideCaption); postDelayed(hideCaption, 5000) }

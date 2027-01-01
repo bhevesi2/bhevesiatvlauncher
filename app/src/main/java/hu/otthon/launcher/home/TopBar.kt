@@ -281,7 +281,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
         with(h) {
             val client = ha ?: return
             for ((item, view) in chipViews.toList()) {
-                Bg.run({ client.state(item.entity) }) { s ->
+                Bg.run({ look(client, item.entity) }) { s ->
                     if (s != null && resumed) {
                         chipStates[item.entity] = s
                         view.text = chipText(item)
@@ -291,7 +291,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
             }
             val entity = cfg.weather
             if (entity != null && cfg.weatherChip && cfg.weatherByClock && clockWeather.visibility == View.VISIBLE) {
-                Bg.run({ client.state(entity) }) { s ->
+                Bg.run({ look(client, entity) }) { s ->
                     if (s == null || !resumed) return@run
                     val t = s.optJSONObject("attributes")?.optDouble("temperature", Double.NaN) ?: Double.NaN
                     clockWeatherTemp.text = if (t.isNaN()) "–" else Fmt.num(Math.round(t).toDouble(), "°")
@@ -301,7 +301,7 @@ class TopBar(h: HomeActivity) : HomePart(h) {
             }
             val w = weatherChipView
             if (w != null && entity != null) {
-                Bg.run({ client.state(entity) }) { s ->
+                Bg.run({ look(client, entity) }) { s ->
                     if (s == null || !resumed || weatherChipView !== w) return@run
                     val t = s.optJSONObject("attributes")?.optDouble("temperature", Double.NaN) ?: Double.NaN
                     w.text = if (t.isNaN()) "–" else Fmt.num(Math.round(t).toDouble(), "°")

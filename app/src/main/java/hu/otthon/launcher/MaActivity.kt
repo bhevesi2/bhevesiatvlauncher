@@ -154,9 +154,10 @@ class MaActivity : PanelActivity() {
     private var target: String? = null
     private var targetName = ""
     private var targetSign = R.drawable.ic_speaker
-    private val covers = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?) = size > 120
-    }
+    /** Kept by what they take, not by how many they are. */
+    private val covers by lazy { object : android.util.LruCache<String, Bitmap>((when (LowRam.tier) { LowRam.HIGH -> 40; LowRam.MEDIUM -> 28; else -> 16 }) * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    } }
 
     /** The tabs and what each one lists; the favourites only where the system has them. */
     private val tabs by lazy {
@@ -1623,6 +1624,8 @@ class MaActivity : PanelActivity() {
 
     /** What plays: the song, the quality and what comes next. */
     private fun refreshNow() {
+        // asked for a moment ago, and the page was left meanwhile
+        if (exec.isShutdown) return
         val t = target ?: return
         val from = source ?: return
         // the DJ only shows on the Now playing page
@@ -1695,7 +1698,7 @@ class MaActivity : PanelActivity() {
             exec.execute {
                 val b = try { from.bitmap(url, width) } catch (e: Throwable) { null }
                 main.post {
-                    if (b != null) covers[key] = b
+                    if (b != null) covers.put(key, b)
                     if (!isFinishing) done(b)
                 }
             }
@@ -1722,6 +1725,11 @@ class MaActivity : PanelActivity() {
         // its thread would otherwise stay for the life of the launcher, one more each time the screen is opened
         infoExec.shutdownNow()
         main.removeCallbacks(heroLater)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_COMPLETE || level == TRIM_MEMORY_RUNNING_CRITICAL || (LowRam.lite && level >= TRIM_MEMORY_UI_HIDDEN)) covers.evictAll()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

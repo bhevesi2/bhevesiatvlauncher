@@ -10,6 +10,21 @@ import java.io.File
 object ConfigStore {
     fun file(ctx: Context): File = File(ctx.getExternalFilesDir(null), "config.json")
 
+    /**
+     * Which settings are on file now, this process's or the other's: changes with every write (a
+     * new file takes the old one's place). Null when it cannot be told.
+     */
+    internal fun stamp(ctx: Context): List<Long>? = try {
+        listOf(file(ctx), Secrets.file(ctx)).flatMap { f ->
+            if (!f.exists()) listOf(-1L) else {
+                val st = android.system.Os.stat(f.path)
+                val ns = if (android.os.Build.VERSION.SDK_INT >= 27) st.st_mtim.tv_sec * 1_000_000_000L + st.st_mtim.tv_nsec else st.st_mtime
+                // a file system (or a test) that does not number its files: the ordinary time
+                if (st.st_ino == 0L) listOf(f.lastModified(), f.length()) else listOf(st.st_ino, ns, st.st_ctime, st.st_size)
+            }
+        }
+    } catch (e: Throwable) { null }
+
     /** The last good settings, kept beside the file: used when the file itself cannot be read. */
     private fun spare(ctx: Context) = File(file(ctx).path + ".bak")
 
