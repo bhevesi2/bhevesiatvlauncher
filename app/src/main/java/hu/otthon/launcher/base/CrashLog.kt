@@ -123,6 +123,7 @@ object CrashLog {
     fun install(ctx: Context) {
         if (installed) return
         installed = true
+        Net.prepare()
         app = ctx.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

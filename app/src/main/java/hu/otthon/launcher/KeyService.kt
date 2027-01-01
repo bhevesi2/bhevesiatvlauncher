@@ -71,7 +71,7 @@ class KeyService : AccessibilityService() {
     private fun config(): Config? {
         val now = System.currentTimeMillis()
         return cfg?.takeIf { now - cfgAt < 5000 } ?: try {
-            Config.load(this).also { cfg = it; cfgAt = now }
+            Config.current(this).also { cfg = it; cfgAt = now }
         } catch (e: Exception) {
             null
         }

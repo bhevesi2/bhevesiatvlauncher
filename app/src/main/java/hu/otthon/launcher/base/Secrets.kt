@@ -15,7 +15,7 @@ object Secrets {
     private var memo: JSONObject? = null
     private var memoRaw: String? = null
 
-    private fun file(ctx: Context) = File(ctx.filesDir, "secrets.json")
+    internal fun file(ctx: Context) = File(ctx.filesDir, "secrets.json")
 
     private val inProcess = Any()
     private val held = ThreadLocal<Int>()

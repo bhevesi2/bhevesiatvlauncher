@@ -9,6 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.OffsetDateTime
+import hu.otthon.launcher.base.Net
 import hu.otthon.launcher.base.Pictures
 import hu.otthon.launcher.core.sameOrigin
 
@@ -35,11 +36,14 @@ class HaClient(private val base: String, private val token: String) : HaApi {
 
     private fun getJson(path: String): JSONObject {
         val c = open(path)
+        var whole = false
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            return JSONObject(c.inputStream.bufferedReader().readText())
+            val text = c.inputStream.bufferedReader().use { it.readText() }
+            whole = true
+            return JSONObject(text)
         } finally {
-            c.disconnect()
+            Net.done(c, whole)
         }
     }
 
@@ -293,12 +297,14 @@ class HaClient(private val base: String, private val token: String) : HaApi {
     /** Fetches an image; with maxW > 0 it is downsampled to roughly that width. */
     override fun bitmap(path: String, maxW: Int, readMs: Int): Bitmap? {
         val c = open(path, readMs)
+        var whole = false
         try {
             if (c.responseCode != 200) return null
             val bytes = c.inputStream.use { it.readBytes() }
+            whole = true
             return Pictures.decode(bytes, maxW)
         } finally {
-            c.disconnect()
+            Net.done(c, whole)
         }
     }
 }

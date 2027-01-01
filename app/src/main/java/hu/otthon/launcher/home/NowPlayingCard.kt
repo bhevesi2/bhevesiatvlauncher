@@ -200,11 +200,16 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     /** Background thread. The player of Home Assistant to show; [IOException] when it does not answer at all. */
     private fun ofHome(client: HaApi, base: String?): Pair<String, JSONObject>? {
         val now = System.currentTimeMillis()
-        if (now - ownMaAt > 600_000L) { ownMa = findOwnMa(client); ownMaAt = now }
+        if (now - ownMaAt > 600_000L) {
+            val before = ownMa
+            ownMa = findOwnMa(client)
+            ownMaAt = now
+            if (ownMa != before) Bg.main.post { h.watchStates() }
+        }
         // music played on this TV shows too, whichever player the card is set to
         val wanted = (listOfNotNull(base) + ownMa).distinct()
         var failed = 0
-        val states = wanted.mapNotNull { e -> try { e to client.state(e) } catch (x: Exception) { failed++; null } }
+        val states = wanted.mapNotNull { e -> try { e to h.look(client, e) } catch (x: Exception) { failed++; null } }
         // no answer at all (the card stays as it is) is not "nothing plays"
         if (wanted.isNotEmpty() && failed == wanted.size) throw IOException("no answer")
         return states.firstOrNull { it.second.optString("state") == "playing" }

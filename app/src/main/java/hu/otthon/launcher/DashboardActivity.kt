@@ -35,6 +35,7 @@ import hu.otthon.launcher.base.Fmt
 import hu.otthon.launcher.ui.FocusGlide
 import hu.otthon.launcher.ha.Forecast
 import hu.otthon.launcher.ha.HaApi
+import hu.otthon.launcher.ha.LiveStates
 import hu.otthon.launcher.base.HaItem
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.ui.Look
@@ -58,6 +59,8 @@ class DashboardActivity : PanelActivity() {
     private val historyExec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var active = false
+    /** What Home Assistant tells of by itself while the dashboard is open. */
+    @Volatile private var live: LiveStates? = null
     private var gen = 0
 
     private lateinit var backdrop: Backdrop
@@ -208,6 +211,8 @@ class DashboardActivity : PanelActivity() {
             return
         }
         message.visibility = View.GONE
+        live?.stop()
+        live = LiveStates.open(cfg)?.also { l -> l.watch(cfg.sections.flatMap { s -> s.items.map { it.entity } } + listOfNotNull(cfg.weather)) }
         val hides = cfg.sections.mapNotNull { it.hideWhen }.distinct()
         exec.execute {
             val map = HashMap<String, String>()
@@ -232,6 +237,8 @@ class DashboardActivity : PanelActivity() {
     override fun onPause() {
         super.onPause()
         active = false
+        live?.stop()
+        live = null
     }
 
     override fun onDestroy() {
@@ -385,7 +392,7 @@ class DashboardActivity : PanelActivity() {
         for (item in cell.items) {
             try {
                 exec.execute {
-                    val s = try { client.state(item.entity) } catch (e: Exception) { null }
+                    val s = try { live?.of(item.entity) ?: client.state(item.entity) } catch (e: Exception) { null }
                     main.post {
                         if (active) {
                             cell.bind(item, s)
@@ -526,7 +533,7 @@ class DashboardActivity : PanelActivity() {
         val entity = cfg.weather ?: run { weatherBox.visibility = View.GONE; return }
         val wantForecast = System.currentTimeMillis() - lastForecast > 15 * 60_000L
         exec.execute {
-            val s = try { client.state(entity) } catch (e: Exception) { null }
+            val s = try { live?.of(entity) ?: client.state(entity) } catch (e: Exception) { null }
             val fc = if (wantForecast) try { client.forecast(entity) } catch (e: Exception) { null } else null
             main.post {
                 if (active && s != null) {
