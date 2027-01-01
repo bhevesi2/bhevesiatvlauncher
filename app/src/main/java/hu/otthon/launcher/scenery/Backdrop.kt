@@ -96,7 +96,7 @@ class Backdrop(ctx: Context) : FrameLayout(ctx) {
      * The "Live recommendations" background, on the home screen while it is the one chosen: the
      * home screen tells it which app has the focus. Null otherwise.
      */
-    fun live(): LiveRecoView? = live.takeIf { it.visibility == VISIBLE && context is HomeActivity }
+    fun live(): LiveRecoView? = live.takeIf { visibility == VISIBLE && it.visibility == VISIBLE && context is HomeActivity }
 
     /** The home screen, while another screen is in front on a weak TV: its photos let go. */
     fun release() {

@@ -116,6 +116,7 @@ object Glass {
     }
 
     private fun background(glass: GlassDrawable, picture: View?, key: Any?) {
+        if (picture?.visibility != View.VISIBLE) return
         copy(picture ?: return, key) { glass.picture = it }
     }
 

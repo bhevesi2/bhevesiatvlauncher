@@ -22,6 +22,7 @@ class FocusMemory(h: HomeActivity) : HomePart(h) {
                 rootView.findViewWithTag<View>(t)?.let { if (it.requestFocus()) return }
             }
             returnTo?.let { t -> rootView.findViewWithTag<View>(t)?.let { if (it.requestFocus()) return } }
+            if (metro.on && metro.first()?.requestFocus() == true) return
             if (cfg.favoritesRow && favRow.childCount > 0) {
                 val v = favRow.getChildAt(fav.coerceIn(0, favRow.childCount - 1))
                 if (v.isFocusable && v.requestFocus()) return

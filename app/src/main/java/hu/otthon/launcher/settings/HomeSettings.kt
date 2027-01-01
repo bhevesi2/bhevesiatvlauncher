@@ -34,6 +34,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
         "nowplaying" -> "Now playing card" to { nowPlayingPage() }
         "inputs" -> "Inputs" to { inputsPage() }
         "reco" -> "Recommendations" to { recoPage() }
+        "metro" -> "Metro tiles" to { metroPage() }
         "clock" -> "Clock and weather" to { clockPage() }
         "rare" -> "Rarely needed" to { rarePage() }
         else -> null
@@ -120,6 +121,18 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
     }
     }
 
+    fun metroPage() {
+        with(ui) {
+            toggle("Picture behind the tiles", cfg.metroPicture) { on -> edit { Schema.metroPicture.put(it, on) } }
+            note("The background picture shines through the tiles. Off: full colours on black.")
+            toggle("One colour", cfg.metroOneColour) { on -> edit { Schema.metroOneColour.put(it, on) } }
+            note("Every tile in the colour of your Magnus theme, or blue.")
+            action("Put the tiles back in order", cfg.metroTiles.isNotEmpty()) { edit { r -> Schema.metroTiles.put(r, emptyList()) } }
+            note("Their places and sizes as they came, and the hidden ones back.")
+            inlineNote("On the home screen hold OK on a tile to move, resize or remove it.")
+    }
+    }
+
     fun favoritesPage() {
         with(ui) {
             toggle("Show the favorites row", cfg.favoritesRow) { on -> edit { Schema.favoritesRow.put(it, on) } }
@@ -187,10 +200,22 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             look.build { look.background() }
             val l = cfg.slots
             val favs = FavStore.get(this, cfg).size
-            go("favorites", "Favorites row", if (!cfg.favoritesRow) "Hidden" else if (favs == 1) "1 app" else "$favs apps")
-            note("The row of apps in the middle of the home screen.")
-            go("buttons", "Buttons in the corners", "Bottom ${l.bottom.size} · top ${l.top.size}")
-            note("The launcher's buttons in the bottom left and top right corners.")
+            val apps = if (favs == 1) "1 app" else "$favs apps"
+            add(SegmentRow(this, "Layout", listOf("Cards", "Metro"), if (cfg.metro) 1 else 0) { i ->
+                edit { Schema.homeLook.put(it, if (i == 1) "metro" else "standard") }
+            })
+            note("Cards: the clock, the cards and the row of favorites on the picture. Metro: a wall of live tiles that rolls sideways.")
+            if (cfg.metro) {
+                go("metro", "Metro tiles", if (cfg.metroOneColour) "One colour" else "Many colours")
+                note("The picture behind them, their colour, and putting them back in order.")
+                go("favorites", "Favorites", apps)
+                note("The apps that have a tile of their own.")
+            } else {
+                go("favorites", "Favorites row", if (!cfg.favoritesRow) "Hidden" else apps)
+                note("The row of apps in the middle of the home screen.")
+                go("buttons", "Buttons in the corners", "Bottom ${l.bottom.size} · top ${l.top.size}")
+                note("The launcher's buttons in the bottom left and top right corners.")
+            }
             go("scenes", "Quick actions", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.scenes.size == 1) "1 item" else "${cfg.scenes.size} items")
             note("Home Assistant scenes and switches in the bottom right corner.")
             go("status", "Status bar", if (!cfg.haEnabled) "Needs Home Assistant" else if (cfg.status.size == 1) "1 item" else "${cfg.status.size} items")

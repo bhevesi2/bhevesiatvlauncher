@@ -118,7 +118,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 // an open folder closes when the focus leaves its row (Down to the favourites, Up)
                 if (h.favs.folderOpen != null && !isInside(now, folderBox)) h.favs.closeFolder(false)
                 if (expanded && isInside(now, content)) collapse(false)
-                if (!expanded && isInside(now, bottom)) lastBottomFocus = now
+                if (!expanded && isInside(now, h.lowest)) lastBottomFocus = now
                 if (!expanded) showMoreHint()
                 critters?.onFocus(now)
             }
@@ -153,11 +153,15 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     }
     }
 
+    /** The top of what stays on the screen over the rows: the bottom row; nothing of the Metro wall. */
+    private fun stays(): Int = with(h) { if (metro.on) (metro.box?.bottom ?: 0) + dp(22f) else bottom.top }
+
     fun placeReco() {
         with(h) {
-            if (bottom.height == 0) return
-            val top = bottom.bottom + content.top + dp(24f)
-            val height = page.height - (bottom.height + dp(46f))
+            val last = metro.box?.takeIf { metro.on } ?: bottom
+            if (last.height == 0) return
+            val top = last.bottom + content.top + dp(24f)
+            val height = page.height - (last.bottom - stays() + dp(46f))
             val lp = recoBox.layoutParams as FrameLayout.LayoutParams
             if (lp.topMargin != top || lp.height != height) {
                 lp.topMargin = top
@@ -171,7 +175,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     fun showMoreHint() {
         with(h) {
             val there = cfg.recommendations && cfg.recoMarker && reco.firstFocusable != null && !expanded && !h.kidsCtl.kidsOn
-            val onBottom = currentFocus?.let { isInside(it, bottom) } == true
+            val onBottom = currentFocus?.let { isInside(it, h.lowest) } == true
             val target = if (!there) 0f else if (onBottom) 1f else 0.75f
             if (there) moreHint.visibility = View.VISIBLE
             moreHint.animate().alpha(target).setDuration(220).withEndAction { if (!there) moreHint.visibility = View.GONE }.start()
@@ -186,7 +190,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
             expanded = true
             moreHint.animate().alpha(0f).setDuration(120).start()
             recoBox.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
-            val shift = -(bottom.top + content.top - dp(22f)).toFloat()
+            val shift = -(stays() + content.top - dp(22f)).toFloat()
             pageTarget = shift
             slideShift = shift
             critters?.paused = true
@@ -213,7 +217,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
             expanded = false
             pageTarget = 0f
             critters?.paused = false
-            if (moveFocus) (lastBottomFocus?.takeIf { it.isAttachedToWindow && isInside(it, bottom) } ?: bottom.getChildAt(0))?.requestFocus()
+            if (moveFocus) (lastBottomFocus?.takeIf { it.isAttachedToWindow && isInside(it, h.lowest) } ?: if (metro.on) metro.first() else bottom.getChildAt(0))?.requestFocus()
             recoBox.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             startSlide()
             slide.onRest = {
@@ -278,6 +282,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
     private fun feedLiveUnguarded(rows: List<Reco.Row>) {
         with(h) {
             lastRows = rows
+            metro.recommended(rows)
             ambient.rowsChanged()
             for (t in liveTiles) {
                 t.setPrograms(rows.flatMap { r -> r.programs.filter { it.pkg == t.app.pkg || (r.pkg == t.app.pkg && it.pkg.isBlank()) } })
@@ -317,7 +322,7 @@ class RecoController(h: HomeActivity) : HomePart(h) {
                 recoBox.visibility = View.GONE
                 showMoreHint()
                 // the live tiles still want their pictures, without the rows below
-                if (liveTiles.isNotEmpty() && Reco.allowed(this) && !recoLoading) {
+                if ((liveTiles.isNotEmpty() || metro.on) && Reco.allowed(this) && !recoLoading) {
                     recoLoading = true
                     val app = applicationContext
                     val order = FavStore.apps(this, cfg)

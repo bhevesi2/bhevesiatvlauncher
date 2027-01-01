@@ -61,16 +61,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 isLongClickable = true
                 contentDescription = "Play / pause. Hold for music zones"
                 setOnClickListener { togglePlay() }
-                setOnLongClickListener {
-                    val shown = npShown
-                    if (npMagnus != null) openMusic(MusicSystem.MAGNUS)
-                    else if (cfg.nowPlaying == null || (shown != null && shown != cfg.nowPlaying && shown in ownMa)) {
-                        // Music Assistant: straight to its Now playing page, on the player the card shows
-                        if (shown != null) Prefs.of(h).edit().putString("ma_player", shown).apply()
-                        openMusic(MusicSystem.ASSISTANT)
-                    } else open(MusicActivity::class.java)
-                    true
-                }
+                setOnLongClickListener { openPlayer(); true }
             }
             npCover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -90,6 +81,19 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             npButton = card.button
             card.fill(npCover, 54f, 54f, col)
     }
+    }
+
+    /** The page of what the card shows: its Now playing page, or every zone. */
+    fun openPlayer() {
+        with(h) {
+            val shown = npShown
+            if (npMagnus != null) openMusic(MusicSystem.MAGNUS)
+            else if (cfg.nowPlaying == null || (shown != null && shown != cfg.nowPlaying && shown in ownMa)) {
+                // Music Assistant: straight to its Now playing page, on the player the card shows
+                if (shown != null) Prefs.of(h).edit().putString("ma_player", shown).apply()
+                openMusic(MusicSystem.ASSISTANT)
+            } else open(MusicActivity::class.java)
+        }
     }
 
     /** The Now playing page of the music system whose song the card shows. */
@@ -149,7 +153,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     fun shows(): Boolean = npMagnus != null || (h.cfg.haEnabled && npShown != null)
 
     /** What the card shows, wherever it comes from. */
-    private class Shown(val label: String, val title: String, val line: String, val playing: Boolean, val progress: Double, val picture: String?, val load: (String, Int) -> Bitmap?)
+    internal class Shown(val label: String, val title: String, val line: String, val playing: Boolean, val progress: Double, val picture: String?, val load: (String, Int) -> Bitmap?)
 
     /** What was found: something of Magnus's, or a player of Home Assistant, or nothing. */
     private class Found(val magnus: NowPlaying?, val source: MagnusSource?, val player: Pair<String, JSONObject>?)
@@ -181,6 +185,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
                 npMagnus = found.magnus
                 npShown = found.player?.first
                 val shown = if (found.magnus != null && found.source != null) shown(found.magnus, found.source) else if (client != null) found.player?.let { shown(it, client) } else null
+                metro.plays(shown)
                 if (shown == null) {
                     // nothing plays: no card. The Music panel is then reached from Settings › Home screen.
                     if (npCard.hasFocus()) h.focusMem.focusHome()
@@ -272,20 +277,24 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
     }
     }
 
-    fun togglePlay() {
+    fun togglePlay() = command(MusicCommand.TOGGLE)
+
+    /** Play or pause, the next song or the one before, on the player the card shows. */
+    fun command(what: MusicCommand) {
         with(h) {
             val own = npMagnus
             if (own != null) {
                 val magnus = MusicSystem.MAGNUS.source(this, cfg) ?: return
                 val zone = MagnusServer.zone(this)
-                Bg.run({ magnus.command(zone, MusicCommand.TOGGLE, own.playing) }) {
+                Bg.run({ magnus.command(zone, what, own.playing) }) {
                     Bg.main.postDelayed({ refreshNowPlaying() }, 600)
                 }
                 return
             }
             val client = ha ?: return
             val entity = npShown ?: npEntity() ?: return
-            Bg.run({ client.call("media_player", "media_play_pause", entity) }) {
+            val service = when (what) { MusicCommand.NEXT -> "media_next_track"; MusicCommand.PREVIOUS -> "media_previous_track"; else -> "media_play_pause" }
+            Bg.run({ client.call("media_player", service, entity) }) {
                 Bg.main.postDelayed({ refreshNowPlaying() }, 600)
             }
     }

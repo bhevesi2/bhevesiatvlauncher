@@ -54,7 +54,6 @@ import hu.otthon.launcher.ui.Glass
 import hu.otthon.launcher.ui.GlassDrawable
 import hu.otthon.launcher.ui.Skin
 import hu.otthon.launcher.tv.RunningApps
-import hu.otthon.launcher.core.RoomLights
 import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.SettingsActivity
 import hu.otthon.launcher.tv.SettingsKey
@@ -77,7 +76,6 @@ object QuickPanel {
     /** How many of the last day's notifications show in the panel itself; the rest on their own page. */
     private const val INLINE = 4
     /** The row of all the room's lamps, beside the lamps' own names. */
-    private const val ALL = ""
     /** Room beside the panel for its shadow. */
     private const val SHADE = 24f
     private var root: View? = null
@@ -216,9 +214,6 @@ object QuickPanel {
 
     // ---------- the panel ----------
 
-    /** The room's lamps as they were last seen: shown at once, until Home Assistant answers. */
-    private var lastLights: RoomLights? = null
-
     /** The panel. Its lists (inputs, running apps, power…) open in its place, made of the settings' rows. */
     private class Panel(private val ctx: Context, private val cfg: Config) : FrameLayout(ctx) {
         private val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -231,8 +226,7 @@ object QuickPanel {
         /** Which of the round buttons opened the list that is shown: the cursor goes back to it. */
         private var openedBy = 0
         // above init, which already fills the panel
-        private var lightsBox: LinearLayout? = null
-        private val sliders = LinkedHashMap<String, LampSlider>()
+        private var lamps: LampRows? = null
         private var inboxBox: LinearLayout? = null
         private var inboxTitle: TextView? = null
         private var inboxAll = false
@@ -377,13 +371,11 @@ object QuickPanel {
                 if (apps != null) running.state(if (apps.isEmpty()) "None" else if (apps.size == 1) "1 app" else "${apps.size} apps")
             }
 
-            sliders.clear()
             if (ha != null) {
-                val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                list.addView(box, LinearLayout.LayoutParams(-1, -2))
-                lightsBox = box
-                lastLights?.let { showLights(it, 0L) }
-                askLights()
+                lamps = LampRows(ctx, cfg, ha) { firstInList() }.also {
+                    list.addView(it, LinearLayout.LayoutParams(-1, -2))
+                    it.start()
+                }
                 cameras(ha)
             }
 
@@ -575,92 +567,6 @@ object QuickPanel {
                 set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
             }.timeInMillis
             return if (at >= day) t else "Yesterday $t"
-        }
-
-        // ---------- the room's lamps ----------
-
-        private fun askLights() {
-            val client = ha ?: return
-            val question = RoomLights.question(cfg.adbEntity ?: "", cfg.quickLights.map { it.entity })
-            val asked = android.os.SystemClock.elapsedRealtime()
-            Bg.run({ try {
-                RoomLights.parse(client.template(question))
-            } catch (e: Exception) {
-                android.util.Log.w("OtthonQuick", "lights: no answer from Home Assistant", e)
-                null
-            } }) { r ->
-                if (!isAttachedToWindow || inSub) return@run
-                if (r != null) { lastLights = r; showLights(r, asked) }
-                else if (sliders.isEmpty()) lightsBox?.let { box ->
-                    box.removeAllViews()
-                    box.addView(ctx.label("Couldn't reach Home Assistant", 12f, C.TEXT3), below(11f))
-                }
-            }
-        }
-
-        /** The lamp is asked again when it has had time to get there. */
-        private fun askLightsSoon() {
-            postDelayed({ if (isAttachedToWindow && !inSub) askLights() }, 1700)
-        }
-
-        /** The rows: all lamps of the room, then the chosen ones. Rows that are there already only change. */
-        private fun showLights(r: RoomLights, asked: Long) {
-            val box = lightsBox ?: return
-            val keys = (if (r.total > 0) listOf(ALL) else emptyList()) + r.lamps.map { it.entity }
-            if (sliders.keys.toList() != keys) {
-                val focused = sliders.entries.firstOrNull { it.value.isFocused }?.key
-                box.removeAllViews()
-                sliders.clear()
-                if (keys.isEmpty()) return
-                box.addView(heading(r.name.ifBlank { "Lights" }), below(11f))
-                if (r.total > 0) add(box, ALL, "All lights", true) { slider -> switchAll(slider) }.onSet = { _, by -> dimAll(by) }
-                for (l in r.lamps) {
-                    val name = cfg.quickLights.firstOrNull { it.entity == l.entity }?.label?.takeIf { it.isNotBlank() } ?: l.name
-                    add(box, l.entity, name, l.dims) { slider -> switchOne(l.entity, slider) }.onSet = { pct, _ -> dimOne(l.entity, pct, l.dims) }
-                }
-                if (focused != null) (sliders[focused] ?: firstInList())?.requestFocus()
-            }
-            sliders[ALL]?.show(r.pct, asked) { p -> if (p == 0) "Off" else if (r.on.isEmpty()) "$p%" else "${r.on.size} of ${r.total} on" }
-            for (l in r.lamps) sliders[l.entity]?.show(l.pct, asked)
-        }
-
-        private fun add(box: LinearLayout, key: String, name: String, dims: Boolean, onClick: (LampSlider) -> Unit): LampSlider {
-            val s = LampSlider(ctx, name, dims)
-            s.setOnClickListener { onClick(s) }
-            box.addView(s, LinearLayout.LayoutParams(-1, ctx.dp(33f)).apply { topMargin = ctx.dp(QuickLook.GAP) })
-            sliders[key] = s
-            return s
-        }
-
-        private fun light(service: String, data: JSONObject) {
-            val client = ha ?: return
-            Bg.run({ client.call("light", service, data) }) { askLightsSoon() }
-        }
-
-        private fun switchOne(entity: String, s: LampSlider) {
-            val on = s.pct == 0
-            // how bright it comes on is the lamp's own matter: full until it tells
-            s.expect(if (on) 100 else 0)
-            light(if (on) "turn_on" else "turn_off", JSONObject().put("entity_id", entity))
-        }
-
-        private fun dimOne(entity: String, pct: Int, dims: Boolean) {
-            val data = JSONObject().put("entity_id", entity)
-            if (pct == 0) light("turn_off", data) else light("turn_on", if (dims) data.put("brightness_pct", pct) else data)
-        }
-
-        private fun switchAll(s: LampSlider) {
-            val r = lastLights ?: return
-            val on = s.pct == 0
-            s.expect(if (on) 100 else 0)
-            light(if (on) "turn_on" else "turn_off", JSONObject().put("area_id", r.area))
-        }
-
-        /** Only the lit lamps get brighter or dimmer, each from where it is; with none lit, all come on. */
-        private fun dimAll(by: Int) {
-            val r = lastLights ?: return
-            if (r.on.isEmpty()) { if (by > 0) light("turn_on", JSONObject().put("area_id", r.area).put("brightness_pct", by)) }
-            else light("turn_on", JSONObject().put("entity_id", JSONArray(r.on)).put("brightness_step_pct", by))
         }
 
         /** The network: the Wi-Fi's name (needs location access, given over ADB), or Ethernet. */
