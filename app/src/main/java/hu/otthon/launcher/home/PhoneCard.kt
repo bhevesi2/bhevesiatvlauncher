@@ -55,7 +55,7 @@ class PhoneCard(h: HomeActivity) : HomePart(h) {
         by = h.label("", 12f, C.TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(0, h.dp(1f), 0, 0) }
         picture = BadgedCover(h).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = rounded(0xFF2A2D38.toInt(), h.dp(5f).toFloat())
+            background = rounded(0xFF2A2D38.toInt(), h.dp(OpeningCard.PICTURE_RADIUS).toFloat())
             clipToOutline = true
             outlineProvider = ViewOutlineProvider.BACKGROUND
         }

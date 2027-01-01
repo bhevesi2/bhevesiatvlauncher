@@ -526,7 +526,7 @@ change. Quick settings, every menu, chooser and form (`Popup`, `Glass.under`), t
 tier what is really behind it, blurred; on the medium tier only the background picture; on the low tier, and over
 films and other apps, a solid panel. The home screen's cards, round buttons and status capsule are cut from one
 blurred copy of the background (`Pane`), made again only when the picture changes; on the low tier they are plain dark glass. So are an open folder and the profile picker. The
-settings stand on two large panels of the same glass (`Sheets`), darker, for their long lists. They are clearer than a panel and have no edge.
+settings page itself has no glass: its long lists stand on the darkened background. They are clearer than a panel and have no edge.
 Every page opened from the home screen has the same header (`PageHead`): its name and tabs on the
 left; search, filter, three dots (what is seldom needed) and the clock on the right, always in this
 order (the library and the music screen have no clock). The launcher's own

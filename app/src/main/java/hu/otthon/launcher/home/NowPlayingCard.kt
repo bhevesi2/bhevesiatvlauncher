@@ -74,7 +74,7 @@ class NowPlayingCard(h: HomeActivity) : HomePart(h) {
             }
             npCover = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                background = rounded(0xFF3C3489.toInt(), dp(5f).toFloat())
+                background = rounded(0xFF3C3489.toInt(), dp(OpeningCard.PICTURE_RADIUS).toFloat())
                 clipToOutline = true
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             }
