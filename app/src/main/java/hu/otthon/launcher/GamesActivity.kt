@@ -150,7 +150,7 @@ class GamesActivity : PanelActivity() {
         }
         val icon = IconView(this, 30f).apply { icon = "mdi:gamepad-variant"; setTextColor(0x55FFFFFF) }
         frame.addView(icon, FrameLayout.LayoutParams(-1, -1))
-        val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        val img = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }   // a box stands upright: all of it is shown
         frame.addView(img, FrameLayout.LayoutParams(-1, -1))
         box.addView(frame, LinearLayout.LayoutParams(-1, dp(112f)))
         val name = box.ink(label(g.title, 11.5f, C.TEXT, bold = true).apply {
@@ -337,9 +337,8 @@ class GamesActivity : PanelActivity() {
         acts.add(Lang.tr("Copy again from the Network Storage") to {
             File(Games.gameDir(this, g), "stamp").delete()
             RetroArch.forgetCopy(this, g)
-            File(Games.gameDir(this, g), "cover.img").delete()
-            File(Games.gameDir(this, g), "cover.none").delete()
-            fill(shown)
+            val app = applicationContext
+            Bg.slow({ Games.forgetCover(app, g) }) { if (!isDestroyed) fill(shown) }
         })
         val size = Games.copiesSize(this, g)
         if (size > 0) acts.add(Lang.tr("Remove from the TV") + "  ·  " + mb(size) to { removeCopies(g) })
