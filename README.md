@@ -385,8 +385,10 @@ Settings › Library › Games folder says where the DOS games are: a network pa
 sign-in (the film library's password is reused when it is the same NAS and user), or, by itself, a
 share named Games on the library's NAS (`\\NAS\Games`) or a Games folder at the top of a share
 the library reads (`\\NAS\share\Games`). It holds DOS games: one folder or one `.zip` per game (a js-dos `.jsdos` bundle works too). A picture beside it
-with the same name, or `cover.jpg` inside the folder, is its cover; without one the game's English
-Wikipedia picture is used. The home screen shows a Games button once the folder has something in
+with the same name, or `cover.jpg` inside the folder, is its cover; without one the launcher
+looks for the game's box in RetroArch's collection (thumbnails.libretro.com, `GameCovers`; names are
+compared without case, signs, articles and years), then for its English Wikipedia picture. What it
+finds is kept on the NAS, and "no picture" only when both answered; Hold OK › Copy again looks anew. The home screen shows a Games button once the folder has something in
 it (looked for every half hour until then, daily after).
 
 OK starts a game (`DosActivity`): it is copied to the TV once as a zip (again when it changes on the

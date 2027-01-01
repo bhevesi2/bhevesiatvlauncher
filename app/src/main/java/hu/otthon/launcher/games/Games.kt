@@ -13,6 +13,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import hu.otthon.launcher.base.Bg
+import hu.otthon.launcher.core.GameCovers
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.Nas
@@ -452,51 +453,110 @@ object Games {
 
     // ---------- covers ----------
 
-    /** The cover: beside the game on the NAS, or else Wikipedia's picture of the game (then kept on the NAS too). Background thread. */
+    /**
+     * The cover: beside the game on the NAS, or else its box in RetroArch's collection, or else
+     * Wikipedia's picture of the game (the found one is then kept on the NAS too). Background thread.
+     */
     fun cover(ctx: Context, g: Game): ByteArray? {
-        val kept = "${g.id}.img"
-        val none = "${g.id}.none"
         try {
             if (g.cover != null) sourceOf(ctx, g)?.let { src -> MediaLib.openShare(ctx, src).use { s -> Nas.read(s, g.cover) } }?.takeIf { it.isNotEmpty() }?.let { return it }
-            NasStore.read(ctx, NasStore.COVERS, kept)?.let { return it }
-            if (NasStore.has(ctx, NasStore.COVERS, none) || !asked.add(g.id)) return null
-            val url = wikiPicture(g.title)
-            if (url != null) {
-                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 15000
-                c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
-                val b = c.inputStream.use { it.readBytes() }
-                if (b.isNotEmpty()) { asked.remove(g.id); NasStore.later(ctx, NasStore.COVERS, kept, b); return b }
-            }
+            NasStore.read(ctx, NasStore.COVERS, kept(g))?.let { return it }
+            if (NasStore.has(ctx, NasStore.COVERS, none(g)) || !asked.add(g.id)) return null
         } catch (e: Exception) {
-            asked.remove(g.id)
             android.util.Log.w("OtthonGames", "cover of ${g.title}: $e")
             return null
         }
-        NasStore.later(ctx, NasStore.COVERS, none, byteArrayOf(0))
+        // only a search in which every source answered may say that there is no picture
+        var answered = true
+        for (source in listOf(::boxPicture, ::wikiPicture)) {
+            try {
+                val b = source(g) ?: continue
+                asked.remove(g.id)
+                NasStore.later(ctx, NasStore.COVERS, kept(g), b)
+                return b
+            } catch (e: Exception) {
+                answered = false
+                android.util.Log.w("OtthonGames", "cover of ${g.title}: $e")
+            }
+        }
+        if (answered) NasStore.later(ctx, NasStore.COVERS, none(g), byteArrayOf(0)) else asked.remove(g.id)
         return null
     }
 
-    /** Games Wikipedia had no picture of, since the launcher started. */
+    /** The found picture goes, and that there was none: it is looked for again. Background thread. */
+    fun forgetCover(ctx: Context, g: Game) {
+        NasStore.delete(ctx, NasStore.COVERS, kept(g))
+        NasStore.delete(ctx, NasStore.COVERS, none(g))
+        asked.remove(g.id)
+    }
+
+    private fun kept(g: Game) = "${g.id}.img"
+    /** Not ".none": up to build 260 that was also written when the internet was away. */
+    private fun none(g: Game) = "${g.id}.nopicture"
+
+    /** Games no source had a picture of, since the launcher started. */
     private val asked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** What an address answers; null: there is no such thing (404). Anything else that fails is thrown. */
+    internal var fetch: (String) -> ByteArray? = { url ->
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            c.connectTimeout = 8000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
+            when (val code = c.responseCode) {
+                200 -> c.inputStream.use { it.readBytes() }
+                404 -> null
+                else -> throw java.io.IOException("$code from ${c.url.host}")
+            }
+        } finally { c.disconnect() }
+    }
+
+    private fun encoded(name: String) = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+
+    /** The collection's list: read when a game without a picture is met, and let go when memory is short. */
+    private var boxes = java.lang.ref.SoftReference<GameCovers>(null)
+    private var boxesFailed = 0L
+
+    internal fun forgetBoxes() = synchronized(this) { boxes.clear(); boxesFailed = 0L }
+
+    @Synchronized private fun boxes(): GameCovers {
+        boxes.get()?.let { return it }
+        // a server that is away is not waited for again with every game
+        if (System.currentTimeMillis() - boxesFailed in 0 until 60_000L) throw java.io.IOException("the covers' list was away a moment ago")
+        try {
+            val all = GameCovers(GameCovers.files(fetch(GameCovers.FOLDER)?.toString(Charsets.UTF_8) ?: ""))
+            if (all.size == 0) throw java.io.IOException("no covers in the list")
+            boxes = java.lang.ref.SoftReference(all)
+            return all
+        } catch (e: Exception) {
+            boxesFailed = System.currentTimeMillis()
+            throw e
+        }
+    }
+
+    private fun boxPicture(g: Game): ByteArray? {
+        val year = GameCovers.yearOf(g.path.substringAfterLast('\\'))
+        for (file in boxes().find(GameCovers.fullName(g.title, g.path), year)) {
+            val b = fetch(GameCovers.FOLDER + encoded(file)) ?: continue
+            // some files of the collection only name another one
+            if (isPicture(b)) return b
+        }
+        return null
+    }
+
+    private fun isPicture(b: ByteArray) = b.size > 100 &&
+        (b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() || b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte())
+
     /** The picture of the game's English Wikipedia article: "<title> (video game)" first. */
-    private fun wikiPicture(title: String): String? {
+    private fun wikiPicture(g: Game): ByteArray? {
+        val title = GameCovers.fullName(g.title, g.path)
         for (name in listOf("$title (video game)", title)) {
-            try {
-                val c = java.net.URL("https://en.wikipedia.org/api/rest_v1/page/summary/" +
-                    java.net.URLEncoder.encode(name.replace(' ', '_'), "UTF-8").replace("+", "%20")).openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 10000
-                c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
-                if (c.responseCode != 200) continue
-                val o = JSONObject(c.inputStream.bufferedReader().readText())
-                val about = (o.optString("description") + " " + o.optString("extract")).lowercase()
-                if (!about.contains("game")) continue
-                val img = o.optJSONObject("thumbnail")?.optString("source") ?: o.optJSONObject("originalimage")?.optString("source")
-                if (!img.isNullOrBlank()) return img
-            } catch (e: Exception) { }
+            val o = JSONObject((fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encoded(name.replace(' ', '_'))) ?: continue).toString(Charsets.UTF_8))
+            val about = (o.optString("description") + " " + o.optString("extract")).lowercase()
+            if (!about.contains("game")) continue
+            val img = o.optJSONObject("thumbnail")?.optString("source") ?: o.optJSONObject("originalimage")?.optString("source")
+            if (!img.isNullOrBlank()) fetch(img)?.takeIf { it.isNotEmpty() }?.let { return it }
         }
         return null
     }
