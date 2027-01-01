@@ -387,7 +387,7 @@ class MusicTest {
         c.pause().stop().destroy()
     }
 
-    /** The button beside the clock puts two level meters in the cover's place, and the TV remembers it. */
+    /** The button beside the clock opens the page of the two level meters, and the TV remembers it. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun metersInPlaceOfTheCover() {
@@ -404,26 +404,27 @@ class MusicTest {
                 then(c.get())
                 c.pause().stop().destroy()
             }
-            fun meters(a: MaActivity) = all(a.window.decorView).first { it.javaClass.simpleName == "MetersView" }
+            fun meters(a: MaActivity) = all(a.window.decorView).first { it.javaClass.simpleName == "MeterView" }
+            fun rack(a: MaActivity) = (meters(a).parent.parent as View).visibility
             fun button(a: MaActivity) = all(a.window.decorView).first { it is hu.otthon.launcher.ui.OpenButton && it.contentDescription in listOf(Lang.tr("VU meters"), Lang.tr("Cover")) }
             fun picture(a: MaActivity): android.graphics.Bitmap {
                 val v = meters(a)
                 return android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
             }
             open { a ->
-                assertEquals(View.GONE, meters(a).visibility)
+                assertEquals(View.GONE, rack(a))
                 assertTrue("nothing is asked for while the cover is shown", asked.none { it.optString("op") == "levels" })
                 button(a).performClick()
-                assertEquals(View.VISIBLE, meters(a).visibility)
+                assertEquals(View.VISIBLE, rack(a))
                 until("the levels") { asked.any { it.optString("op") == "levels" && it.optString("path") == "nas/a/1.flac" } }
                 until("painted") { picture(a).getPixel(4, 200) != 0 }
                 val rest = picture(a)
                 until("the needles move") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); !picture(a).sameAs(rest) }
             }
             open { a ->
-                assertEquals("remembered", View.VISIBLE, meters(a).visibility)
+                assertEquals("remembered", View.VISIBLE, rack(a))
                 button(a).performClick()
-                assertEquals(View.GONE, meters(a).visibility)
+                assertEquals(View.GONE, rack(a))
             }
         }
     }
