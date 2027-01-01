@@ -226,10 +226,10 @@ class PopupService : Service() {
 
     private val dreams = object : android.content.BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
-            // asleep: a launcher compiled after an update starts again with the compiled code
+            // asleep: a launcher that was updated is compiled now, and starts again with that code
             if (intent.action == Intent.ACTION_SCREEN_OFF) {
                 main.post { hideWarning() }
-                Precompile.restartIfPending(this@PopupService)
+                Precompile.onSleep(this@PopupService)
             }
             TvState.dreaming = intent.action == Intent.ACTION_DREAMING_STARTED
             val c = cfg

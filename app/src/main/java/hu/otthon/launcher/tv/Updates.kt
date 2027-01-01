@@ -8,6 +8,7 @@ import java.net.URL
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.base.CrashLog
+import hu.otthon.launcher.base.LowRam
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Release
 import hu.otthon.launcher.core.Releases
@@ -152,31 +153,98 @@ object Updates {
 /**
  * After an update the launcher has the system compile all of it ahead of time (over the TV's own
  * ADB, or Home Assistant's): a TV that only compiles while running stutters in the first scrolls
- * after every start. The compiled code is used from the next start of the process, which comes
- * the next time the TV goes to sleep (nobody sees it).
+ * after every start. The compiled code is used from the next start of the process.
+ *
+ * The compiler takes a minute or more and up to half a gigabyte. Right after the update, with
+ * someone at the TV, that emptied the 2 GB Sony's memory: Android ended the button service and
+ * the TV's own services, and the remote stopped working. So it only runs while the TV sleeps, and
+ * below the high tier it only compiles what was really used since the update ("speed-profile", the
+ * way Android does it at night), which takes a fraction of that memory.
  */
 object Precompile {
+    private const val WANTED = "precompile_wanted"
+    private const val RESTART = "precompiled_restart"
+    private const val TRIES = 3
+    /** A TV switched off and on again at once is not asleep yet. */
+    internal const val SETTLE_MS = 120_000L
+    private const val LONGEST_MS = 240_000
+    /** Free memory the compiler may need, in MB. */
+    private const val ROOM = 600L
+    /** So long the new launcher has to have run before Android knows what is used of it. */
+    internal const val USED_MS = 30 * 60_000L
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Runs the compiler, true when it worked; the tests put their own here. */
+    internal var compile: (Context) -> Boolean = ::compileNow
+    internal var ripe: () -> Boolean = ::used
+    internal var end: () -> Unit = { android.os.Process.killProcess(android.os.Process.myPid()) }
+
+    /** The launcher is new: to be compiled the next time the TV sleeps. */
     fun afterUpdate(ctx: Context) {
-        val app = ctx.applicationContext
-        Bg.slow({
-            val cmd = "cmd package compile -m speed -f ${app.packageName}"
-            val ok = if (LocalAdb.ready()) {
-                LocalAdb.shell(cmd, readMs = 240_000)?.contains("Success") == true
-            } else {
-                val cfg = Config.load(app)
-                Adb.runHere(cfg, cmd, timeoutMs = 240_000, ownAdb = false) == Adb.Result.OK
-            }
-            if (ok) Prefs.of(app).edit().putBoolean("precompiled_restart", true).commit()
-            ok
-        }) { ok -> android.util.Log.i("OtthonUpdate", "compiled ahead of time: $ok") }
+        Prefs.of(ctx).edit().putInt(WANTED, TRIES).putBoolean(RESTART, false).apply()
     }
 
-    /** The TV went to sleep: a process still running the old code ends, to start again compiled. */
-    fun restartIfPending(ctx: Context) {
+    internal fun mode(tier: Int) = if (tier == LowRam.HIGH) "speed" else "speed-profile"
+
+    private fun used() = LowRam.tier == LowRam.HIGH || android.os.Build.VERSION.SDK_INT < 24 ||
+        android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() >= USED_MS
+
+    private fun asleep(ctx: Context) = !(ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+
+    private fun room(ctx: Context): Boolean {
+        val m = android.app.ActivityManager.MemoryInfo()
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(m)
+        return !m.lowMemory && m.availMem / (1024 * 1024) >= ROOM
+    }
+
+    /** The TV went to sleep: what an update left to do is done now, when nobody sees it. */
+    fun onSleep(ctx: Context) {
+        val app = ctx.applicationContext
+        restartIfPending(app)
+        if (Prefs.of(app).getInt(WANTED, 0) <= 0 || !ripe() || !running.compareAndSet(false, true)) return
+        // the TV stays awake inside until it is done
+        val lock = try {
+            (app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "otthon:precompile")
+                .apply { setReferenceCounted(false); acquire(SETTLE_MS + LONGEST_MS + 30_000L) }
+        } catch (e: Exception) { null }
+        fun over() {
+            running.set(false)
+            try { lock?.release() } catch (e: Exception) { }
+        }
+        main.postDelayed({
+            if (!asleep(app) || !room(app)) {
+                android.util.Log.i("OtthonUpdate", "not compiled now: the TV is awake or short of memory")
+                over()
+            } else Bg.slow({
+                val p = Prefs.of(app)
+                val left = p.getInt(WANTED, 0) - 1
+                p.edit().putInt(WANTED, left).commit()
+                val ok = compile(app)
+                if (ok) p.edit().putInt(WANTED, 0).putBoolean(RESTART, true).commit()
+                ok
+            }) { ok ->
+                android.util.Log.i("OtthonUpdate", "compiled ahead of time: $ok")
+                over()
+                // someone came back meanwhile: the next sleep will do
+                if (asleep(app)) restartIfPending(app)
+            }
+        }, SETTLE_MS)
+    }
+
+    private fun compileNow(app: Context): Boolean {
+        val cmd = "cmd package compile -m ${mode(LowRam.tier)} -f ${app.packageName}"
+        return if (LocalAdb.ready()) LocalAdb.shell(cmd, readMs = LONGEST_MS)?.contains("Success") == true
+        else Adb.runHere(Config.load(app), cmd, timeoutMs = LONGEST_MS, ownAdb = false) == Adb.Result.OK
+    }
+
+    /** A process still running the old code ends, to start again compiled. */
+    private fun restartIfPending(ctx: Context) {
         val p = Prefs.of(ctx)
-        if (!p.getBoolean("precompiled_restart", false)) return
-        p.edit().putBoolean("precompiled_restart", false).putBoolean("front", false).commit()
+        if (!p.getBoolean(RESTART, false)) return
+        p.edit().putBoolean(RESTART, false).putBoolean("front", false).commit()
         android.util.Log.i("OtthonUpdate", "starting again with the compiled code")
-        android.os.Process.killProcess(android.os.Process.myPid())
+        end()
     }
 }
