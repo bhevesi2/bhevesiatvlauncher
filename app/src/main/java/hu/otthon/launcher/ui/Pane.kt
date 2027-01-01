@@ -28,7 +28,8 @@ class Pane(private val picture: () -> View?, private val key: () -> Any?) {
             (v.context as? HasPane)?.pane?.under(v, radius) ?: rounded(Look.SURFACE_SOLID and 0xFFFFFF or (DARK shl 24), radius)
     }
 
-    private fun under(v: View, radius: Float): Drawable? {
+    /** The piece of glass behind [v]; null on the low tier. */
+    fun under(v: View, radius: Float): GlassDrawable? {
         if (LowRam.tier == LowRam.LOW) return null
         parts[v]?.let { return it }
         val g = GlassDrawable(v, radius, plain = true)

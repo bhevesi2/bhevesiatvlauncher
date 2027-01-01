@@ -1,5 +1,6 @@
 package hu.otthon.launcher.kids
 
+import hu.otthon.launcher.ui.HasPane
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
@@ -27,6 +28,13 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
     private val items = ArrayList<View>()
     private val note: TextView
 
+    /** The whole screen behind one sheet of glass, once the home screen's background has been copied. */
+    private val glass = (act as? HasPane)?.pane?.under(this, 0f)?.apply { depth = 0x99 }
+    private val dark = android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(0xF2070910.toInt(), 0xE60E1220.toInt(), 0xF2070910.toInt())
+    )
+
     private companion object {
         const val KID = -1
     }
@@ -34,12 +42,8 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
     init {
         isClickable = true
         isFocusable = false
-        background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xF2070910.toInt(), 0xE60E1220.toInt(), 0xF2070910.toInt())
-        )
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        col.addView(act.label("Who's watching?", 34f, C.TEXT, light = true).apply { letterSpacing = -0.01f })
+        col.addView(act.label("Who's watching?", 34f, C.TEXT, light = true).apply { gravity = Gravity.CENTER; letterSpacing = -0.01f })
         row.orientation = LinearLayout.VERTICAL
         row.gravity = Gravity.CENTER
         row.clipChildren = false
@@ -89,6 +93,7 @@ class ProfilePicker(private val act: Activity, private val onPick: (kids: Boolea
 
     fun show(k: Kids, kidsLast: Boolean) {
         fill(k)
+        background = glass?.takeIf { it.picture != null } ?: dark
         visibility = View.VISIBLE
         alpha = 0f
         animate().alpha(1f).setDuration(260).start()

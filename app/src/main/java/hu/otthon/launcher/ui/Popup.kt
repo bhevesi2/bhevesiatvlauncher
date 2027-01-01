@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Dialog
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
@@ -15,20 +16,23 @@ import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.base.Motion
 import hu.otthon.launcher.R
 
-/** Floating popups in the launcher's own style. */
+/** Floating popups in the launcher's own style, on glass ([Glass.under]). */
 object Popup {
+    /** The dark over the screen behind a panel. */
+    const val SHADE = 0x73000000
+
     private fun shell(act: Activity, title: String, widthDp: Float): Triple<Dialog, LinearLayout, FrameLayout> {
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
         val root = FrameLayout(act)
-        root.setBackgroundColor(0xB3000000.toInt())
+        root.setBackgroundColor(SHADE)
         val panel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = Look.panel(act)
             setPadding(act.dp(16f), act.dp(16f), act.dp(16f), act.dp(14f))
         }
         panel.addView(act.label(title, 15f, C.TEXT, bold = true).apply {
             setPadding(act.dp(4f), 0, act.dp(4f), act.dp(10f))
         })
+        Glass.under(panel, act)
         FocusGlide.install(panel)
         root.addView(panel, FrameLayout.LayoutParams(act.dp(widthDp), -2, Gravity.CENTER))
         d.setContentView(root)
@@ -70,8 +74,7 @@ object Popup {
 
     /** What the three dots of a page's header hold, right under them. */
     fun more(act: Activity, items: List<Pair<String, () -> Unit>>) {
-        val (d, panel, root) = shell(act, "More", 280f)
-        root.setBackgroundColor(0x66000000)
+        val (d, panel, _) = shell(act, "More", 280f)
         panel.layoutParams = FrameLayout.LayoutParams(act.dp(280f), -2, Gravity.TOP or Gravity.END).apply {
             topMargin = act.dp(Edge.TOP + Edge.HEAD + 8f)
             rightMargin = act.dp(Edge.SIDE)
@@ -85,10 +88,22 @@ object Popup {
         panel.getChildAt(1)?.requestFocus()
     }
 
-    /** Something to read; OK or Back closes it. */
-    fun read(act: Activity, title: String, text: String) {
-        val (d, panel, _) = shell(act, title, 560f)
-        panel.addView(act.label(text, 13f, C.TEXT2).apply { setPadding(act.dp(4f), 0, act.dp(4f), 0); setLineSpacing(0f, 1.2f) })
+    /** Something to read; OK or Back closes it, up and down move what does not fit. [log]: lines of a program. */
+    fun read(act: Activity, title: String, text: String, log: Boolean = false) {
+        val (d, panel, _) = shell(act, title, if (log) 800f else 560f)
+        (panel.layoutParams as FrameLayout.LayoutParams).setMargins(0, act.dp(Edge.TOP), 0, act.dp(Edge.TOP))
+        val words = act.label(text, if (log) 12f else 13f, C.TEXT2).apply {
+            setPadding(act.dp(4f), 0, act.dp(4f), 0)
+            setLineSpacing(0f, 1.2f)
+            if (log) typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val scroll = ColScroller(act).apply { isFocusable = false; addView(words) }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
+        d.setOnKeyListener { _, code, e ->
+            val by = when (code) { KeyEvent.KEYCODE_DPAD_DOWN -> 90f; KeyEvent.KEYCODE_DPAD_UP -> -90f; else -> return@setOnKeyListener false }
+            if (e.action == KeyEvent.ACTION_DOWN) scroll.smoothScrollBy(0, act.dp(by))
+            true
+        }
         val close = RowView(act, "Close")
         close.setOnClickListener { d.dismiss() }
         panel.addView(close, LinearLayout.LayoutParams(-1, -2).apply { topMargin = act.dp(12f) })

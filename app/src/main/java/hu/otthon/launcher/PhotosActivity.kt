@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.HasPicture
 import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.content.Context
@@ -53,7 +54,8 @@ import java.time.LocalDate
  *
  * In the kids profile: only the albums a grown-up chose, nothing to change.
  */
-class PhotosActivity : Activity() {
+class PhotosActivity : Activity(), HasPicture {
+    override val picture get() = backdrop
     private lateinit var root: FrameLayout
     private lateinit var page: LinearLayout
     private lateinit var backdrop: ImageView

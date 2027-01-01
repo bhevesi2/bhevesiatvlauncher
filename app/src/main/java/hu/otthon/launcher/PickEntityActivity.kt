@@ -1,5 +1,8 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.Popup
+import hu.otthon.launcher.ui.GlassDrawable
+import hu.otthon.launcher.ui.Glass
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
@@ -96,16 +99,19 @@ class PickEntityActivity : PanelActivity() {
         val allowed = (intent.getStringExtra("domains") ?: "").split(',').filter { it.isNotBlank() }
 
         val root = FrameLayout(this)
-        val backdrop = Backdrop(this)
-        backdrop.setDim(0.8f, flat = true)
-        backdrop.show(cfg.background, Backgrounds.phase(this, cfg), false)
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Look.panel(this@PickEntityActivity)
             setPadding(dp(20f), dp(18f), dp(20f), dp(14f))
         }
+        val backdrop = Backdrop(this)
+        val glass = GlassDrawable(panel, dp(Glass.RADIUS).toFloat()).apply { depth = Glass.DEEP }
+        panel.background = glass
+        Glass.follow(backdrop, listOf(glass))
+        backdrop.setDim(cfg.dim)
+        backdrop.show(cfg.background, Backgrounds.phase(this, cfg), false)
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply { setBackgroundColor(Popup.SHADE) }, FrameLayout.LayoutParams(-1, -1))
+
         panel.addView(label(intent.getStringExtra("title") ?: "Choose an entity", 17f, C.TEXT, bold = true))
 
         val search = EditText(this).apply {
@@ -157,6 +163,7 @@ class PickEntityActivity : PanelActivity() {
         root.addView(panel, FrameLayout.LayoutParams(dp(700f), dp(470f), Gravity.CENTER))
         setContentView(root)
         animateIn(panel, side = false)
+        afterEnter { glass.again() }
 
         val client = cfg.client() ?: return
         Bg.run({ client.states() }) { list ->

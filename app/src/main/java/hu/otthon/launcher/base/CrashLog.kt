@@ -1,18 +1,13 @@
 package hu.otthon.launcher.base
 
+import hu.otthon.launcher.ui.Popup
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Typeface
-import android.widget.ScrollView
-import android.widget.TextView
 import java.io.File
-import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.core.Lang
 import hu.otthon.launcher.R
 import hu.otthon.launcher.core.Recovery
-import hu.otthon.launcher.ui.dp
 
 /**
  * When the launcher crashes, what went wrong is written down, and shown on the home screen the
@@ -310,20 +305,8 @@ object CrashLog {
         val lines = text.lines()
         val short = (lines.take(4) + lines.drop(4).filter { it.contains("hu.otthon") || it.contains("Caused by") || it.contains("Exception") }.take(22))
             .joinToString("\n")
-        val view = TextView(act).apply {
-            this.text = short
-            textSize = 10f
-            typeface = Typeface.MONOSPACE
-            setTextColor(C.TEXT)
-            setPadding(act.dp(20f), act.dp(12f), act.dp(20f), act.dp(12f))
-        }
-        val scroll = ScrollView(act).apply { addView(view) }
         try {
-            AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(Lang.tr("The launcher stopped last time"))
-                .setView(scroll)
-                .setPositiveButton("OK", null)
-                .show()
+            Popup.read(act, "The launcher stopped last time", short, log = true)
         } catch (e: Exception) { }
     }
 
@@ -382,21 +365,8 @@ object CrashLog {
     }
 
     private fun dialog(act: Activity, title: String, text: String) {
-        val view = TextView(act).apply {
-            this.text = text
-            textSize = 9f
-            typeface = Typeface.MONOSPACE
-            setTextColor(C.TEXT)
-            setPadding(act.dp(20f), act.dp(12f), act.dp(20f), act.dp(12f))
-            isFocusable = true
-        }
-        val scroll = ScrollView(act).apply { addView(view) }
         try {
-            AlertDialog.Builder(act, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(Lang.tr(title))
-                .setView(scroll)
-                .setPositiveButton("OK", null)
-                .show()
+            Popup.read(act, title, text, log = true)
         } catch (e: Exception) { }
     }
 }

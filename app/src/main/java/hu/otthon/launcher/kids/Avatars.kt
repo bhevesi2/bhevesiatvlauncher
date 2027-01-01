@@ -28,6 +28,8 @@ import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.base.Config
 import hu.otthon.launcher.ui.Look
 import hu.otthon.launcher.R
+import hu.otthon.launcher.ui.Glass
+import hu.otthon.launcher.ui.Popup
 import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
@@ -147,11 +149,10 @@ object Avatars {
         // a drawing of Magnus that is one of these too
         val current = Listener.ofAvatar(now)?.let { (_, key) -> EMOJI.firstOrNull { Listener.drawingOf(it) == key } }?.let { "emoji:$it" } ?: now
         val d = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar)
-        val root = FrameLayout(act).apply { setBackgroundColor(0xC0000000.toInt()) }
+        val root = FrameLayout(act).apply { setBackgroundColor(Popup.SHADE) }
         val panel = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = rounded(0xF516171C.toInt(), act.dp(18f).toFloat(), 1, C.BORDER)
             setPadding(act.dp(26f), act.dp(20f), act.dp(26f), act.dp(22f))
         }
         panel.addView(act.label("$name – picture", 16f, C.TEXT, bold = true))
@@ -159,6 +160,7 @@ object Avatars {
         panel.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = act.dp(14f) })
         val people = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         panel.addView(people, LinearLayout.LayoutParams(-2, -2))
+        Glass.under(panel, act)
         root.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         d.setContentView(root)
         d.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

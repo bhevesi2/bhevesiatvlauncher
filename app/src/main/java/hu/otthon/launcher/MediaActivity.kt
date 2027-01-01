@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.ui.HasPicture
 import hu.otthon.launcher.ui.Edge
 import android.app.Activity
 import android.content.Context
@@ -62,7 +63,8 @@ import hu.otthon.launcher.ui.rowsAtTop
  * On the TVs with memory to spare the posters turn in space (the focused one comes forward, its
  * neighbours lean towards it) and the backdrop drifts slowly; on the others the same, flat.
  */
-class MediaActivity : Activity() {
+class MediaActivity : Activity(), HasPicture {
+    override val picture get() = backdrop
     private lateinit var root: FrameLayout
     /** Everything under an open details panel: closed to the cursor while the panel is open. */
     private lateinit var page: LinearLayout
