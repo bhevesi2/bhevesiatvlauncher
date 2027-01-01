@@ -75,7 +75,8 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
         /** How large the cover is, alone and between the meters. */
         const val COVER = 300f
         const val COVER_MIDDLE = 216f
-        const val GAP = 16f
+        const val METER = 256f
+        const val GAP = 24f
     }
 
     // the picture: two views, one fading in over the other
@@ -91,7 +92,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
     private val cover = ImageView(ctx)
     private val meters = listOf(MeterView(ctx, 0), MeterView(ctx, 1))
     /** The meters with the cover between them. */
-    private val rack = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; clipChildren = false }
+    private val rack = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; clipChildren = false }
     private val low = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; clipChildren = false }
     private val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private val words = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
@@ -171,7 +172,7 @@ class NowPage(ctx: Context, private val clock: DateFormat, private val drift: Bo
             val frame = FrameLayout(ctx)
             raised(frame, 0xFF000000.toInt())
             frame.addView(m, LayoutParams(-1, -1))
-            rack.addView(frame, LinearLayout.LayoutParams(0, -1, 1f).apply { if (side == 0) rightMargin = ctx.dp(GAP) else leftMargin = ctx.dp(GAP) })
+            rack.addView(frame, LinearLayout.LayoutParams(ctx.dp(METER), ctx.dp(METER * MeterView.HIGH)).apply { if (side == 0) rightMargin = ctx.dp(GAP) else leftMargin = ctx.dp(GAP) })
         }
         rack.visibility = View.GONE
         content.addView(rack, LinearLayout.LayoutParams(-1, ctx.dp(COVER_MIDDLE)).apply { topMargin = ctx.dp(14f) })
