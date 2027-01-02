@@ -167,10 +167,11 @@ class GamesActivity : PanelActivity() {
         box.clickable({ play(g) }, { more(g) })
         val app = applicationContext
         val w = dp(200f)
+        val h = dp(112f)
         try {
             pictures.execute {
                 val f = Games.cover(app, g) ?: return@execute
-                val b = decode(f, w) ?: return@execute
+                val b = decode(f, w, h) ?: return@execute
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     img.setImageBitmap(b)
@@ -181,11 +182,12 @@ class GamesActivity : PanelActivity() {
         return box
     }
 
-    private fun decode(f: ByteArray, w: Int): Bitmap? = try {
+    /** No larger than it is shown: all of it fits in [w] x [h], so one side as large as that is enough. */
+    private fun decode(f: ByteArray, w: Int, h: Int): Bitmap? = try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(f, 0, f.size, o)
         var sample = 1
-        while (o.outWidth / (sample * 2) >= w) sample *= 2
+        while (o.outWidth / (sample * 2) >= w || o.outHeight / (sample * 2) >= h) sample *= 2
         BitmapFactory.decodeByteArray(f, 0, f.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 })
     } catch (e: Exception) { null }
 
