@@ -4,11 +4,12 @@ set -euo pipefail
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 sdk=$ANDROID_HOME; tools=$sdk/cmdline-tools/latest/bin
+export ANDROID_AVD_HOME=$HOME/trial-avd; mkdir -p "$ANDROID_AVD_HOME"
 image="system-images;android-28;android-tv;x86"
 yes | $tools/sdkmanager --licenses >/dev/null || true
 $tools/sdkmanager --install "$image" emulator platform-tools >/dev/null
 echo no | $tools/avdmanager create avd -f -n tv -k "$image" -d tv_1080p
-cat >> "${ANDROID_AVD_HOME:-$HOME/.android/avd}/tv.avd/config.ini" <<C
+cat >> "$ANDROID_AVD_HOME/tv.avd/config.ini" <<C
 hw.ramSize=2048
 vm.heapSize=192
 disk.dataPartition.size=4G
