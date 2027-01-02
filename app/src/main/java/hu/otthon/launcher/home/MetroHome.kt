@@ -1,6 +1,7 @@
 package hu.otthon.launcher.home
 
 import android.app.Dialog
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.FocusFinder
@@ -19,6 +20,8 @@ import hu.otthon.launcher.HomeActivity
 import hu.otthon.launcher.MaActivity
 import hu.otthon.launcher.MediaActivity
 import hu.otthon.launcher.PhotosActivity
+import hu.otthon.launcher.PickEntityActivity
+import hu.otthon.launcher.PopupService
 import hu.otthon.launcher.R
 import hu.otthon.launcher.TodayActivity
 import hu.otthon.launcher.apps.AppColors
@@ -37,12 +40,12 @@ import hu.otthon.launcher.core.Metro
 import hu.otthon.launcher.core.Schema
 import hu.otthon.launcher.core.Vivid
 import hu.otthon.launcher.games.Games
+import hu.otthon.launcher.ha.Actions
 import hu.otthon.launcher.ha.HaApi
 import hu.otthon.launcher.media.MediaLib
 import hu.otthon.launcher.media.Reco
 import hu.otthon.launcher.music.MusicCommand
 import hu.otthon.launcher.music.MusicSystem
-import hu.otthon.launcher.photos.PhotoReco
 import hu.otthon.launcher.photos.Photos
 import hu.otthon.launcher.ui.C
 import hu.otthon.launcher.ui.Edge
@@ -57,6 +60,8 @@ import hu.otthon.launcher.ui.dp
 import hu.otthon.launcher.ui.label
 import hu.otthon.launcher.ui.rounded
 import hu.otthon.launcher.ui.weatherIcon
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -102,23 +107,30 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         private const val CAMERAS = "cameras"
         private const val TODAY = "today"
         private const val WEATHER = "weather"
-        private const val LIBRARY = "library"
-        private const val MUSIC = "music"
-        private const val PHOTOS = "photos"
-        private const val GAMES = "games"
+        private const val LIBRARY = TileContent.LIBRARY
+        private const val MUSIC = TileContent.MUSIC
+        private const val PHOTOS = TileContent.PHOTOS
+        private const val GAMES = TileContent.GAMES
         private const val ALL_APPS = "apps"
         private const val DASHBOARD = "dashboard"
         private const val APP = "app:"
         private const val STATE = "stat:"
         private const val ACTION = "act:"
+        /** A tile made by hand, of anything in Home Assistant. */
+        private const val OWN = "own:"
+        private const val PLUS = "add"
+        /** The screen that chooses it answers with this. */
+        const val PICK = 21
+        private const val TO_PRESS = "light,switch,input_boolean,fan,automation,scene,script,button,input_button"
+        private const val TO_READ = "sensor,binary_sensor,climate,cover,lock,weather,person,device_tracker,media_player,number,input_number,select,input_select,vacuum,sun,update,counter,timer,input_text,input_datetime"
 
         private val COLOURS = mapOf(PLAYS to 0xFF14506B, BEGUN to 0xFF31465C, LAMPS to 0xFF8A5A00, CAMERAS to 0xFF0B6E4F, TODAY to 0xFF1747C9,
             WEATHER to 0xFF0A6C98, LIBRARY to 0xFF9A2340, MUSIC to 0xFF6A2FA0, PHOTOS to 0xFF006D70, GAMES to 0xFFA34700)
         private val NAMES = mapOf(PLAYS to "Now playing", BEGUN to "Continue", LAMPS to "Lights", CAMERAS to "Cameras", TODAY to "Today", WEATHER to "Weather",
-            LIBRARY to "Library", MUSIC to "Music", PHOTOS to "Photos", GAMES to "Games", ALL_APPS to "All apps", DASHBOARD to "Dashboard")
+            LIBRARY to "Library", MUSIC to "Music", PHOTOS to "Photos", GAMES to "Games", ALL_APPS to "All apps", DASHBOARD to "Dashboard", PLUS to "New tile")
         private val ICONS = mapOf(PLAYS to R.drawable.ic_music, BEGUN to R.drawable.ic_film, LAMPS to R.drawable.ic_bulb, CAMERAS to R.drawable.ic_camera,
             TODAY to R.drawable.ic_today, WEATHER to R.drawable.ic_cloud, LIBRARY to R.drawable.ic_clapper, MUSIC to R.drawable.ic_music,
-            PHOTOS to R.drawable.ic_picture, GAMES to R.drawable.ic_gamepad, ALL_APPS to R.drawable.ic_grid, DASHBOARD to R.drawable.ic_dashboard)
+            PHOTOS to R.drawable.ic_picture, GAMES to R.drawable.ic_gamepad, ALL_APPS to R.drawable.ic_grid, DASHBOARD to R.drawable.ic_dashboard, PLUS to R.drawable.ic_plus)
         /** The page of the settings that belongs to a tile, by the corner button it stands for. */
         private val SLOT = mapOf(CAMERAS to HomeSlots.CAMERAS, TODAY to HomeSlots.TODAY, LIBRARY to HomeSlots.LIBRARY, MUSIC to HomeSlots.MUSIC,
             PHOTOS to HomeSlots.PHOTOS, GAMES to HomeSlots.GAMES, DASHBOARD to HomeSlots.DASHBOARD, LAMPS to HomeSlots.QUICK)
@@ -189,6 +201,7 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         if (home) {
             for (s in cfg.status) add(STATE + s.entity, Metro.HOME, Metro.Size.SMALL)
             for (s in cfg.scenes) add(ACTION + s.entity, Metro.HOME, Metro.Size.SMALL)
+            for (s in cfg.metroOwn) add(OWN + s.entity, Metro.HOME, if (s.domain == "camera") Metro.Size.MEDIUM else Metro.Size.SMALL)
         }
         add(LIBRARY, Metro.CONTENT, Metro.Size.MEDIUM, films)
         add(MUSIC, Metro.CONTENT, Metro.Size.MEDIUM, music)
@@ -196,6 +209,7 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         add(GAMES, Metro.CONTENT, Metro.Size.MEDIUM, Games.found(this))
         add(ALL_APPS, Metro.CONTENT, Metro.Size.SMALL)
         add(DASHBOARD, Metro.CONTENT, Metro.Size.SMALL, home)
+        add(PLUS, Metro.CONTENT, Metro.Size.SMALL)
         out.distinctBy { it.id }
     }
 
@@ -214,7 +228,7 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
             val high = h.dp(p.size.h * STEP - GAP)
             if (p.group != group) {
                 group = p.group
-                wall.addView(h.label(Metro.title(shown[group].key), 20f, C.TEXT, light = true), 0,
+                wall.addView(h.label(shown[group].title, 20f, C.TEXT, light = true), 0,
                     FrameLayout.LayoutParams(-2, -2).apply { leftMargin = Math.round(h.dp(1000f) / 1000f * (p.x - p.col) * STEP) })
             }
             val before = tiles[p.id]
@@ -258,11 +272,12 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         val item = item(id) ?: return 0xFF4A5361.toInt()
         val e = item.entity
         return when {
-            id.startsWith(ACTION) && item.domain == "scene" -> 0xFF3A3F8F
+            item.domain == "camera" -> COLOURS.getValue(CAMERAS)
+            pressed(id) && item.domain == "scene" -> 0xFF3A3F8F
             e.contains("gate") || e.contains("garage") || e.contains("door") || item.domain == "lock" || item.domain == "cover" -> 0xFF7A2F5C
             e.contains("temp") || item.domain == "climate" -> 0xFFA8380C
             e.contains("power") || e.contains("energy") || e.contains("electric") -> 0xFF3C6B12
-            id.startsWith(ACTION) -> 0xFF3A3F8F
+            pressed(id) -> 0xFF3A3F8F
             else -> 0xFF4A5361
         }.toInt()
     }
@@ -270,8 +285,16 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
     private fun item(id: String): HaItem? = when {
         id.startsWith(STATE) -> h.cfg.status.firstOrNull { it.entity == id.removePrefix(STATE) }
         id.startsWith(ACTION) -> h.cfg.scenes.firstOrNull { it.entity == id.removePrefix(ACTION) }
+        id.startsWith(OWN) -> h.cfg.metroOwn.firstOrNull { it.entity == id.removePrefix(OWN) }
         else -> null
     }
+
+    /** OK does something at home with it; the others only show. */
+    private fun pressed(id: String) = id.startsWith(ACTION) ||
+        id.startsWith(OWN) && item(id)?.let { Actions.kind(it) in listOf(Actions.Kind.TOGGLE, Actions.Kind.RUN) } == true
+    private fun camera(id: String) = id.startsWith(OWN) && item(id)?.domain == "camera"
+    /** The entity whose state the tile [id] shows; null: none. */
+    private fun shows(id: String): String? = item(id)?.takeIf { !id.startsWith(ACTION) && !camera(id) && (!pressed(id) || Actions.kind(it) == Actions.Kind.TOGGLE) }?.entity
 
     private fun name(id: String): String {
         NAMES[id]?.let { return it }
@@ -306,18 +329,18 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
             id == LAMPS -> listOf(LampRows.last?.takeIf { it.total > 0 }?.let { r ->
                 Face(n, ICONS.getValue(id), big = r.on.size.toString(), sub = if (r.on.isEmpty()) "All off" else "${r.on.size} of ${r.total} on")
             } ?: plain)
-            id == CAMERAS -> h.cfg.cameras.map { c ->
-                val client = h.ha
-                Face(c.title, ICONS.getValue(id), key = c.entity,
-                    load = client?.let { a -> { w, done -> Bg.run({ a.bitmap("/api/camera_proxy/" + c.entity, w) }) { done(it) } } })
-            }.ifEmpty { listOf(plain) }
+            id == CAMERAS -> h.cfg.cameras.map { picture(it) }.ifEmpty { listOf(plain) }
+            camera(id) -> listOf(picture(item(id)!!))
             id == TODAY -> listOf(day ?: today(null))
             id == WEATHER -> listOf(weather ?: plain)
-            id == LIBRARY || id == PHOTOS -> listOf(plain) + pictures(n, programs[id].orEmpty())
-            id.startsWith(STATE) -> listOf(item(id)!!.let { s ->
+            // what is in it, from the first look on; only its sign until there is something
+            id in TileContent.ALL -> TileContent.of(id).map { p ->
+                Face(n, ICONS.getValue(id), title = p.title, sub = p.sub, beside = p.square, key = p.key, load = p.load)
+            }.ifEmpty { listOf(plain) }
+            pressed(id) -> listOf(Face(n, h.corners.sceneIcon(item(id)!!), sub = shows(id)?.let { e -> h.topBar.chipStates[e]?.let { Fmt.value(e, it) } }.orEmpty()))
+            id.startsWith(STATE) || id.startsWith(OWN) -> listOf(item(id)!!.let { s ->
                 Face(n, h.topBar.statusIcon(s), big = h.topBar.chipStates[s.entity]?.let { Fmt.value(s.entity, it) } ?: "–")
             })
-            id.startsWith(ACTION) -> listOf(Face(n, h.corners.sceneIcon(item(id)!!)))
             id.startsWith(APP) -> {
                 val token = id.removePrefix(APP)
                 val app = t.app
@@ -328,6 +351,9 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
             else -> listOf(plain)
         })
     }
+
+    private fun picture(c: HaItem) = Face(c.title, ICONS.getValue(CAMERAS), key = c.entity,
+        load = h.ha?.let { a -> { w, done -> Bg.run({ a.bitmap("/api/camera_proxy/" + c.entity, w) }) { done(it) } } })
 
     private fun pictures(name: String, list: List<Reco.Program>): List<Face> =
         list.filter { !it.image.isNullOrBlank() }.distinctBy { it.image }.take(6).map { p ->
@@ -365,8 +391,8 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         val client = h.ha
         if (!on || client == null) return@guard
         val now = android.os.SystemClock.elapsedRealtime()
-        for (id in tiles.keys.filter { it.startsWith(STATE) }) {
-            val e = id.removePrefix(STATE)
+        for (id in tiles.keys.toList()) {
+            val e = shows(id) ?: continue
             Bg.run({ h.look(client, e) }) { s -> if (s != null && h.resumed) guard { h.topBar.chipStates[e] = s; faces(id) } }
         }
         h.cfg.weather?.takeIf { WEATHER in tiles }?.let { e ->
@@ -381,8 +407,9 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
         }
         if (LAMPS in tiles && (lampsAt == 0L || now - lampsAt > 60_000L)) { lampsAt = now; askLamps(client) }
         // a single camera does not turn: its picture is fetched again here
-        if (CAMERAS in tiles && h.cfg.cameras.size == 1 && (cameraAt == 0L || now - cameraAt > 60_000L)) {
-            if (cameraAt != 0L && !h.recos.expanded && seen(tiles.getValue(CAMERAS))) tiles[CAMERAS]?.again()
+        if (cameraAt == 0L || now - cameraAt > 60_000L) {
+            if (cameraAt != 0L && !h.recos.expanded)
+                for (t in tiles.values.toList()) if ((camera(t.id) || t.id == CAMERAS && h.cfg.cameras.size == 1) && seen(t)) t.again()
             cameraAt = now
         }
         if (TODAY in tiles && (dayAt == 0L || now - dayAt > 15 * 60_000L)) { dayAt = now; askDay(client) }
@@ -423,6 +450,7 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
             guard {
                 // nothing moves under a menu, under the recommendations or while the tiles are arranged
                 if (!on || arranging || h.recos.expanded || !h.hasWindowFocus()) return@guard
+                askContent()
                 val all = places.mapNotNull { tiles[it.id] }
                 for (i in 1..all.size) {
                     val k = (turned + i) % all.size
@@ -444,15 +472,14 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
     fun resume() = guard {
         if (!on) return@guard
         startTurning()
-        val app = h.applicationContext
-        if (LIBRARY in tiles || PHOTOS in tiles) Bg.slow({
-            (try { MediaLib.newRow(app)?.programs } catch (e: Exception) { null }) to (try { PhotoReco.row(app)?.programs } catch (e: Exception) { null })
-        }) { r ->
-            if (r != null && !h.isFinishing) guard {
-                programs[LIBRARY] = r.first.orEmpty(); programs[PHOTOS] = r.second.orEmpty()
-                faces(LIBRARY); faces(PHOTOS)
-            }
-        }
+        TileContent.settings(h, h.cfg)
+        for (id in TileContent.ALL) faces(id)
+        askContent()
+    }
+
+    /** What the tiles of the library, the music, the photos and the games show, when it is time to look again. */
+    private fun askContent() {
+        for (id in TileContent.ALL) if (id in tiles) TileContent.ask(h, h.cfg, id) { if (!h.isFinishing) guard { faces(id) } }
     }
 
     fun pause() = guard {
@@ -536,8 +563,19 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
                 id == PHOTOS -> open(PhotosActivity::class.java)
                 id == GAMES -> open(GamesActivity::class.java)
                 id == ALL_APPS -> open(AllAppsActivity::class.java)
-                id == DASHBOARD || id.startsWith(STATE) -> topBar.openDashboard()
-                id.startsWith(ACTION) -> item(id)?.let { corners.runScene(it) }
+                id == PLUS -> newTile()
+                camera(id) -> cfg.cameras.indexOfFirst { it.entity == item(id)?.entity }.let { k ->
+                    if (k >= 0) startActivity(Intent(this, CamerasActivity::class.java).putExtra("index", k))
+                    else PopupService.showCamera(this, id.removePrefix(OWN), name(id))
+                }
+                pressed(id) -> item(id)?.let { s ->
+                    corners.runScene(s)
+                    // what it is now, once the lamp has had time to change
+                    if (shows(id) != null) Bg.main.postDelayed({ ha?.let { a ->
+                        Bg.run({ a.state(s.entity) }) { now -> if (now != null) guard { topBar.chipStates[s.entity] = now; faces(id) } }
+                    } }, 1200L)
+                }
+                id == DASHBOARD || id.startsWith(STATE) || id.startsWith(OWN) -> topBar.openDashboard()
                 id.startsWith(APP) -> {
                     val token = id.removePrefix(APP)
                     if (!Folders.isToken(token)) {
@@ -560,27 +598,78 @@ class MetroHome(h: HomeActivity) : HomePart(h) {
             if (id == BEGUN && begun != null) acts.add("Details" to { goOn.openPage() })
             acts.add("Move or resize" to { carry(id) })
             val app = id.startsWith(APP)
-            acts.add((if (app) "Remove from favorites" else "Remove from the home screen") to {
+            val own = id.startsWith(OWN)
+            if (own) acts.add("Rename" to { Popup.text(this, "Rename", name(id)) { n -> if (n.isNotBlank()) { ownTiles { a -> a.find(id)?.put("label", n) }; save(id) } } })
+            acts.add((if (app) "Remove from favorites" else if (own) "Delete the tile" else "Remove from the home screen") to {
                 // the cursor goes to the tile beside it
                 val beside = Metro.Way.values().firstNotNullOfOrNull { Metro.next(places, id, it) }
                 if (app) FavStore.set(this, FavStore.get(this, cfg).apply { remove(id.removePrefix(APP)) })
-                groups = Metro.hide(groups, id, !app)
+                if (own) ownTiles { a -> for (i in a.length() - 1 downTo 0) if (a.optJSONObject(i)?.optString("entity") == id.removePrefix(OWN)) a.remove(i) }
+                groups = if (own) groups.map { g -> g.copy(tiles = g.tiles.filter { it.id != id }) } else Metro.hide(groups, id, !app)
                 save(beside)
             })
-            val gone = groups.flatMap { it.tiles }.filter { it.hidden && it.id in here() }.map { it.id }
-            if (gone.isNotEmpty()) acts.add("Add a tile" to {
-                Popup.menu(this, "Add a tile", gone.map { Lang.tr(name(it)) }) { k ->
-                    groups = Metro.hide(groups, gone[k], false)
-                    save(gone[k])
-                }
-            })
-            acts.add("Add an app" to { open(AllAppsActivity::class.java) })
+            if (id != PLUS) acts.add("New tile" to { newTile() })
+            acts.add("Group" to { groupMenu(id) })
             val slot = SLOT[id] ?: if (id.startsWith(STATE)) HomeSlots.STATUS else null
-            val page = if (id == PLAYS) null to "nowplaying" else if (id == WEATHER) null to "clock" else if (id.startsWith(ACTION)) null to "scenes" else slot?.let { corners.settingsOf(it) }
+            val page = if (id == PLAYS) null to "nowplaying" else if (id == WEATHER) null to "clock" else if (id.startsWith(ACTION)) null to "scenes" else if (id == PLUS || own) null else slot?.let { corners.settingsOf(it) }
             if (page != null) acts.add("Settings for this" to { corners.openSettings(page.first, page.second) })
             acts.add("Metro tiles" to { corners.openSettings(null, "metro") })
             Popup.menu(this, Lang.tr(name(id)), acts.map { it.first }) { k -> guard { acts[k].second() } }
         }
+    }
+
+    /** Anything that can stand on the wall: an app, something of the home, or what was taken off. */
+    private fun newTile() = with(h) {
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        acts.add("An app" to {
+            val have = FavStore.get(this, cfg)
+            val apps = Apps.all(this).filter { it.pkg !in have }
+            if (apps.isEmpty()) toast("Every app has a tile already")
+            else Popup.menu(this, "An app", apps.map { it.label }) { k ->
+                FavStore.set(this, have.apply { add(apps[k].pkg) })
+                groups = Metro.hide(groups, APP + apps[k].pkg, false)
+                save(APP + apps[k].pkg)
+            }
+        })
+        if (cfg.haEnabled) for ((what, domains) in listOf("A light, switch or scene" to TO_PRESS, "A value: temperature, power, a door" to TO_READ, "A camera" to "camera"))
+            acts.add(what to { startActivityForResult(Intent(this, PickEntityActivity::class.java).putExtra("title", what).putExtra("domains", domains), PICK) })
+        val gone = groups.flatMap { it.tiles }.filter { it.hidden && it.id in here() }.map { it.id }
+        if (gone.isNotEmpty()) acts.add("A tile taken off" to {
+            Popup.menu(this, "A tile taken off", gone.map { Lang.tr(name(it)) }) { k ->
+                groups = Metro.hide(groups, gone[k], false)
+                save(gone[k])
+            }
+        })
+        Popup.menu(this, "New tile", acts.map { it.first }) { k -> guard { acts[k].second() } }
+    }
+
+    /** It was chosen for a new tile. Something that has one already only gets the cursor. */
+    fun picked(entity: String, label: String) = guard {
+        val id = OWN + entity
+        if (h.cfg.metroOwn.none { it.entity == entity }) ownTiles { it.put(JSONObject().put("entity", entity).put("label", label)) }
+        groups = Metro.hide(groups, id, false)
+        save(id)
+    }
+
+    private fun ownTiles(how: (JSONArray) -> Unit) = ConfigStore.edit(h) { r -> how(ConfigStore.array(r, Schema.METRO_OWN)) }
+    private fun JSONArray.find(id: String): JSONObject? = (0 until length()).mapNotNull { optJSONObject(it) }.firstOrNull { it.optString("entity") == id.removePrefix(OWN) }
+
+    /** What can be done with the group the tile [id] is in. */
+    private fun groupMenu(id: String) = with(h) {
+        val g = Metro.of(groups, id) ?: return@with
+        val there = here()
+        val acts = ArrayList<Pair<String, () -> Unit>>()
+        acts.add("Rename" to { Popup.text(this, "Rename", Lang.tr(g.title)) { n ->
+            // the word it came with, in the chosen language, is not a name of its own
+            groups = Metro.rename(groups, g.key, if (n == Lang.tr(Metro.title(g.key))) "" else n)
+            save(id)
+        } })
+        if (Metro.beside(groups, there, g.key, -1) != null) acts.add("Move the group left" to { groups = Metro.shift(groups, there, g.key, -1); save(id) })
+        if (Metro.beside(groups, there, g.key, 1) != null) acts.add("Move the group right" to { groups = Metro.shift(groups, there, g.key, 1); save(id) })
+        acts.add("New group with this tile" to { Popup.text(this, "New group", "") { n -> groups = Metro.split(groups, id, n); save(id) } })
+        if (Metro.beside(groups, there, g.key, -1) != null || Metro.beside(groups, there, g.key, 1) != null)
+            acts.add("Delete the group, keep its tiles" to { groups = Metro.delete(groups, there, g.key); save(id) })
+        Popup.menu(this, Lang.tr(g.title), acts.map { it.first }) { k -> guard { acts[k].second() } }
     }
 
     /** Keeps the wall as it is now, and builds it again with the cursor on [focus]. */

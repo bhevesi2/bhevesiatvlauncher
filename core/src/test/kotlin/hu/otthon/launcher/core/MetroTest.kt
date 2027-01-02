@@ -83,6 +83,41 @@ class MetroTest {
         assertEquals(wall(), Metro.move(wall(), all, "n", LEFT))
     }
 
+    @Test fun groupsAreEdited() {
+        fun keys(g: List<Metro.Group>) = g.map { it.key }
+        fun again(g: List<Metro.Group>) = Metro.read(Metro.write(g), offers)
+        // named, and back to its own word
+        var g = Metro.rename(wall(), "home", "  Nappali = otthon | 1 ")
+        assertEquals("Nappali = otthon | 1", g[2].title)
+        assertEquals(g, again(g))
+        assertEquals(wall(), Metro.rename(g, "home", "Home"))
+        // places changed; the empty one (content) is passed over
+        g = Metro.shift(g, all, "home", -1)
+        assertEquals(listOf("apps", "home", "now", "content"), keys(g))
+        assertEquals(g, again(g))
+        assertEquals(g, Metro.shift(g, all, "now", 1))
+        assertEquals(g, Metro.shift(g, all, "apps", -1))
+        // a new one with a tile in it, and gone again with its last tile
+        g = Metro.split(wall(), "y", "Mozi")
+        assertEquals(listOf("apps", "g1", "now", "home", "content"), keys(g))
+        assertEquals("Mozi", Metro.of(g, "y")!!.title)
+        assertEquals(g, again(g))
+        assertEquals("g2", Metro.of(Metro.split(g, "n", ""), "n")!!.key)
+        val left = Metro.move(g, all, "y", LEFT)
+        assertEquals("apps", Metro.of(left, "y")!!.key)
+        assertTrue("g1" !in keys(again(left)))
+        // deleted: its tiles go over, and what comes later for it stands in the first group
+        g = Metro.delete(wall(), all, "now")
+        assertEquals(listOf("apps", "home", "content"), keys(g))
+        assertTrue(Metro.of(g, "np")!!.key == "apps" && all == Metro.places(g, all).map { it.id }.toSet())
+        assertEquals(g, again(g))
+        assertEquals("apps", Metro.of(Metro.read(Metro.write(g), offers + Offer("new", "now", SMALL)), "new")!!.key)
+        assertEquals("now", Metro.of(Metro.delete(wall(), all, "apps"), "n")!!.key)
+        // the only one stays
+        val one = Metro.read(emptyList(), listOf(Offer("a", "apps", SMALL)))
+        assertEquals(one, Metro.delete(one, setOf("a"), "apps"))
+    }
+
     @Test fun whiteReadsOnEveryColour() {
         for (c in listOf(0xFFFFFFFF, 0xFFFFD21F, 0xFF9FE1CB, 0xFF2060FF)) {
             val s = Metro.shade(c.toInt())

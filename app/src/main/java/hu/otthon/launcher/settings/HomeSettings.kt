@@ -129,7 +129,7 @@ class HomeSettings(ui: SettingsActivity) : SettingsPart(ui) {
             note("Every tile in the colour of your Magnus theme, or blue.")
             action("Put the tiles back in order", cfg.metroTiles.isNotEmpty()) { edit { r -> Schema.metroTiles.put(r, emptyList()) } }
             note("Their places and sizes as they came, and the hidden ones back.")
-            inlineNote("On the home screen hold OK on a tile to move, resize or remove it.")
+            inlineNote("On the home screen hold OK on a tile to move, resize or remove it, or to change its group. New ones: the + tile.")
     }
     }
 

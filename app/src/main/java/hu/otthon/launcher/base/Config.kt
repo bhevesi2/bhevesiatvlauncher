@@ -103,6 +103,7 @@ data class Config(
     /** The favourites row on the home screen. */
     val metro: Boolean = false,
     val metroTiles: List<String> = emptyList(),
+    val metroOwn: List<HaItem> = emptyList(),
     val metroPicture: Boolean = false,
     val metroOneColour: Boolean = false,
     val favoritesRow: Boolean = true,
@@ -245,6 +246,7 @@ data class Config(
                 slots = HomeSlots.from(json),
                 metro = S.homeLook.get(json) == "metro",
                 metroTiles = S.metroTiles.get(json),
+                metroOwn = items(json.optJSONArray(S.METRO_OWN)),
                 metroPicture = S.metroPicture.get(json),
                 metroOneColour = S.metroOneColour.get(json),
                 favoritesRow = S.favoritesRow.get(json),

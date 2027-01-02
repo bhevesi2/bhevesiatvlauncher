@@ -441,7 +441,12 @@ object MediaLib {
         val since = System.currentTimeMillis() - 60L * 24 * 3600_000L
         val list = newest(ctx, 15).filter { it.added >= since }
         if (list.isEmpty()) return null
-        val programs = list.mapIndexed { i, t ->
+        return Reco.Row(LIBRARY_ROW, ctx.packageName, "New in the library", programs(ctx, list), null)
+    }
+
+    /** These titles as cards, each opening its page in the library. */
+    fun programs(ctx: Context, list: List<Title>): List<Reco.Program> =
+        list.mapIndexed { i, t ->
             val wide = t.backdrop
             fun address(p: String, size: String) = when {
                 Frames.isFrame(p) -> p
@@ -463,8 +468,6 @@ object MediaLib {
                 weight = 0
             )
         }
-        return Reco.Row(LIBRARY_ROW, ctx.packageName, "New in the library", programs, null)
-    }
 
     const val LIBRARY_ROW = "library/new"
 
