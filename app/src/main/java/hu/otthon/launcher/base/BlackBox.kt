@@ -92,15 +92,18 @@ object BlackBox {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lookedAt < 20_000L && due == null) return@execute
                 lookedAt = now
-                val died = CrashLog.ownLog().lastOrNull { DIED.containsMatchIn(it) } ?: return@execute
-                if (died == p.getString(SEEN, null)) return@execute
+                val log = ownLog()
+                val died = log.getOrNull(CrashLog.lastDeath(log)) ?: return@execute
+                // the first look on a TV: what the screen has told about before is not new
+                if (CrashLog.told(died, p.getString(SEEN, null) ?: p.getString(CrashLog.TOLD, null))) return@execute
                 p.edit().putString(SEEN, died).commit()
                 if (due == null) save(app, "crash", died.trim())
             } catch (e: Throwable) { Log.w(TAG, "could not look back", e) }
         }
     }
 
-    private val DIED = Regex("FATAL EXCEPTION|Fatal signal")
+    /** The launcher's own log; a test gives its own. */
+    internal var ownLog: () -> List<String> = { CrashLog.ownLog() }
 
     private fun stamp(at: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(at))
 
@@ -150,5 +153,5 @@ object BlackBox {
 
     /** For the tests: everything asked for so far is done. */
     internal fun settle() { repeat(3) { writer.submit { }.get(20, TimeUnit.SECONDS) } }
-    internal fun forget() { synchronized(savedAt) { savedAt.clear() }; synchronized(lines) { lines.clear() } }
+    internal fun forget() { lookedAt = -20_000L; synchronized(savedAt) { savedAt.clear() }; synchronized(lines) { lines.clear() } }
 }

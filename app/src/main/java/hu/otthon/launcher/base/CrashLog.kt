@@ -327,6 +327,25 @@ object CrashLog {
         listOf("Couldn't read the log: $e")
     }
 
+    /** A process of the launcher ended by a crash, as Android itself wrote it: not a line that only quotes one. */
+    private val DIED = Regex("""^\S+ \S+ (?:E/AndroidRuntime|F/libc)\s*\(\s*(\d+)\): .*(?:FATAL EXCEPTION|Fatal signal)""")
+
+    /** Where the newest crash is in the launcher's log, or -1. */
+    internal fun lastDeath(log: List<String>): Int = log.indexOfLast { DIED.containsMatchIn(it) }
+
+    /** Was this crash told already? ([seen] may be a longer line with the crash quoted in it: build 268.) */
+    internal fun told(head: String, seen: String?): Boolean = seen != null && head.trim() in seen
+
+    /** The crash at [i] and what the same process wrote around it: a later start's lines are not its. */
+    internal fun around(log: List<String>, i: Int): List<String> {
+        val pid = DIED.find(log[i])?.groupValues?.get(1) ?: return listOf(log[i])
+        val same = Regex("""^\S+ \S+ \w/[^(]*\(\s*$pid\):""")
+        // Android's own account of a crash in native code: the cause and the way to it
+        val trace = Regex("""F/DEBUG\s*\(.*(?:Cmdline:|Cause:|#\d+ pc )""")
+        return log.subList(maxOf(0, i - 200), i).filter { same.containsMatchIn(it) }.takeLast(8) +
+            log.subList(i, minOf(log.size, i + 60)).filter { same.containsMatchIn(it) || trace.containsMatchIn(it) }
+    }
+
     /**
      * A crash the crash file missed (the TV stopped the launcher some other way, or a crash in
      * native code): found in the launcher's own log, shown once.
@@ -334,19 +353,24 @@ object CrashLog {
     fun showFromLog(act: Activity) {
         Bg.run({
             val log = ownLog()
-            val i = log.indexOfLast { it.contains("FATAL EXCEPTION") || it.contains("Fatal signal") || it.contains("AndroidRuntime: Process:") }
+            val i = lastDeath(log)
             if (i < 0) null else {
                 val head = log[i]
-                val seen = Prefs.of(act).getString("diag_seen", "")
-                if (head == seen) null else {
-                    Prefs.of(act).edit().putString("diag_seen", head).apply()
-                    log.subList(i, minOf(log.size, i + 40)).filter { !it.contains("at android.") && !it.contains("at java.") && !it.contains("at com.android.internal") }
+                val seen = Prefs.of(act).getString(TOLD, null)
+                if (told(head, seen)) null else {
+                    Prefs.of(act).edit().putString(TOLD, head).apply()
+                    around(log, i).filter { !it.contains("at android.") && !it.contains("at java.") && !it.contains("at com.android.internal") }
                 }
             }
         }) { lines ->
-            if (lines != null && !act.isFinishing) dialog(act, "The launcher stopped last time", (listOf(device(act)) + lines).joinToString("\n"))
+            // a game runs in a process of its own: the launcher itself went on
+            val game = lines != null && lines.any { it.contains("Fatal signal") && it.contains(":pre2)") }
+            if (lines != null && !act.isFinishing) dialog(act, if (game) "A game stopped last time" else "The launcher stopped last time", (listOf(device(act)) + lines).joinToString("\n"))
         }
     }
+
+    /** The newest crash the screen has told about. */
+    internal const val TOLD = "diag_seen"
 
     /** Diagnostics on demand (hold OK on the gear button): the last warnings and errors. */
     fun showLog(act: Activity) {
