@@ -478,6 +478,7 @@ object Lang {
         "Shows once the photo server is connected (Settings › Photos)" to "Akkor jelenik meg, ha a fotószerver csatlakoztatva van (Beállítások › Fotók)",
         "Photos (Magnus Atrium)" to "Fotók (Magnus Atrium)",
         "The launcher stopped last time" to "A launcher legutóbb leállt",
+        "A game stopped last time" to "Egy játék legutóbb leállt",
         "Launcher log" to "Launcher napló",
         "Partly cloudy" to "Részben felhős",
         "Sunny" to "Napos",

@@ -2,6 +2,7 @@ package hu.otthon.launcher
 
 import android.os.Looper
 import hu.otthon.launcher.base.BlackBox
+import hu.otthon.launcher.base.CrashLog
 import hu.otthon.launcher.base.MemoryGuard
 import hu.otthon.launcher.base.Prefs
 import hu.otthon.launcher.core.Memory
@@ -59,6 +60,34 @@ class StableTest {
         assertTrue(text, "the button service is gone" in text && "a line before" in text && "the TV's log" in text)
         assertFalse(text, "abc123" in text || "xyz.789" in text)
         assertTrue(boxes().single().name.endsWith("-buttons.txt"))
+    }
+
+    private val old = "12-27 18:09:30.174 F/libc    (26029): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0 in tid 13560 (n.launcher:pre2), pid 26029 (n.launcher:pre2)"
+    private val quoted = "01-02 13:17:51.404 W/OtthonBox(20068): crash: $old"
+
+    /** The living room TV after build 268: a crash of days ago, quoted by the black box, told as a new one. */
+    @Test fun aQuotedCrashIsNotACrash() {
+        val log = listOf("12-27 18:09:29.000 W/OtthonPre2(26029): before", old, "--------- beginning of system", quoted, "01-02 13:17:52.020 W/OpenGLRenderer(20068): Unknown dataspace 0")
+        assertEquals(1, CrashLog.lastDeath(log))
+        assertEquals(-1, CrashLog.lastDeath(listOf(quoted)))
+        assertEquals(log.take(2), CrashLog.around(log, 1))
+        assertTrue(CrashLog.told(old, old) && CrashLog.told(old, quoted))
+        assertFalse(CrashLog.told(old, null) || CrashLog.told(old, "another"))
+        assertEquals(0, CrashLog.lastDeath(listOf("01-02 10:00:00.000 E/AndroidRuntime( 123): FATAL EXCEPTION: main")))
+    }
+
+    @Test fun whatTheScreenHasToldIsNotSavedAgain() {
+        val own = BlackBox.ownLog
+        try {
+            BlackBox.ownLog = { listOf(old) }
+            Prefs.of(ctx).edit().putString(CrashLog.TOLD, old).commit()
+            BlackBox.look(ctx); BlackBox.settle()
+            assertTrue(boxes().isEmpty())
+            BlackBox.forget()
+            BlackBox.ownLog = { listOf(old, old.replace("12-27", "12-28")) }
+            BlackBox.look(ctx); BlackBox.settle()
+            assertEquals(1, boxes().size)
+        } finally { BlackBox.ownLog = own }
     }
 
     @Test fun aCrashIsToldByTheNextStart() {

@@ -220,3 +220,13 @@ engine_replace(p2/monsters.c "	if (dx <= TILEMAP_SCREEN_W) {
 		const int dy = g_vars.objects_tbl[PLAYER_OFFSET].y_pos - m->y_pos;"
 	"	if (dx < TILEMAP_SCREEN_W) { /* 1020:7d34 */
 		const int dy = g_vars.objects_tbl[PLAYER_OFFSET].y_pos - m->y_pos;")
+
+# A level that begins while the last one ended in the middle of a swing of the club: the swing's
+# flag stayed set while the player's own data, its animation too, was cleared, and the first
+# moment of the new level read an animation that is not there (a crash; the DOS game read on from
+# address 0 and nobody noticed). The swing ends with the level, and the player always has one.
+engine_replace(p2/level.c "	memset(&g_vars.objects_tbl[PLAYER_OFFSET], 0, sizeof(struct object_t) * (OBJECTS_COUNT - 1));"
+	"	memset(&g_vars.objects_tbl[PLAYER_OFFSET], 0, sizeof(struct object_t) * (OBJECTS_COUNT - 1));
+	g_vars.objects_tbl[PLAYER_OFFSET].data.p.anim = object_anim_tbl[0];
+	g_vars.player_anim_0x40_flag = 0;
+	g_vars.player_club_anim_duration = 0;")
