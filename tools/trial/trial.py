@@ -5,7 +5,7 @@ stops or hangs, when it holds too much memory, or when the button service is gon
 
     trial.py launcher.apk out/      (a virtual TV runs, and nas.sh's share is there)
 """
-import json, os, random, re, subprocess, sys, tempfile, threading, time
+import base64, json, os, random, re, subprocess, sys, tempfile, threading, time
 
 PKG = "hu.otthon.launcher"
 KEYS = PKG + "/" + PKG + ".KeyService"
@@ -42,8 +42,11 @@ os.makedirs(out, exist_ok=True)
 faults, rows = [], []
 
 
+ADB = os.path.join(os.environ.get("ANDROID_HOME", ""), "platform-tools", "adb") if os.environ.get("ANDROID_HOME") else "adb"
+
+
 def adb(*a, timeout=60, binary=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
+    r = subprocess.run([ADB, *a], capture_output=True, timeout=timeout)
     return r.stdout if binary else r.stdout.decode(errors="replace").strip()
 
 
@@ -77,7 +80,7 @@ class Log(threading.Thread):
         super().__init__(daemon=True)
         self.bad, self.own = [], 0
         self.file = open(f"{out}/logcat.txt", "w")
-        self.p = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash,events", "-v", "threadtime"],
+        self.p = subprocess.Popen([ADB, "logcat", "-b", "main,system,crash,events", "-v", "threadtime"],
                                   stdout=subprocess.PIPE, text=True, errors="replace")
 
     def run(self):
@@ -242,4 +245,31 @@ table += ["", "**Passed**" if not faults else "**Failed**\n\n" + "\n".join("- " 
 with open(os.environ.get("GITHUB_STEP_SUMMARY", f"{out}/summary.md"), "a") as f:
     f.write("\n".join(table) + "\n")
 print("\n".join(table))
+
+
+def tell():
+    """Into the job's log too: what went on around a fault, and all the screens small on one sheet."""
+    if faults:
+        print("::group::The launcher's lines around the faults")
+        with open(f"{out}/logcat.txt", errors="replace") as f:
+            lines = f.read().splitlines()
+        near = set()
+        for i, l in enumerate(lines):
+            if Log.BAD.search(l) and ("otthon" in l or "FATAL" in l or "Fatal" in l):
+                near.update(range(max(0, i - 15), min(len(lines), i + 45)))
+            elif re.search(r"Otthon(Mem|Box|Crash|Keys|Nas)", l):
+                near.add(i)
+        print("\n".join(lines[i][:260] for i in sorted(near)[:900]))
+        print("::endgroup::")
+    print("::group::Screens (a JPEG in base64)")
+    subprocess.run(f"ffmpeg -loglevel error -y -pattern_type glob -i '{out}/*.png' -vf scale=480:-1,tile=4x5:padding=6 -frames:v 1 -q:v 6 {out}/sheet.jpg", shell=True)
+    if os.path.exists(f"{out}/sheet.jpg"):
+        with open(f"{out}/sheet.jpg", "rb") as f:
+            text = base64.b64encode(f.read()).decode()
+        for i in range(0, len(text), 4000):
+            print("SHEET " + text[i:i + 4000])
+    print("::endgroup::")
+
+
+tell()
 sys.exit(1 if faults else 0)
