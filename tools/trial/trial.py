@@ -131,6 +131,8 @@ def set_up(apk):
     # the first setup counts as done: until then Android swallows the Home button
     sh("settings put global device_provisioned 1; settings put secure user_setup_complete 1; settings put secure tv_user_setup_complete 1")
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+    # the TV's own home screen steps back, or Home would open that one
+    sh("pm disable-user --user 0 com.google.android.tvlauncher; pm disable-user --user 0 com.google.android.leanbacklauncher")
     print("home:", sh(f"cmd package set-home-activity {PKG}/.HomeActivity"), flush=True)
     sh(f"settings put secure enabled_accessibility_services {KEYS}; settings put secure accessibility_enabled 1")
 
