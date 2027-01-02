@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.base.MemoryGuard
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -153,6 +154,7 @@ object Frames {
             audio.isMusicActive -> "sound playing"
             TvState.state(ctx) == "watching" -> "an app in front" + (TvState.frontApp(ctx)?.let { " ($it)" } ?: "")
             playerOpen(ctx) -> "the player open"
+            MemoryGuard.short -> "memory running short"
             else -> null
         }
     }
@@ -214,6 +216,9 @@ object Frames {
         // the film just left may be gone on with: its small pictures come first
         if (FilmPreviews.on(ctx)) FrameJob.soon(ctx, 60_000L)
     }
+
+    /** Memory runs short: as when a player starts, what is being made is given up and made another time. */
+    init { MemoryGuard.onShort { stoppedByPlayer = true; stop = true } }
 
     @Volatile var stop = false
     @Volatile private var stoppedByPlayer = false

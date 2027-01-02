@@ -66,6 +66,7 @@ object CrashLog {
         if (!installed) app = ctx.applicationContext
         val why = "the launcher stopped while it was in front (a crash outside the app's code, e.g. the graphics driver); see logcat"
         try { append("CRASH", "${stamp()}  ·  $why") } catch (x: Throwable) { }
+        BlackBox.due(ctx, "crash", why)
         afterCrash(why)
     }
 
@@ -85,6 +86,8 @@ object CrashLog {
             memoryChecked = true
         }
         val app = ctx.applicationContext
+        // after [recover], which marks what it found
+        BlackBox.look(app)
         Thread {
             try {
                 val p = Prefs.of(app)
@@ -126,6 +129,7 @@ object CrashLog {
                 val text = describe(t, e)
                 File(app.filesDir, "crash.txt").writeText(text)
                 append("CRASH", text)
+                BlackBox.due(app, if (processName().contains(':')) "crash-" + processName().substringAfter(':') else "crash", e.toString())
                 // out of memory: one tier lower from the next start on
                 if (generateSequence(e) { it.cause }.any { it is OutOfMemoryError }) {
                     LowRam.stepDown(app, "running out of memory")

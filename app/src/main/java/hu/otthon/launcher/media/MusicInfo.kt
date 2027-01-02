@@ -1,5 +1,7 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.base.MemoryGuard
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -131,7 +133,10 @@ object MusicInfo {
         try { return block() } finally { urgent.decrementAndGet() }
     }
 
-    private fun yieldToScreens() { while (urgent.get() > 0) Thread.sleep(250) }
+    private fun yieldToScreens() {
+        while (urgent.get() > 0) Thread.sleep(250)
+        if (!MemoryGuard.goOn()) throw java.io.IOException("memory running short")
+    }
 
     /** Fetches in a row that could not reach the internet: the background run stops at a few. */
     @Volatile private var failures = 0
@@ -342,7 +347,7 @@ object MusicInfo {
             // too many questions (429) or the server in trouble: not an answer, so nothing is kept as "not found"
             if (code == 429 || code >= 500) throw java.io.IOException("HTTP $code")
             if (code != 200) return null
-            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            return c.inputStream.use { Scan.read(it).toString(Charsets.UTF_8) }
         } finally {
             c.disconnect()
         }

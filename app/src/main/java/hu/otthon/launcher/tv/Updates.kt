@@ -1,5 +1,6 @@
 package hu.otthon.launcher.tv
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
@@ -29,7 +30,7 @@ object Updates {
         c.setRequestProperty("Accept", "application/vnd.github+json")
         try {
             if (c.responseCode != 200) return null
-            return Release.from(JSONObject(c.inputStream.bufferedReader().readText()))
+            return Release.from(JSONObject(String(Scan.read(c.inputStream))))
         } finally {
             c.disconnect()
         }

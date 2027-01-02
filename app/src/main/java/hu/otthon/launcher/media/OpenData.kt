@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.core.Scan
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -136,7 +137,7 @@ object OpenData : MetadataSource {
             val code = c.responseCode
             if (code == 429 || code >= 500) throw java.io.IOException("HTTP $code")
             if (code != 200) return null
-            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            return c.inputStream.use { Scan.read(it).toString(Charsets.UTF_8) }
         } finally {
             c.disconnect()
         }

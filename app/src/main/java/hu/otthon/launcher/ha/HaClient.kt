@@ -1,5 +1,6 @@
 package hu.otthon.launcher.ha
 
+import hu.otthon.launcher.core.Scan
 import android.graphics.Bitmap
 import android.util.JsonReader
 import android.util.JsonToken
@@ -39,7 +40,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
         var whole = false
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            val text = c.inputStream.bufferedReader().use { it.readText() }
+            val text = c.inputStream.use { String(Scan.read(it)) }
             whole = true
             return JSONObject(text)
         } finally {
@@ -102,7 +103,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
             c.outputStream.use { it.write(data.toString().toByteArray()) }
             val code = c.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val j = JSONObject(c.inputStream.bufferedReader().readText())
+            val j = JSONObject(String(Scan.read(c.inputStream)))
             return j.optJSONObject("service_response") ?: JSONObject()
         } finally {
             c.disconnect()
@@ -117,7 +118,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
             c.doOutput = true
             c.outputStream.use { it.write(JSONObject().put("template", template).toString().toByteArray()) }
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            return c.inputStream.bufferedReader().readText()
+            return String(Scan.read(c.inputStream))
         } finally {
             c.disconnect()
         }
@@ -214,7 +215,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
         val c = open("/api/calendars")
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            val arr = org.json.JSONArray(c.inputStream.bufferedReader().readText())
+            val arr = org.json.JSONArray(String(Scan.read(c.inputStream)))
             return (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 Pair(o.optString("entity_id"), o.optString("name"))
@@ -229,7 +230,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
         val c = open("/api/calendars/$calendar?start=$from&end=$to", 10000)
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            val arr = org.json.JSONArray(c.inputStream.bufferedReader().readText())
+            val arr = org.json.JSONArray(String(Scan.read(c.inputStream)))
             val zone = java.time.ZoneId.systemDefault()
             return (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -257,7 +258,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
             val body = JSONObject().put("entity_id", entity).put("status", org.json.JSONArray().put("needs_action"))
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            val root = JSONObject(c.inputStream.bufferedReader().readText())
+            val root = JSONObject(String(Scan.read(c.inputStream)))
             val arr = root.optJSONObject("service_response")?.optJSONObject(entity)?.optJSONArray("items") ?: return emptyList()
             return (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -279,7 +280,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
             val body = JSONObject().put("entity_id", entity).put("type", type)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
-            val root = JSONObject(c.inputStream.bufferedReader().readText())
+            val root = JSONObject(String(Scan.read(c.inputStream)))
             val arr = root.optJSONObject("service_response")?.optJSONObject(entity)?.optJSONArray("forecast")
                 ?: return emptyList()
             val out = ArrayList<Forecast>()
@@ -300,7 +301,7 @@ class HaClient(private val base: String, private val token: String) : HaApi {
         var whole = false
         try {
             if (c.responseCode != 200) return null
-            val bytes = c.inputStream.use { it.readBytes() }
+            val bytes = c.inputStream.use { Scan.read(it) }
             whole = true
             return Pictures.decode(bytes, maxW)
         } finally {

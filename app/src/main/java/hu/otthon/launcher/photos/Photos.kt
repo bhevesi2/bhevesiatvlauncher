@@ -1,5 +1,6 @@
 package hu.otthon.launcher.photos
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -89,7 +90,7 @@ object Photos {
                 val err = try { c.errorStream?.use { String(it.readBytes()) } } catch (e: Exception) { null }
                 throw Failed(code, "HTTP $code ${err?.take(200) ?: ""}")
             }
-            return c.inputStream.use { String(it.readBytes()) }
+            return c.inputStream.use { String(Scan.read(it)) }
         } finally {
             c.disconnect()
         }
@@ -320,7 +321,7 @@ object Photos {
         try {
             c.setRequestProperty("Accept", "image/*")
             if (c.responseCode != 200) return null
-            return c.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }?.also { sent.put("$size/$name", it) }
+            return c.inputStream.use { Scan.read(it) }.takeIf { it.isNotEmpty() }?.also { sent.put("$size/$name", it) }
         } finally {
             c.disconnect()
         }

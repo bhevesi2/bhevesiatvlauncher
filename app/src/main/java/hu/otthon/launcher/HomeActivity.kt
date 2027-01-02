@@ -1,5 +1,7 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.base.MemoryGuard
+import hu.otthon.launcher.base.BlackBox
 import hu.otthon.launcher.ui.Edge
 import hu.otthon.launcher.audio.BuiltIn
 import android.app.Activity
@@ -230,6 +232,7 @@ class HomeActivity : Activity(), HasPane {
         CrashLog.starting = true
         CrashLog.checkMemoryCrash(this)
         LowRam.init(this)
+        MemoryGuard.start(this)
         LocalAdb.init(this)
         hu.otthon.launcher.media.MediaReport.install()
         hu.otthon.launcher.tv.ColorKeys.openQuick = { hu.otthon.launcher.home.QuickPanel.toggle(it) }
@@ -837,6 +840,7 @@ class HomeActivity : Activity(), HasPane {
         PopupService.sync(this)
         markUpdate()
         checkUpdates()
+        BlackBox.look(this)
         recos.loadReco()
         goOn.refresh()
         metro.resume()

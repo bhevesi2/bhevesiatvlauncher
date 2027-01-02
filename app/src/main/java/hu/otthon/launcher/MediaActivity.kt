@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.base.BlackBox
 import hu.otthon.launcher.ui.HasPicture
 import hu.otthon.launcher.ui.Edge
 import android.app.Activity
@@ -196,7 +197,7 @@ class MediaActivity : Activity(), HasPicture {
         val nowOnly = if (Profile.kids(this, cfg)) cfg.kids.library.toSet() else null
         if (nowOnly != only) { if (nowOnly?.isEmpty() == true) finish() else recreate(); return }
         // back from the player: where it got to may have changed (an open title shows its next episode)
-        if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan() }
+        if (titles.isNotEmpty()) { reload(keepFocus = true); maybeScan(); BlackBox.look(this) }
         val app = applicationContext
         // where the films were left: to the other TVs, and from them
         Bg.slow({ WatchShare.push(app); val new = WatchShare.pull(app); hu.otthon.launcher.media.Frames.look(app) || new }) { changed -> if (changed == true && !isFinishing) reload(keepFocus = true) }

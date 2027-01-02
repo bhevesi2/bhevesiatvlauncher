@@ -1613,6 +1613,7 @@ object Lang {
         Regex("(\\d+) not possible") to { g -> "${g[1]} nem sikerült" },
         Regex("Waiting: sound playing") to { _ -> "Vár: épp szól valami" },
         Regex("Waiting: an app in front(.*)") to { g -> "Vár: egy másik app van elöl${g[1]}" },
+        Regex("Waiting: memory running short") to { _ -> "Vár: kevés a szabad memória" },
         Regex("Waiting: the player open") to { _ -> "Vár: nyitva van a lejátszó" },
         Regex("(\\d+) films") to { g -> "${g[1]} film" },
         Regex("(\\d{4})s") to { g -> "${g[1]}-${if (g[1].drop(2) in setOf("20", "30", "60", "80")) "as" else "es"} évek" },

@@ -1,0 +1,47 @@
+name: trial
+
+# The launcher on a virtual TV like the smallest one in the house (2 GB, Android 9): every page
+# walked through with the remote's buttons. Runs for each pull request, and before each release
+# (build.yml), which does not come out when it fails.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build for the virtual TV
+        run: gradle :app:assembleRelease -PtvTrial --no-daemon
+
+      - name: Network Storage
+        run: bash tools/trial/nas.sh
+
+      - name: Virtual TV
+        run: bash tools/trial/emulator.sh
+
+      - name: Trial
+        run: python3 tools/trial/trial.py app/build/outputs/apk/release/app-release.apk out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial
+          path: |
+            out
+            emulator.log
+          if-no-files-found: ignore

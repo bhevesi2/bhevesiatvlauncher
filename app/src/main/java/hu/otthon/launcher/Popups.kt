@@ -1,5 +1,6 @@
 package hu.otthon.launcher
 
+import hu.otthon.launcher.base.MemoryGuard
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -209,6 +210,7 @@ class PopupService : Service() {
         CrashLog.recover(this)
         CrashLog.checkMemoryCrash(this)
         LowRam.init(this)
+        MemoryGuard.start(this)
         closePopup = { main.post { hide(false) } }
         worker = HandlerThread("popups").apply { start() }
         bg = Handler(worker.looper)

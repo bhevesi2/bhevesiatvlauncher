@@ -72,6 +72,8 @@ class GamesActivity : PanelActivity() {
             clipToPadding = false
             setPadding(dp(Edge.SIDE), dp(14f), dp(Edge.SIDE), dp(24f))
         }
+        // what is scrolled up ends under the header, not over it
+        scroll.addOnLayoutChangeListener { v, l, t, r, b, _, _, _, _ -> v.clipBounds = android.graphics.Rect(0, 0, r - l, b - t) }
         grid = EvenGrid(this, 6, square = false)
         FocusGlide.install(grid)
         scroll.addView(grid)
