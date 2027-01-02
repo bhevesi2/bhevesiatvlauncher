@@ -42,7 +42,7 @@ class GameCovers(files: List<String>) {
     companion object {
         const val FOLDER = "https://thumbnails.libretro.com/DOS/Named_Boxarts/"
 
-        private val LINK = Regex("href=\"([^\"/?]+\\.png)\"", RegexOption.IGNORE_CASE)
+        private const val LINK = "href=\""
         private val SUBTITLE = Regex(" - |[:_] ")
         private val YEAR = Regex("\\(((?:19|20)\\d\\d)\\)")
         private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
@@ -58,10 +58,26 @@ class GameCovers(files: List<String>) {
             "monkeyisland" to "The Secret of Monkey Island", "redalert" to "Command & Conquer - Red Alert"
         )
 
-        /** The pictures a web server's list of the folder names. */
-        fun files(html: String): List<String> = LINK.findAll(html).mapNotNull {
-            try { URLDecoder.decode(it.groupValues[1].replace("&amp;", "&").replace("+", "%2B"), "UTF-8") } catch (e: IllegalArgumentException) { null }
-        }.distinct().toList()
+        /**
+         * The pictures a web server's list of the folder names. Read without a regular expression:
+         * Android copies the whole text anew for each match, and this list has thousands in 600 KB,
+         * which is gigabytes: a 32-bit TV had no room left and the launcher stopped.
+         */
+        fun files(html: String): List<String> {
+            val out = LinkedHashSet<String>()
+            var at = html.indexOf(LINK, 0, ignoreCase = true)
+            while (at >= 0) {
+                val from = at + LINK.length
+                val to = html.indexOf('"', from)
+                if (to < 0) break
+                val name = html.substring(from, to)
+                if (name.length > 4 && name.endsWith(".png", ignoreCase = true) && '/' !in name && '?' !in name) {
+                    try { out.add(URLDecoder.decode(name.replace("&amp;", "&").replace("+", "%2B"), "UTF-8")) } catch (e: IllegalArgumentException) { }
+                }
+                at = html.indexOf(LINK, to + 1, ignoreCase = true)
+            }
+            return out.toList()
+        }
 
         fun yearOf(name: String): Int? = YEAR.find(name)?.groupValues?.get(1)?.toInt()
 
