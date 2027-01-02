@@ -128,8 +128,10 @@ def set_up(apk):
     put("media_sources.json", json.dumps([{"id": "trial", "name": "Filmek", "kind": "smb", "host": "10.0.2.2",
                                            "share": "TV", "path": "Filmek", "user": os.environ.get("USER", "runner")}]), uid)
     put("secrets.json", json.dumps({"media_pw_trial": "trial"}), uid)
+    # the first setup counts as done: until then Android swallows the Home button
+    sh("settings put global device_provisioned 1; settings put secure user_setup_complete 1; settings put secure tv_user_setup_complete 1")
     sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
-    sh(f"cmd package set-home-activity {PKG}/.HomeActivity")
+    print("home:", sh(f"cmd package set-home-activity {PKG}/.HomeActivity"), flush=True)
     sh(f"settings put secure enabled_accessibility_services {KEYS}; settings put secure accessibility_enabled 1")
 
 
@@ -158,6 +160,15 @@ def press(codes):
     # a few at a time, as fast as a hand on the remote
     for i in range(0, len(codes), 5):
         sh(";".join(f"input keyevent {c}" for c in codes[i:i + 5]))
+
+
+def home():
+    """The launcher's home screen is in front."""
+    return "launcher.HomeActivity" in front()
+
+
+def front():
+    return sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
 
 
 def shot(name):
@@ -197,8 +208,8 @@ def walk():
         shot(f"{n:02}-{page}")
         now = check(page, *now)
     press([HOME])
-    if not wait(lambda: "HomeActivity" in sh("dumpsys window | grep mCurrentFocus"), 10):
-        fault("home button", "the home screen did not come back")
+    if not wait(home, 15):
+        fault("home button", "the home screen did not come back, in front: " + front())
     # fast, through everything, as after a fault nobody believes in
     for page, _, _ in PAGES:
         sh(f"am start -n {PKG}/.{page}")
@@ -211,16 +222,22 @@ def walk():
 def rescue():
     """What should help in trouble does: the button service comes back, and the fault's log is on the Network Storage."""
     before = boxes()
-    sh(f"kill -9 {pid(':keys')}")
+    keys = pid(":keys")
+    sh(f"kill -9 {keys}")
     began = time.time()
-    time.sleep(1)
-    if wait(lambda: pid(":keys") and "KeyService" in sh("dumpsys accessibility | grep -A3 'Service\\['"), 30):
+    bound = lambda: pid(":keys") not in ("", keys) and "app=ProcessRecord" in sh("dumpsys activity services KeyService")
+    if wait(bound, 30):
         print(f"the button service came back in {time.time() - began:.0f} s", flush=True)
     else:
         fault("button service ended", "it did not come back in 30 s")
-    sh(f"am crash {PKG}")
-    if not wait(lambda: pid() and "HomeActivity" in sh("dumpsys window | grep mCurrentFocus"), 40):
-        fault("launcher crashed", "it did not come back in 40 s")
+    # as on the Sony: the process ends in native code, while the home screen is in front
+    main = pid()
+    sh(f"kill -6 {main}")
+    began = time.time()
+    if wait(lambda: pid() not in ("", main) and home(), 40):
+        print(f"the launcher came back in {time.time() - began:.0f} s", flush=True)
+    else:
+        fault("launcher crashed", "it did not come back in 40 s, in front: " + front())
     if not wait(lambda: any("crash" in b for b in boxes() - before), 60):
         fault("black box", f"the crash is not on the Network Storage, only {sorted(boxes() - before)}")
     for b in boxes():
