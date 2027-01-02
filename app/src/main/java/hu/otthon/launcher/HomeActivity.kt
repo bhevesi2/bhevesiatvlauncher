@@ -799,6 +799,7 @@ class HomeActivity : Activity(), HasPane {
         front = java.lang.ref.WeakReference(this)
         reload()
         ServiceKeeper.ensure(this, cfg)
+        hu.otthon.launcher.tv.ButtonWatch.start(this)
         if (BuiltIn.on(this)) BuiltIn.apply(this)
         LocalAdb.askOnce(this) { resumed && !isFinishing }
         CrashLog.showIfAny(this)
