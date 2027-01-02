@@ -74,11 +74,12 @@ def wait(what, seconds):
 
 class Log(threading.Thread):
     """The TV's whole log, from the start to the end of the trial."""
-    BAD = re.compile(r"FATAL EXCEPTION|Fatal signal|ANR in |am_anr|am_crash|lowmemorykiller.*otthon")
+    # the launcher's own only: the virtual TV's other programs have faults too
+    BAD = re.compile(r"(Process: |Fatal signal.*|ANR in |am_anr.*|am_crash.*|lowmemorykiller.*)[\w.]*otthon")
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.bad, self.own = [], 0
+        self.bad, self.own, self.last = [], 0, 0
         self.file = open(f"{out}/logcat.txt", "w")
         self.p = subprocess.Popen([ADB, "logcat", "-b", "main,system,crash,events", "-v", "threadtime"],
                                   stdout=subprocess.PIPE, text=True, errors="replace")
@@ -86,15 +87,18 @@ class Log(threading.Thread):
     def run(self):
         for l in self.p.stdout:
             self.file.write(l)
-            if self.BAD.search(l) and ("otthon" in l or "FATAL" in l or "Fatal" in l):
+            if self.BAD.search(l):
                 self.bad.append(l.strip()[:300])
             m = re.search(r"OtthonMem.*own (\d+) MB", l)
             if m:
-                self.own = max(self.own, int(m[1]))
+                self.last = int(m[1])
+                self.own = max(self.own, self.last)
 
     def take(self):
         bad, own = self.bad, self.own
-        self.bad, self.own = [], 0
+        self.bad = []
+        # told once a minute while nothing changes: the last one stands until then
+        self.own = self.last
         return bad, own
 
 
@@ -176,7 +180,7 @@ def walk():
     shot("00-start")
     now = check("start", pid(), pid(":keys"))
     for n, (page, buttons, count) in enumerate(PAGES, 1):
-        sh(f"am start -W -n {PKG}/.{page}")
+        sh(f"am start -n {PKG}/.{page}")
         time.sleep(4)
         top = sh("dumpsys window | grep mCurrentFocus")
         if PKG not in top:
@@ -255,7 +259,7 @@ def tell():
             lines = f.read().splitlines()
         near = set()
         for i, l in enumerate(lines):
-            if Log.BAD.search(l) and ("otthon" in l or "FATAL" in l or "Fatal" in l):
+            if Log.BAD.search(l):
                 near.update(range(max(0, i - 15), min(len(lines), i + 45)))
             elif re.search(r"Otthon(Mem|Box|Crash|Keys|Nas)", l):
                 near.add(i)
