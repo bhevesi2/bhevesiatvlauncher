@@ -48,6 +48,8 @@ object Schema {
     /** "metro": a wall of tiles in place of the cards, the favourites and the corner buttons ([Metro]). */
     val homeLook = choice("home_look", "standard", listOf("standard", "metro"))
     val metroTiles = words("metro_tiles")
+    /** The tiles made by hand: what each shows of Home Assistant, as the lists below. */
+    const val METRO_OWN = "metro_own"
     /** The background picture behind see-through tiles; off: coloured tiles on black. */
     val metroPicture = flag("metro_picture", false)
     val metroOneColour = flag("metro_one_colour", false)

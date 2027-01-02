@@ -127,7 +127,7 @@ class HomeActivity : Activity(), HasPane {
     /** The entities of the home screen, for the live line. */
     internal fun watchStates() {
         val l = live ?: return
-        l.watch(cfg.status.map { it.entity } + listOfNotNull(cfg.weather, np.npEntity()) + np.ownMa)
+        l.watch((if (metro.on) cfg.status + cfg.metroOwn.filter { it.domain != "camera" } else cfg.status).map { it.entity }.distinct() + listOfNotNull(cfg.weather, np.npEntity()) + np.ownMa)
     }
     internal var signature = ""
 
@@ -486,6 +486,13 @@ class HomeActivity : Activity(), HasPane {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 11) recos.loadReco()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (handedOver || requestCode != MetroHome.PICK || resultCode != RESULT_OK) return
+        data?.getStringExtra("entity")?.let { metro.picked(it, data.getStringExtra("name").orEmpty()) }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

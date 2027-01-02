@@ -8,6 +8,9 @@ package hu.otthon.launcher.core
  * tile taken off the wall has a `-` after its size. A tile the settings do not know (an app just
  * made a favourite) goes to the end of its own group; one that is not there now (Home Assistant
  * is off) keeps its place for later.
+ *
+ * The groups stand in the order of the list. One with a name of its own is `#group=Name`; the
+ * ones made by hand have the keys g1, g2, …; `#-group` says that one of the first four was deleted.
  */
 object Metro {
     /** Small tiles above each other in a group. */
@@ -22,7 +25,7 @@ object Metro {
     val GROUPS = listOf(APPS, NOW, HOME, CONTENT)
 
     /** The name over a group. */
-    fun title(group: String) = when (group) { APPS -> "Apps"; NOW -> "Now"; HOME -> "Home"; else -> "Content" }
+    fun title(group: String) = when (group) { APPS -> "Apps"; NOW -> "Now"; HOME -> "Home"; CONTENT -> "Content"; else -> "New group" }
 
     enum class Size(val code: Char, val w: Int, val h: Int) {
         SMALL('s', 1, 1), BANNER('b', 2, 1), MEDIUM('m', 2, 2), WIDE('w', 4, 2);
@@ -33,7 +36,10 @@ object Metro {
     }
 
     data class Tile(val id: String, val size: Size, val hidden: Boolean = false)
-    data class Group(val key: String, val tiles: List<Tile>)
+    /** [name]: the one it was given; empty: the one it came with. */
+    data class Group(val key: String, val tiles: List<Tile>, val name: String = "") {
+        val title: String get() = name.ifBlank { title(key) }
+    }
     /** A tile that can be on the wall now, and where and how large it is until it is arranged. */
     data class Offer(val id: String, val group: String, val size: Size)
     /** A tile's place: [col] and [row] in its group, [x] from the wall's left edge, all in small tiles. */
@@ -41,22 +47,77 @@ object Metro {
 
     fun read(saved: List<String>, offers: List<Offer>): List<Group> {
         val groups = LinkedHashMap<String, ArrayList<Tile>>()
-        for (g in GROUPS) groups[g] = ArrayList()
+        val names = HashMap<String, String>()
+        val deleted = HashSet<String>()
+        fun group(key: String) = groups.getOrPut(key) { ArrayList() }
         val seen = HashSet<String>()
-        var into = groups.getValue(APPS)
+        var into: ArrayList<Tile>? = null
         for (word in saved) {
-            if (word.startsWith("#")) { into = groups[word.drop(1)] ?: into; continue }
+            if (word.startsWith("#-")) { deleted.add(word.drop(2)); continue }
+            if (word.startsWith("#")) {
+                val key = word.drop(1).substringBefore('=')
+                if (key in GROUPS || MADE.matches(key)) {
+                    into = group(key)
+                    names[key] = word.substringAfter('=', "").trim()
+                }
+                continue
+            }
             val id = word.substringBeforeLast('|')
             val how = word.substringAfterLast('|', "")
             val size = Size.of(how.firstOrNull()) ?: continue
-            if (id.isNotEmpty() && seen.add(id)) into.add(Tile(id, size, how.endsWith("-")))
+            if (id.isNotEmpty() && seen.add(id)) (into ?: group(APPS).also { into = it }).add(Tile(id, size, how.endsWith("-")))
         }
-        for (o in offers) if (seen.add(o.id)) (groups[o.group] ?: into).add(Tile(o.id, o.size))
-        return groups.map { Group(it.key, it.value) }
+        for (g in GROUPS) if (g !in deleted || groups.isEmpty()) group(g)
+        for (o in offers) if (seen.add(o.id)) (groups[o.group] ?: groups.values.first()).add(Tile(o.id, o.size))
+        return groups.map { Group(it.key, it.value, names[it.key].orEmpty()) }
     }
 
-    fun write(groups: List<Group>): List<String> = groups.flatMap { g ->
-        listOf("#" + g.key) + g.tiles.map { it.id + "|" + it.size.code + if (it.hidden) "-" else "" }
+    private val MADE = Regex("g\\d+")
+
+    fun write(groups: List<Group>): List<String> {
+        // one made by hand ends with its last tile
+        val kept = groups.filter { it.tiles.isNotEmpty() || it.key in GROUPS }
+        return kept.flatMap { g ->
+            listOf("#" + g.key + if (g.name.isBlank()) "" else "=" + g.name) + g.tiles.map { it.id + "|" + it.size.code + if (it.hidden) "-" else "" }
+        } + GROUPS.filter { k -> kept.none { it.key == k } }.map { "#-$it" }
+    }
+
+    // ---------- the groups ----------
+
+    fun of(groups: List<Group>, id: String): Group? = groups.firstOrNull { g -> g.tiles.any { it.id == id } }
+
+    fun rename(groups: List<Group>, key: String, name: String) =
+        groups.map { if (it.key == key) it.copy(name = name.trim().take(40).let { n -> if (n == title(key)) "" else n }) else it }
+
+    /** The group that stands before ([by] -1) or after (1) this one on the wall. */
+    fun beside(groups: List<Group>, there: Set<String>, key: String, by: Int): Group? {
+        val shown = groups.filter { g -> g.key == key || g.tiles.any { !it.hidden && it.id in there } }
+        return shown.getOrNull(shown.indexOfFirst { it.key == key } + by)
+    }
+
+    /** The group changes places with the one beside it. */
+    fun shift(groups: List<Group>, there: Set<String>, key: String, by: Int): List<Group> {
+        val other = beside(groups, there, key, by) ?: return groups
+        val rest = groups.filter { it.key != key }.toMutableList()
+        rest.add(rest.indexOf(other) + if (by > 0) 1 else 0, groups.first { it.key == key })
+        return rest
+    }
+
+    /** A new group after the one [id] is in, with that tile in it. */
+    fun split(groups: List<Group>, id: String, name: String): List<Group> {
+        val from = of(groups, id) ?: return groups
+        val n = groups.mapNotNull { g -> g.key.takeIf { MADE.matches(it) }?.drop(1)?.toIntOrNull() }.maxOrNull() ?: 0
+        return groups.flatMap { g ->
+            if (g !== from) listOf(g)
+            else listOf(g.copy(tiles = g.tiles.filter { it.id != id }), Group("g${n + 1}", g.tiles.filter { it.id == id }, name.trim().take(40)))
+        }
+    }
+
+    /** The group goes, its tiles stand in the one before it (the first one's in the one after). */
+    fun delete(groups: List<Group>, there: Set<String>, key: String): List<Group> {
+        val into = beside(groups, there, key, -1) ?: beside(groups, there, key, 1) ?: return groups
+        val gone = groups.first { it.key == key }
+        return groups.filter { it !== gone }.map { if (it.key == into.key) it.copy(tiles = it.tiles + gone.tiles) else it }
     }
 
     /** The places of the tiles that are on the wall: each in the first free spot of its group, column by column. */
