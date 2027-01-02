@@ -2,7 +2,12 @@
 # A small Network Storage on this machine for the trial: films, games and a share the launcher can
 # write to. The virtual TV reaches it as 10.0.2.2.
 set -euo pipefail
-sudo apt-get install -y -qq samba ffmpeg >/dev/null
+# the machine's own list of packages may name versions that are no longer there
+for try in 1 2 3; do
+  sudo apt-get update -qq && sudo apt-get install -y -qq -o Acquire::Retries=3 samba ffmpeg >/dev/null && break
+  [ $try = 3 ] && exit 1
+  sleep 15
+done
 root=/srv/trial
 sudo mkdir -p $root && sudo chown "$USER" $root
 mkdir -p $root/Filmek $root/Games
