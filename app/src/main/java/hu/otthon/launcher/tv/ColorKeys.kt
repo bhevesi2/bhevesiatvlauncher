@@ -229,6 +229,7 @@ object ServiceKeeper {
      */
     fun rebind(ctx: Context) {
         val app = ctx.applicationContext
+        ButtonWatch.rebinding()
         val me = "${app.packageName}/${KeyService::class.java.name}"
         if (app.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             Adb.run(app, Config.load(app), "settings delete secure enabled_accessibility_services; sleep 2; " +

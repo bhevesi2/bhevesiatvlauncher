@@ -205,6 +205,7 @@ class PopupService : Service() {
         hu.otthon.launcher.tv.ColorKeys.openQuick = { hu.otthon.launcher.home.QuickPanel.toggle(it) }
         super.onCreate()
         CrashLog.install(this)
+        hu.otthon.launcher.tv.ButtonWatch.start(this)
         CrashLog.recover(this)
         CrashLog.checkMemoryCrash(this)
         LowRam.init(this)

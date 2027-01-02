@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import hu.otthon.launcher.tv.AmpVolume
 import hu.otthon.launcher.tv.AutoOff
+import hu.otthon.launcher.tv.ButtonWatch
 import hu.otthon.launcher.base.Bg
 import hu.otthon.launcher.tv.ColorKeys
 import hu.otthon.launcher.base.Config
@@ -123,6 +124,7 @@ class KeyService : AccessibilityService() {
         super.onServiceConnected()
         CrashLog.install(this)
         bound = true
+        ButtonWatch.hold(this)
         // the window changes too, not only the keys: the kids profile needs to see which app is in front
         serviceInfo = serviceInfo?.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -136,6 +138,7 @@ class KeyService : AccessibilityService() {
 
     override fun onDestroy() {
         bound = false
+        ButtonWatch.letGo()
         handler.removeCallbacks(tick)
         try { unregisterReceiver(screenOff) } catch (e: Exception) { }
         volumeWatch.stop()
