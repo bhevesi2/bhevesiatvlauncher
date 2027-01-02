@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.core.Scan
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -33,7 +34,7 @@ object Tmdb : MetadataSource {
             c.readTimeout = 15000
             if (bearer) c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Accept", "application/json")
-            if (c.responseCode != 200) null else JSONObject(c.inputStream.bufferedReader().readText())
+            if (c.responseCode != 200) null else JSONObject(String(Scan.read(c.inputStream)))
         } finally {
             c.disconnect()
         }

@@ -1,5 +1,6 @@
 package hu.otthon.launcher.base
 
+import hu.otthon.launcher.core.Scan
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.net.HttpURLConnection
@@ -31,7 +32,7 @@ object Pictures {
         c.readTimeout = readMs
         try {
             if (c.responseCode != 200) return null
-            return decode(c.inputStream.use { it.readBytes() }, maxW)
+            return decode(c.inputStream.use { Scan.read(it) }, maxW)
         } finally {
             c.disconnect()
         }

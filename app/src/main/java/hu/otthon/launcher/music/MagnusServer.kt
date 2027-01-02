@@ -1,5 +1,6 @@
 package hu.otthon.launcher.music
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import android.graphics.Bitmap
 import hu.otthon.launcher.base.Net
@@ -152,7 +153,7 @@ object MagnusServer {
         val c = open(url, token, readMs)
         var whole = false
         try {
-            return if (c.responseCode == 200) c.inputStream.use { it.readBytes() }.also { whole = true } else null
+            return if (c.responseCode == 200) c.inputStream.use { Scan.read(it) }.also { whole = true } else null
         } finally {
             Net.done(c, whole)
         }
@@ -175,7 +176,7 @@ object MagnusServer {
             c.outputStream.use { it.write(data) }
             val code = c.responseCode
             val from = if (code < 400) c.inputStream else c.errorStream
-            return code to (from?.use { String(it.readBytes()) } ?: "").also { whole = from != null }
+            return code to (from?.use { String(Scan.read(it)) } ?: "").also { whole = from != null }
         } finally {
             Net.done(c, whole)
         }

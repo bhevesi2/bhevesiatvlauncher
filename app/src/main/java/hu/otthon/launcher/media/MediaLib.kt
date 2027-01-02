@@ -1,5 +1,7 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.base.MemoryGuard
+import hu.otthon.launcher.core.Scan
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -217,11 +219,13 @@ object MediaLib {
             return Guess(true, clean(title.replace(YEAR, "")), year, season, episode, uhd, hdr, dv)
         }
         // a film: the title runs up to the year (or to the first technical word)
-        val y = YEAR.findAll(base).lastOrNull { it.range.first > 0 }
-        var title = if (y != null) base.substring(0, y.range.first) else base
+        var y: Int? = null
+        var at = base.length
+        Scan.each(YEAR, base) { m -> if (m.start() > 0) { y = m.group().toInt(); at = m.start() } }
+        var title = base.substring(0, at)
         title = clean(title)
         if (title.length < 2 && folder.isNotBlank()) title = clean(folder.replace(YEAR, ""))
-        return Guess(false, title, y?.value?.toInt(), null, null, uhd, hdr, dv || low.contains(".dv."))
+        return Guess(false, title, y, null, null, uhd, hdr, dv || low.contains(".dv."))
     }
 
     private fun clean(s: String): String = s
@@ -768,6 +772,8 @@ object MediaLib {
         var done = 0
         titles@ for ((series, title, year) in todo) {
             if (title.isBlank()) continue
+            // the rest is left for the next time
+            if (!MemoryGuard.goOn()) break
             val missKey = "${if (series) "s" else "m"}|$title|$year"
             val missed = db.rawQuery("SELECT at FROM misses WHERE key = ?", arrayOf(missKey)).use { if (it.moveToFirst()) it.getLong(0) else 0L }
             if (System.currentTimeMillis() - missed < 3 * 86_400_000L) continue
@@ -858,7 +864,7 @@ object MediaLib {
             c.connectTimeout = 8000
             c.readTimeout = 15000
             c.setRequestProperty("User-Agent", OpenData.AGENT)
-            return if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }
+            return if (c.responseCode != 200) null else c.inputStream.use { Scan.read(it) }
         } finally {
             c.disconnect()
         }
@@ -880,6 +886,8 @@ object MediaLib {
     }
 
     fun trim() = memory.evictAll()
+
+    init { LowRam.register(alsoWhenLow = false) { trim() } }
 
     /** The library closed: a few pictures kept for coming back, the rest of the memory to the home screen. */
     fun shrink() = memory.trimToSize(8 shl 20)

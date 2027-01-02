@@ -1,5 +1,6 @@
 package hu.otthon.launcher.games
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
@@ -505,7 +506,7 @@ object Games {
             c.readTimeout = 15000
             c.setRequestProperty("User-Agent", "OtthonLauncher/1.0 (Android TV)")
             when (val code = c.responseCode) {
-                200 -> c.inputStream.use { it.readBytes() }
+                200 -> c.inputStream.use { Scan.read(it) }
                 404 -> null
                 else -> throw java.io.IOException("$code from ${c.url.host}")
             }

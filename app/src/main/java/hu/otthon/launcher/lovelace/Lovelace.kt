@@ -1,5 +1,6 @@
 package hu.otthon.launcher.lovelace
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -108,7 +109,7 @@ object Lovelace {
                 if (isEntity(node)) out.add(node)
                 else if (node.contains("{{") || node.contains("{%")) {
                     // states('x.y'), is_state("x.y", ...) and the like inside templates
-                    for (m in QUOTED.findAll(node)) m.groupValues[1].let { if (isEntity(it)) out.add(it) }
+                    Scan.each(QUOTED, node) { m -> m.group(1)?.let { if (isEntity(it)) out.add(it) } }
                 }
             }
         }

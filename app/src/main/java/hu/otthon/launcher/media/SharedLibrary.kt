@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.core.Scan
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -35,7 +36,7 @@ object SharedLibrary {
     private fun read(s: MediaLib.SmbShare): JSONObject? {
         if (!s.share.fileExists(FILE)) return null
         val f = s.share.openFile(FILE, EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
-        return f.use { JSONObject(it.inputStream.readBytes().toString(Charsets.UTF_8)) }
+        return f.use { JSONObject(Scan.read(it.inputStream).toString(Charsets.UTF_8)) }
     }
 
     // ---------- reading ----------

@@ -1,5 +1,6 @@
 package hu.otthon.launcher.media
 
+import hu.otthon.launcher.core.Scan
 import android.content.Context
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -44,6 +45,7 @@ object RecoDisk {
     private val memory = object : android.util.LruCache<String, ByteArray>((if (LowRam.on) 4 else 12) shl 20) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
     }
+    init { LowRam.register(alsoWhenLow = false) { memory.evictAll() } }
 
     /** Pictures of the launcher's own: kept elsewhere already. */
     private fun own(uri: String) = Frames.isFrame(uri) || uri.startsWith(Photos.ADDRESS)
@@ -134,7 +136,7 @@ object RecoDisk {
                 if (code != 200) return null
                 etag = c.getHeaderField("ETag")
                 modified = c.getHeaderField("Last-Modified")
-                c.inputStream.use { it.readBytes() }
+                c.inputStream.use { Scan.read(it) }
             } finally {
                 c.disconnect()
             }

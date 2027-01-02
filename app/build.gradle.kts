@@ -8,6 +8,9 @@ plugins {
 
 // Minutes since 1970: always grows, so a newer build installs over an older one
 // no matter whether it was built on GitHub or on a PC.
+// The build for the trial on a virtual TV (.github/workflows/trial.yml): the same code for the
+// emulator's processor, with the debug key; never released.
+val tvTrial = project.hasProperty("tvTrial")
 val buildStamp = (System.currentTimeMillis() / 60_000L).toInt()
 val buildName = System.getenv("GITHUB_RUN_NUMBER")?.let { "0.1.$it" }
     ?: ("0.1-" + SimpleDateFormat("MMdd.HHmm").format(Date()))
@@ -24,7 +27,7 @@ android {
         versionCode = buildStamp
         versionName = buildName
         // the VLC engine's native code: the TVs' ARM processors only (most run 32-bit, a few 64-bit only)
-        ndk { abiFilters += setOf("armeabi-v7a", "arm64-v8a") }
+        ndk { abiFilters += if (tvTrial) setOf("x86") else setOf("armeabi-v7a", "arm64-v8a") }
         // Prehistorik 2's engine (app/src/main/cpp): libmodplug is C++, linked in statically
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
@@ -58,7 +61,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (signingFile != null) signingConfigs.getByName("release") else null
+            signingConfig = if (tvTrial) signingConfigs.getByName("debug") else if (signingFile != null) signingConfigs.getByName("release") else null
         }
     }
 

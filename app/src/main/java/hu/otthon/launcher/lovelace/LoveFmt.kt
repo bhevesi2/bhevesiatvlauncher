@@ -1,5 +1,6 @@
 package hu.otthon.launcher.lovelace
 
+import hu.otthon.launcher.core.Scan
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -333,11 +334,11 @@ object LoveCond {
     /** The TV counts as a wide screen: 1920 px across, landscape. */
     private fun screen(q: String): Boolean {
         val w = 1920
-        val parts = Regex("\\((min|max)-width:\\s*(\\d+)px\\)").findAll(q).toList()
-        if (parts.isEmpty()) return !q.contains("portrait")
-        return parts.all { m ->
-            val px = m.groupValues[2].toInt()
-            if (m.groupValues[1] == "min") w >= px else w <= px
+        val parts = ArrayList<Boolean>()
+        Scan.each(Regex("\\((min|max)-width:\\s*(\\d+)px\\)"), q) { m ->
+            val px = m.group(2)!!.toInt()
+            parts.add(if (m.group(1) == "min") w >= px else w <= px)
         }
+        return if (parts.isEmpty()) !q.contains("portrait") else parts.all { it }
     }
 }

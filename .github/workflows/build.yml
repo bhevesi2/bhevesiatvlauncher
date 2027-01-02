@@ -9,6 +9,12 @@ permissions:
   contents: write
 
 jobs:
+  # on a virtual TV with little memory; beside the build, so a release waits little longer
+  trial:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/trial.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -52,15 +58,7 @@ jobs:
           name: launcher
           path: launcher.apk
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }}
-          files: launcher.apk
-          make_latest: "true"
-
-      # after the release, so it never holds one up: Android's code checks, kept as a report
+      # Android's code checks, kept as a report
       - name: Lint
         if: always()
         continue-on-error: true
@@ -75,3 +73,21 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-release.html
           if-no-files-found: ignore
+
+  # only what passed both its tests and the trial on the virtual TV comes out
+  release:
+    needs: [ build, trial ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: launcher
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Build ${{ github.run_number }}
+          files: launcher.apk
+          make_latest: "true"

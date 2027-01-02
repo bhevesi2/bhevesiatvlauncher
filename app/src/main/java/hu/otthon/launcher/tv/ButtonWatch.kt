@@ -1,5 +1,6 @@
 package hu.otthon.launcher.tv
 
+import hu.otthon.launcher.base.BlackBox
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -116,6 +117,7 @@ object ButtonWatch {
                 val listed = alive || Settings.Secure.getString(ctx.contentResolver, "enabled_accessibility_services").orEmpty().contains("KeyService")
                 if (judge.rebind(SystemClock.elapsedRealtime(), listed, alive)) {
                     Log.w("OtthonKeys", "the button service is gone: switching it off and on")
+                    BlackBox.save(ctx, "buttons", "the button service is gone")
                     ServiceKeeper.rebind(ctx)
                 }
             } catch (e: Exception) {
